@@ -13,6 +13,7 @@ import { trustReportPriceLabelLong } from "@/lib/pricing/trust-report-price";
 import { withGst } from "@/lib/plans-v2";
 import { PAYG_OFF_VIEW, type PaygView } from "@/lib/pricing/payg-copy";
 import { DATA_PRINCIPLE_SENTENCE } from "@/lib/valuation-certificate/types";
+import { FULL_REPORT_PRODUCT_NAME } from "@/lib/pricing/full-report-offer";
 import { FREE_REPORTS_PER_EMAIL, FREE_REPORTS_PER_IP_PER_DAY } from "./free-grants-rules";
 
 export interface FreeReportCopy {
@@ -48,8 +49,14 @@ export interface FreeReportCopy {
     creditsError: string;
     topupCta: string;
     recheckCta: string;
+    /** G37: "Pay {price} by card" — the signed-in card path next to credits. */
+    cardCta: string;
   };
   ipLimit: string;
+  /** The line under the /analyze input box. */
+  intakeBanner: string;
+  /** G37: false when free reports are off — every e-mail / pay line then sells the paid report. */
+  freeAvailable: boolean;
 }
 
 function fill(text: string, tokens: Record<string, string | number>): string {
@@ -61,10 +68,33 @@ function fill(text: string, tokens: Record<string, string | number>): string {
  * one-off price; ON = the Full PAYG report price (D26: the paid guest report
  * defaults to Full), e.g. "A$49 inc. GST".
  */
-export function freeReportCopy(m: Messages, locale: "en" | "vi" = "en", view: Pick<PaygView, "enabled" | "full"> = PAYG_OFF_VIEW): FreeReportCopy {
+export function freeReportCopy(
+  m: Messages,
+  locale: "en" | "vi" = "en",
+  view: Pick<PaygView, "enabled" | "full"> = PAYG_OFF_VIEW,
+  opts: { freeAvailable?: boolean } = {},
+): FreeReportCopy {
   const count = FREE_REPORTS_PER_EMAIL;
   const price = view.enabled ? withGst(view.full) : trustReportPriceLabelLong();
   const k = (key: string) => t(m, key);
+  // G37 D31: with free reports off (FREE_REPORTS_DAILY_CAP 0 — the default)
+  // nothing on /analyze may promise a free report: the e-mail step, the pay
+  // panel and the intake banner all sell the paid report at its price.
+  const freeAvailable = opts.freeAvailable ?? true;
+  const product = view.enabled ? FULL_REPORT_PRODUCT_NAME : "Trusted Business Report";
+  const paid = (key: string) => fill(k(`free_report.paid.${key}`), { product, price });
+  const base = freeReportCopyBase(k, locale, count, price);
+  if (freeAvailable) return base;
+  return {
+    ...base,
+    email: { ...base.email, body: paid("email_body"), cta: paid("email_cta") },
+    pay: { ...base.pay, heading: paid("heading"), body: paid("body"), cta: paid("cta") },
+    intakeBanner: paid("intake_banner"),
+    freeAvailable: false,
+  };
+}
+
+function freeReportCopyBase(k: (key: string) => string, locale: "en" | "vi", count: number, price: string): FreeReportCopy {
   return {
     email: {
       heading: k("free_report.email.heading"),
@@ -102,8 +132,11 @@ export function freeReportCopy(m: Messages, locale: "en" | "vi" = "en", view: Pi
       creditsError: k("free_report.pay.credits_error"),
       topupCta: k("free_report.pay.topup_cta"),
       recheckCta: k("free_report.pay.recheck_cta"),
+      cardCta: fill(k("free_report.pay.card_cta"), { price }),
     },
     ipLimit: fill(k("free_report.ip_limit"), { limit: FREE_REPORTS_PER_IP_PER_DAY }),
+    intakeBanner: k("free_report.intake_banner"),
+    freeAvailable: true,
   };
 }
 
