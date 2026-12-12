@@ -45,6 +45,7 @@ import type { SaveAnalysisInput } from "@/lib/analyses/store";
 import { deriveCompactSvi, type CompactSvi } from "@/lib/analyses/payload";
 import { newAnonKey } from "@/lib/analyses/anon-key";
 import { mintDownloadToken } from "@/lib/analyses/first-analysis/download-token";
+import { resolveGuestUploadPath } from "./upload-path";
 
 /** What the runner knows about the paid guest order. */
 export interface GuestFullOrderInput {
@@ -76,25 +77,30 @@ export interface GuestFullDeps {
   readFile: (absPath: string) => Promise<Buffer>;
   /** The signed page link for the e-mail (null without a link secret). */
   reportUrl: (analysisId: string) => string | null;
+  /** G37 F1-2: verified upload path or null; omit for resolveGuestUploadPath(). */
+  resolveUpload?: ResolveUploadPath;
 }
 
-/** Upload roots the guest upload route writes to (same rule as the A$3 runner). */
-export function isAllowedUploadPath(abs: string): boolean {
-  return abs.startsWith("/tmp/") || abs.startsWith("/app/guest-uploads/") || abs.startsWith(path.resolve("/tmp") + path.sep);
-}
+/**
+ * G37 F1-2: the client-supplied upload path, verified against the guest
+ * upload dir + the upload route's random name + the file on disk
+ * (lib/guest-analysis/upload-path.ts). Was "anything under /tmp/".
+ */
+export type ResolveUploadPath = (p: string) => Promise<string | null>;
 
 /** Map the guest order's input onto the /api/intake input shape. */
 export async function intakeInputFor(
   order: Pick<GuestFullOrderInput, "inputType" | "inputValue" | "inputFilename">,
   readFile: GuestFullDeps["readFile"],
+  resolveUpload: ResolveUploadPath = resolveGuestUploadPath,
 ): Promise<{ input: IntakeInput; url: string | null; filename: string | null; bytes: number | null; uploadedTmpPath: string | null }> {
   if (order.inputType === "website_url") {
     const url = /^https?:\/\//i.test(order.inputValue) ? order.inputValue : `https://${order.inputValue}`;
     return { input: { url }, url, filename: null, bytes: null, uploadedTmpPath: null };
   }
   if (order.inputType === "pitch_file") {
-    const abs = path.resolve(order.inputValue);
-    if (!isAllowedUploadPath(abs)) throw new Error(`input_value outside allowed roots: ${abs}`);
+    const abs = await resolveUpload(order.inputValue);
+    if (!abs) throw new Error("input_value is not a guest upload");
     const buffer = await readFile(abs);
     const filename = order.inputFilename || path.basename(abs);
     return { input: { file: { filename, buffer } }, url: null, filename, bytes: buffer.length, uploadedTmpPath: abs };
@@ -115,7 +121,7 @@ export async function intakeInputFor(
  * A$3 SKU).
  */
 export async function handOffGuestFullReport(order: GuestFullOrderInput, deps: GuestFullDeps = defaultGuestFullDeps()): Promise<GuestFullHandoff> {
-  const prepared = await intakeInputFor(order, deps.readFile);
+  const prepared = await intakeInputFor(order, deps.readFile, deps.resolveUpload);
   const scope = `blockid:intake:${randomUUID()}`;
   const result = await deps.analyze(prepared.input, scope);
   result.aiBudgetScope = scope;

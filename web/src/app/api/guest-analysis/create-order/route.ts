@@ -61,6 +61,7 @@ import { PAYG_PRICING_VERSION, PAYG_SKUS, priceIdForSku, reportSkuForTier, type 
 import { oneOffInvoiceCreation } from "@/lib/stripe/one-off-invoice";
 import { getCurrentUser } from "@/lib/auth";
 import { validateGuestDescription } from "@/lib/guest-analysis/description";
+import { resolveGuestUploadPath } from "@/lib/guest-analysis/upload-path";
 import { REPORT_CHECKOUT_CONSENT_VERSION } from "@/lib/email/marketing-consent-copy";
 
 export const dynamic = "force-dynamic";
@@ -245,6 +246,16 @@ async function POST_handler(request: Request) {
         { status: 400 },
       );
     }
+  }
+
+  // G37 F1-2: a pitch_file inputValue is the path upload-pitch returned —
+  // never trust it as such. Only a real file the upload route wrote (its
+  // dir, its random name, no `..`, no symlink) can reach the runner.
+  if (inputType === "pitch_file" && !(await resolveGuestUploadPath(inputValue))) {
+    return NextResponse.json(
+      { error: "Upload not found — please upload your pitch deck again.", code: "invalid_upload" },
+      { status: 400 },
+    );
   }
 
   // ── G35 D26: Pricing v5 tier (fails closed: unreadable config = off) ──

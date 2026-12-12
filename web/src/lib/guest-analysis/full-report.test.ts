@@ -5,9 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { handOffGuestFullReport, intakeInputFor, isAllowedUploadPath, type GuestFullDeps } from "./full-report";
+import { handOffGuestFullReport, intakeInputFor, type GuestFullDeps } from "./full-report";
 import type { IntakeResult } from "@/lib/intake/analyze-input";
 import type { SaveAnalysisInput } from "@/lib/analyses/store";
+
+const UPLOAD = "/tmp/guest-uploads/1765500000000-0123456789abcdef0123456789abcdef.pdf";
 
 const SIGNALS = { hasRevenue: false } as unknown as IntakeResult["signals"];
 
@@ -89,22 +91,26 @@ describe("handOffGuestFullReport", () => {
         return intake({ inputKind: "pitch_deck" });
       },
     });
-    const out = await handOffGuestFullReport({ ...ORDER, inputType: "pitch_file", inputValue: "/tmp/guest-uploads/abc.pdf", inputFilename: "Acme deck.pdf" }, d);
+    const resolveUpload = vi.fn(async (p: string) => p);
+    const out = await handOffGuestFullReport({ ...ORDER, inputType: "pitch_file", inputValue: UPLOAD, inputFilename: "Acme deck.pdf" }, { ...d, resolveUpload });
+    expect(resolveUpload).toHaveBeenCalledWith(UPLOAD);
     const input = analyzed[0].input as { file: { filename: string; buffer: Buffer } };
     expect(input.file.filename).toBe("Acme deck.pdf");
     expect(input.file.buffer.toString()).toContain("%PDF");
     expect(saved[0].filename).toBe("Acme deck.pdf");
     expect(saved[0].bytes).toBe(Buffer.from("%PDF-1.4 deck").length);
-    expect(out.uploadedTmpPath).toBe("/tmp/guest-uploads/abc.pdf");
+    expect(out.uploadedTmpPath).toBe(UPLOAD);
   });
 
-  it("refuses a path outside the upload roots before reading it", async () => {
-    const readFile = vi.fn(async () => Buffer.from("x"));
-    const { d, saved, started } = deps({ readFile });
-    await expect(handOffGuestFullReport({ ...ORDER, inputType: "pitch_file", inputValue: "/etc/passwd", inputFilename: null }, d)).rejects.toThrow(/outside allowed roots/);
-    expect(readFile).not.toHaveBeenCalled();
-    expect(saved).toHaveLength(0);
-    expect(started).toHaveLength(0);
+  it("refuses a path outside the upload roots before reading it (real resolver, F1-2)", async () => {
+    for (const bad of ["/etc/passwd", "/tmp/x.pdf", "/tmp/guest-uploads/../../etc/passwd", "/tmp/guest-uploads/abc.pdf"]) {
+      const readFile = vi.fn(async () => Buffer.from("x"));
+      const { d, saved, started } = deps({ readFile });
+      await expect(handOffGuestFullReport({ ...ORDER, inputType: "pitch_file", inputValue: bad, inputFilename: null }, d)).rejects.toThrow(/not a guest upload/);
+      expect(readFile).not.toHaveBeenCalled();
+      expect(saved).toHaveLength(0);
+      expect(started).toHaveLength(0);
+    }
   });
 
   it("an input with no usable text or no signals starts nothing", async () => {
@@ -160,9 +166,9 @@ describe("intake input mapping", () => {
     expect(r.input).toEqual({ url: "https://acme.com.au" });
   });
 
-  it("upload roots", () => {
-    expect(isAllowedUploadPath("/tmp/x.pdf")).toBe(true);
-    expect(isAllowedUploadPath("/app/guest-uploads/x.pdf")).toBe(true);
-    expect(isAllowedUploadPath("/home/x.pdf")).toBe(false);
+  it("a pitch_file the resolver refuses is never read", async () => {
+    const readFile = vi.fn(async () => Buffer.from("x"));
+    await expect(intakeInputFor({ inputType: "pitch_file", inputValue: UPLOAD, inputFilename: null }, readFile, async () => null)).rejects.toThrow(/not a guest upload/);
+    expect(readFile).not.toHaveBeenCalled();
   });
 });
