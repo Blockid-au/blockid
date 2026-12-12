@@ -13,7 +13,7 @@ const pricingState: { current: unknown } = { current: { status: "ready", pricing
 vi.mock("@/lib/pricing/use-payg-pricing", () => ({ usePaygPricing: () => pricingState.current }));
 const ON_PRICING = {
   status: "ready",
-  pricing: { enabled: true, funding: { sku: "report_funding", amountCents: 1900, priceLabel: "A$19", credits: 19 } },
+  pricing: { enabled: true, funding: { sku: "report_funding", amountCents: 999, priceLabel: "A$9.99", credits: 10 } },
 };
 vi.mock("@/hooks/useEntitlement", () => ({
   useEntitlement: () => ({ user: null, entitlements: [], trial: null, isLoading: true, can: () => false, refresh: async () => undefined }),
@@ -70,19 +70,19 @@ describe("FundingPaywall — flag ON (D25)", () => {
   it("guest rail: the report_funding price inc. GST, no legacy amount", async () => {
     expect(PAYG_ON_VIEW.funding).toBe(`A$${PAYG_SKUS.report_funding.amountCents / 100}`);
     const out = await html("guest", PAYG_ON_VIEW);
-    expect(out).toContain("A$19<span");
+    expect(out).toContain("A$9.99<span");
     expect(out).toContain("inc. GST · one-off");
     expect(out).not.toContain(".00 inc. GST");
-    expect(out).toContain("Pay A$19 &amp; unlock");
-    expect(out).toContain("to pay with 19 credits or use your plan.");
-    expect(out).toContain("— A$19, or free with Founder Radar (7-day trial).");
+    expect(out).toContain("Pay A$9.99 &amp; unlock");
+    expect(out).toContain("to pay with 10 credits or use your plan.");
+    expect(out).toContain("— A$9.99, or free with Founder Radar (7-day trial).");
     expect(out).not.toMatch(/A\$3\b|3 credits/);
   });
 
-  it("credits rail: 19 credits with no A$ conversion (D27)", async () => {
+  it("credits rail: 10 credits with no A$ conversion (D27)", async () => {
     const out = await html("credits", PAYG_ON_VIEW);
-    expect(out).toContain("19 credits");
-    expect(out).toContain("Generate for 19 credits");
+    expect(out).toContain("10 credits");
+    expect(out).toContain("Generate for 10 credits");
     expect(out).not.toContain("≈ A$");
   });
 });

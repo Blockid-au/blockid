@@ -34,10 +34,10 @@ describe("pitch deck — business model slide tracks lib/plans-v2", () => {
     expect(text).toContain("A$3 Trusted Business Report");
   }, 60_000);
 
-  it("G35 P5: payg_enabled ON → the Free rung names the PAYG entry price, not the legacy report", async () => {
+  it("G35 P5: payg_enabled ON → the Free rung names the Full Business Report price (G37), not the legacy report", async () => {
     const buf = await renderToBuffer(PitchDeckPDF({ payg: PAYG_ON_VIEW }));
     const text = await fullText(Buffer.from(buf));
-    expect(text).toContain(`Reports from ${PAYG_ON_VIEW.snapshot}`);
+    expect(text).toContain(`Full Business Report ${PAYG_ON_VIEW.full}`);
     expect(text).not.toContain("A$3 Trusted Business Report");
   }, 60_000);
 });

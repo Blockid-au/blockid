@@ -131,13 +131,13 @@ describe("/funding/report/demo — payg_enabled (G35 P5, D25)", () => {
     payg.view = PAYG_ON_VIEW;
     try {
       const out = await html();
-      expect(demoCtaLabel(PAYG_ON_VIEW)).toBe("Build mine for A$19");
-      expect(out.split("Build mine for A$19").length - 1).toBe(2);
-      expect(out).toContain("A$19 once, or included with Founder Radar.");
+      expect(demoCtaLabel(PAYG_ON_VIEW)).toBe("Build mine for A$9.99");
+      expect(out.split("Build mine for A$9.99").length - 1).toBe(2);
+      expect(out).toContain("A$9.99 once, or included with Founder Radar.");
       expect(out).not.toMatch(/A\$3(?![\d,])/);
-      expect(out).toContain('"headline":"Sample startup funding report — what A$19 buys"');
+      expect(out).toContain('"headline":"Sample funding report — what A$9.99 buys"');
       const metadata = await (await import("./page")).generateMetadata();
-      expect(String(metadata.title)).toBe("Sample startup funding report — what A$19 buys");
+      expect(String(metadata.title)).toBe("Sample funding report — what A$9.99 buys");
       expect(String(metadata.description)).not.toMatch(/A\$3(?![\d,])/);
       expect(String(metadata.description).length).toBeLessThanOrEqual(160);
     } finally {

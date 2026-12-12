@@ -3,7 +3,7 @@
 // banner on `?canceled=true`, no emoji icons, pageMetadata (success is
 // noindex). The marketing shell is mocked; the client form renders to
 // static HTML. Pricing v5 P5 (D26): both payg_enabled states are pinned —
-// OFF is today's A$3 page, ON is the guest Snapshot / Full entry.
+// OFF is today's A$3 page, ON is the guest Full Business Report entry (G37).
 
 import { describe, expect, it, vi } from "vitest";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
@@ -73,7 +73,7 @@ describe("/one-click-report — template (G17 P2-A)", () => {
   });
 
   it("/success renders one h1 and the signup CTA", async () => {
-    const out = await html(await OneClickSuccessPage());
+    const out = await html(await OneClickSuccessPage({}));
     expect((out.match(/<h1\b/g) ?? []).length).toBe(1);
     expect(out).toContain('href="/signup"');
     expect(out).toContain("1 to 3 minutes");
@@ -103,31 +103,28 @@ describe("/one-click-report — Pricing v5 P5 payg_enabled", () => {
     expect(JSON.stringify(guestOrderBody({ email: "a@b.au", inputType: "website_url", inputValue: "https://x.au", tier: null }))).toBe(
       JSON.stringify({ email: "a@b.au", inputType: "website_url", inputValue: "https://x.au", inputFilename: undefined }),
     );
-    expect(oneClickSubmitLabel(PAYG_OFF_VIEW, "snapshot")).toBeNull();
+    expect(oneClickSubmitLabel(PAYG_OFF_VIEW, "full")).toBeNull();
   });
 
-  it("flag ON: Snapshot / Full choice, review-and-pay label, Verified via sign-in, Terms v2.2 refund line, v5 metadata", async () => {
+  it("flag ON (G37): the Full Business Report only, review-your-order label, Terms v2.3 refund line, v5 metadata", async () => {
     const meta = await withPayg(true, () => generateMetadata());
-    expect(meta.title).toBe("Trusted Business Report — from A$19, no signup");
+    expect(meta.title).toBe("Full Business Report — A$9.99, no signup");
     expect(renderedTitle(meta.title).length).toBeLessThanOrEqual(65);
     expect(String(meta.description).length).toBeLessThanOrEqual(165);
     const raw = await withPayg(true, async () => html(await OneClickReportPage({ searchParams: Promise.resolve({}) })));
     const out = decode(raw);
     expect((raw.match(/data-testid="one-click-tier"/g) ?? []).length).toBe(2);
-    expect(out).toContain("Snapshot · A$19");
-    expect(out).toContain("Full · A$49");
-    expect(out).toContain("Review and pay — Snapshot A$19");
-    expect(raw).toContain(`href="/auth/login?next=${encodeURIComponent("/analyze?tier=paid&payg=verified")}"`);
-    expect(out).toContain("and we'll refund it in full.");
+    expect(out).toContain("Full Business Report · A$9.99");
+    expect(out).toContain("Review your order — Full Business Report A$9.99");
+    expect(out).not.toMatch(/Snapshot|Verified A\$/);
+    expect(out).toContain("you are refunded automatically");
     expect(out).not.toMatch(/A\$3(?![\d,.])/);
     const faq = extractJsonLd(raw).find((b) => b["@type"] === "FAQPage") as { mainEntity: { acceptedAnswer: { text: string } }[] };
-    expect(faq.mainEntity.map((q) => q.acceptedAnswer.text)).toContain(
-      "If your report doesn't arrive or the analysis clearly failed, email admin@blockid.au and we'll refund it in full.",
-    );
+    expect(faq.mainEntity.map((q) => q.acceptedAnswer.text).join(" ")).toContain("non-refundable, except where the Australian Consumer Law requires");
     for (const s of oneClickSteps(PAYG_ON_VIEW)) expect(out).toContain(s.title);
   });
 
-  it("flag ON: the request body only ADDS the chosen tier; the label follows the choice", () => {
+  it("flag ON: the request body only ADDS the Full tier; the form opens the review dialog instead of a radio choice", () => {
     expect(guestOrderBody({ email: "a@b.au", inputType: "pitch_file", inputValue: "p/x.pdf", inputFilename: "x.pdf", tier: "full" })).toEqual({
       email: "a@b.au",
       inputType: "pitch_file",
@@ -135,22 +132,30 @@ describe("/one-click-report — Pricing v5 P5 payg_enabled", () => {
       inputFilename: "x.pdf",
       tier: "full",
     });
-    expect(oneClickSubmitLabel(PAYG_ON_VIEW, "full")).toBe("Review and pay — Full A$49");
-    const form = renderToStaticMarkup(<OneClickForm payg={PAYG_ON_VIEW} verifiedHref="/auth/login?next=x" />);
-    expect(form).toContain('value="snapshot"');
-    expect(form).toContain('value="full"');
-    expect(form).not.toContain('value="verified"');
+    expect(oneClickSubmitLabel(PAYG_ON_VIEW, "full")).toBe("Review your order — Full Business Report A$9.99");
+    const form = renderToStaticMarkup(<OneClickForm payg={PAYG_ON_VIEW} />);
+    expect(form).not.toContain('type="radio"');
+    expect(form).not.toContain('value="snapshot"');
+    expect(form).toContain("Full Business Report");
   });
 
-  it("/success: flag ON tells the guest how to keep the report; OFF is unchanged", async () => {
-    const off = await withPayg(false, async () => html(await OneClickSuccessPage()));
+  it("/success: flag ON tells the guest how to keep the report and the 5-minute ETA; OFF is unchanged", async () => {
+    const off = await withPayg(false, async () => html(await OneClickSuccessPage({})));
     expect(off).toContain("Save your report, track your SVI over time, and unlock deeper analysis.");
-    const on = await withPayg(true, async () => html(await OneClickSuccessPage()));
+    const on = await withPayg(true, async () => html(await OneClickSuccessPage({})));
     expect(on).toContain("Sign up with the email you paid with to keep this report in your account");
-    // G35 D26: the Full report (16 sections) is timed honestly; OFF keeps the A$3 line.
     expect(decode(on)).toContain("all 16 sections");
-    expect(decode(on)).toContain("about 10 minutes");
+    expect(decode(on)).toContain("about 5 minutes, at most 10");
+    expect(on).not.toContain('data-testid="guest-order-progress"');
     expect(decode(off)).toContain("Your report is being generated and will arrive in your inbox in");
     expect(decode(off)).not.toContain("16 sections");
+  });
+
+  it("/success: with ?order + ?session_id (flag ON) the live progress island mounts", async () => {
+    const sp = Promise.resolve({ order: "11111111-2222-4333-8444-555555555555", session_id: "cs_test_a1B2c3D4e5F6g7H8" });
+    const on = await withPayg(true, async () => html(await OneClickSuccessPage({ searchParams: sp })));
+    expect(on).toContain('data-testid="guest-order-progress"');
+    const bad = await withPayg(true, async () => html(await OneClickSuccessPage({ searchParams: Promise.resolve({ order: "x", session_id: "nope" }) })));
+    expect(bad).not.toContain('data-testid="guest-order-progress"');
   });
 });

@@ -260,12 +260,12 @@ describe("/funding/programs — payg_enabled ON (G35 P5, D25)", () => {
     payg.view = PAYG_ON_VIEW;
     try {
       const cap = (await toHtml(await CapitalProgramsPage({ params: Promise.resolve({ capital: "sydney" }) }))).replace(/<!-- -->/g, "");
-      expect(cap).toContain("see a sample A$19 report");
+      expect(cap).toContain("see a sample A$9.99 report");
       expect(cap).not.toContain("sample A$3 report");
       const html = (await toHtml(await ProgramDetailPage({ params: Promise.resolve({ capital: "sydney", id: "syd-startmate" }) }))).replace(/<!-- -->/g, "");
-      expect(html).toContain("Add to my plan for A$19");
-      expect(html).toContain("The A$19 plan places this program");
-      expect(html).toContain("See a sample A$19 report");
+      expect(html).toContain("Add to my plan for A$9.99");
+      expect(html).toContain("The A$9.99 plan places this program");
+      expect(html).toContain("See a sample A$9.99 report");
       expect(html).not.toMatch(/A\$3(?![\d,])/);
     } finally {
       payg.view = null;

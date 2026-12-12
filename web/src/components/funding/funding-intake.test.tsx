@@ -175,12 +175,12 @@ describe("FundingIntake price lines follow payg_enabled (G35 P5, D25)", () => {
     expect(ws).toContain("The preview is free — the full report is A$3 (3 credits) or included in Starter.");
   });
 
-  it("flag ON renders 'Free scan · A$19 full' and A$19 (19 credits)", async () => {
+  it("flag ON renders 'Free scan · A$9.99 full' and A$9.99 (10 credits)", async () => {
     const pub = await html(<FundingIntake openGrantCount={3} openProgramCount={2} view={PAYG_ON_VIEW} />);
-    expect(pub).toContain("Tell us three things and we match them to you. Free scan · A$19 full.");
+    expect(pub).toContain("Tell us three things and we match them to you. Free scan · A$9.99 full.");
     expect(pub).not.toMatch(/A\$3\b/);
     const ws = await html(<FundingIntake openGrantCount={3} openProgramCount={2} variant="workspace" view={PAYG_ON_VIEW} />);
-    expect(ws).toContain("The preview is free — the full report is A$19 (19 credits) or included in Starter.");
+    expect(ws).toContain("The preview is free — the full report is A$9.99 (10 credits) or included in Starter.");
     expect(ws).not.toMatch(/A\$3\b|3 credits/);
   });
 });

@@ -120,15 +120,15 @@ describe("/funding landing (T0242)", () => {
 });
 
 describe("/funding landing — payg_enabled ON (G35 P5, D25)", () => {
-  it("renders the Money Finder at the v5 catalogue price and the TBR 'from' the Snapshot price", async () => {
+  it("renders the Money Finder at the v5 catalogue price and the Full Business Report price (G37)", async () => {
     payg.view = PAYG_ON_VIEW;
     try {
       const out = (await html()).replace(/<!-- -->/g, "");
-      expect(out).toContain("The list is free. The eligibility check, ranking and 12-month plan are A$19.");
-      expect(out).toContain("A$19 · or 19 credits");
-      expect(out).toContain("Tell us three things and we match them to you. Free scan · A$19 full.");
-      expect(out).toContain(`the free score, then a Trusted Business Report from ${PAYG_ON_VIEW.snapshot}.`);
-      expect(out).toContain(`Evaluate any Australian startup from ${PAYG_ON_VIEW.snapshot}, or track a portfolio from A$79 a month`);
+      expect(out).toContain("The list is free. The eligibility check, ranking and 12-month plan are A$9.99.");
+      expect(out).toContain("A$9.99 · or 10 credits");
+      expect(out).toContain("Tell us three things and we match them to you. Free scan · A$9.99 full.");
+      expect(out).toContain(`the free score, then a Full Business Report for ${PAYG_ON_VIEW.full}.`);
+      expect(out).toContain(`Evaluate any Australian startup for ${PAYG_ON_VIEW.full}, or track a portfolio from A$79 a month`);
       expect(out).not.toMatch(/A\$3(?![\d,])|3 credits/);
       const metadata = await (await import("./page")).generateMetadata();
       expect(String(metadata.description).length).toBeLessThanOrEqual(160);

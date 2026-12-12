@@ -5,7 +5,7 @@ import { PDF_THEME } from "./theme";
 import * as path from "path";
 import * as fs from "fs";
 import { PLANS_V2 } from "@/lib/plans-v2";
-import { LEGACY_REPORT_CENTS, PAYG_OFF_VIEW, audFromCents, reportFromLabel, type PaygView } from "@/lib/pricing/payg-copy";
+import { LEGACY_REPORT_CENTS, PAYG_OFF_VIEW, audFromCents, type PaygView } from "@/lib/pricing/payg-copy";
 
 // Load logo
 const LOGO_PATH = path.join(process.cwd(), "public", "images", "logo-transparent.png");
@@ -60,10 +60,10 @@ function priceLine(id: string): string {
 /**
  * G35 P5: the Free rung's one-off report line follows platform_config.
  * payg_enabled — OFF (default) the legacy one-off Trusted Business Report
- * price, ON "Reports from A$19" (PAYG entry price from the view).
+ * price, ON the Full Business Report price from the view (G37 D33).
  */
 function freeRungReportLine(view: PaygView): string {
-  return view.enabled ? `Reports ${reportFromLabel(view)}` : `${audFromCents(LEGACY_REPORT_CENTS)} Trusted Business Report`;
+  return view.enabled ? `Full Business Report ${view.full}` : `${audFromCents(LEGACY_REPORT_CENTS)} Trusted Business Report`;
 }
 const businessModelTiers = (view: PaygView) => [
   { tier: rung("founder_free")?.name ?? "Free", price: priceLine("founder_free"), features: [creditsLine("founder_free") ?? "SVI score", "Free tools", freeRungReportLine(view)], color: C.ink500 },

@@ -30,7 +30,7 @@ import { fundingCopy, type FundingCopyGroup } from "@/lib/funding/copy";
 import { CAPITALS } from "@/lib/funding/seed-map";
 import { FUNDING_CRUMBS } from "@/lib/funding/seo";
 import { getArticleBySlug } from "@/lib/insights";
-import { PAYG_OFF_VIEW, reportFromLabel, type PaygView } from "@/lib/pricing/payg-copy";
+import { PAYG_OFF_VIEW, type PaygView } from "@/lib/pricing/payg-copy";
 import { getPaygView } from "@/lib/pricing/payg-view.server";
 
 // G11 §1b / T0249 — the funding insight articles that carry the "See which of
@@ -73,11 +73,11 @@ export async function FundingLanding({ messages = null, view: viewProp }: Fundin
   const c = (group: FundingCopyGroup, key: string, tokens: Record<string, string | number> = {}) =>
     fundingCopy(group, key, tokens, messages, view);
   // TBR (not Money Finder) price mentions: legacy single price when OFF,
-  // "from <Snapshot>" when ON.
+  // the Full Business Report price when ON (G37 D33).
   const tbrClause = view.enabled
-    ? `the free score, then a Trusted Business Report ${reportFromLabel(view)}.`
+    ? `the free score, then a Full Business Report for ${view.full}.`
     : `the free score, then the full Trusted Business Report for ${view.reportEntry}.`;
-  const evaluatorPrice = view.enabled ? reportFromLabel(view) : `for ${view.reportEntry}`;
+  const evaluatorPrice = view.enabled ? `for ${view.full}` : `for ${view.reportEntry}`;
 
   const [grants, programs] = await Promise.all([
     listGrants({ excludeNonMatching: true }).catch(() => []),
