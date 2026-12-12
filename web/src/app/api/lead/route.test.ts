@@ -645,7 +645,7 @@ describe("G37 D36 — contact form follow-up", () => {
     payload: { name: "Jo Smith", message: "Can we see a demo?", topic: "demo", interest: "demo", consent: true },
   };
 
-  it("stores name / topic / interest / status / consent columns and the wording version in payload", async () => {
+  it("F2-1: a ticked box is stored as a PENDING request (contact_form_pending, no consent_at) with a nonce", async () => {
     const { inserts } = clientWith();
     const res = await POST(req(demo));
     expect(res.status).toBe(200);
@@ -658,23 +658,54 @@ describe("G37 D36 — contact form follow-up", () => {
       topic: "demo",
       interest: "demo",
       status: "new",
-      consent_method: "contact_form",
+      consent_method: "contact_form_pending",
+      consent_at: null,
     });
-    expect(typeof row.consent_at).toBe("string");
-    expect(row.payload).toMatchObject({ consent: true, consent_version: "2026-12-12.v2", consent_method: "contact_form", interest: "demo" });
+    expect(row.payload).toMatchObject({
+      consent: false,
+      consent_requested: true,
+      consent_version: "2026-12-12.v2",
+      consent_method: "contact_form_pending",
+      interest: "demo",
+    });
+    expect((row.payload as Record<string, unknown>).consent_nonce).toMatch(/^[A-Za-z0-9_-]{20,}$/);
   });
 
-  it("records express consent once (method contact_form, wording v2, interest in detail)", async () => {
+  it("F2-1: the submit itself never records express consent (only the e-mail link does)", async () => {
     clientWith();
     await POST(req(demo));
-    expect(recordMarketingConsentMock).toHaveBeenCalledTimes(1);
-    expect(recordMarketingConsentMock.mock.calls[0]?.[0]).toMatchObject({
-      email: "jo@acme.io",
-      granted: true,
-      method: "contact_form",
-      version: "2026-12-12.v2",
-      detail: { interest: "demo", topic: "demo" },
-    });
+    expect(recordMarketingConsentMock).not.toHaveBeenCalled();
+  });
+
+  it("F2-1: the confirmation carries a signed /contact/keep-posted link that names the stored nonce", async () => {
+    process.env.REPORT_LINK_SECRET = "test-secret-0123456789abcdef";
+    try {
+      const { inserts } = clientWith();
+      await POST(req(demo));
+      const input = sendContactConfirmationMock.mock.calls[0]?.[1] as { consentUrl?: string };
+      expect(input.consentUrl).toMatch(/^https:\/\/blockid\.au\/contact\/keep-posted\?token=/);
+      const token = decodeURIComponent(new URL(input.consentUrl!).searchParams.get("token")!);
+      const { verifyContactConsentToken } = await import("@/lib/leads/contact-consent-token");
+      const v = verifyContactConsentToken(token);
+      expect(v.ok && v.nonce).toBe((inserts[0] as { payload: { consent_nonce: string } }).payload.consent_nonce);
+      // No e-mail address in the link.
+      expect(input.consentUrl).not.toContain("acme");
+    } finally {
+      delete process.env.REPORT_LINK_SECRET;
+    }
+  });
+
+  it("F2-1: client-sent consent markers are dropped on every source (cannot forge an express row)", async () => {
+    const { inserts } = clientWith();
+    await POST(req({ source: "cta-strip", email: "jo@acme.io", payload: { consent: true, consent_version: "2026-12-12.v2", consent_method: "contact_form", consent_nonce: "x".repeat(24) } }));
+    const p0 = (inserts[0] as { payload: Record<string, unknown> }).payload;
+    expect(p0.consent_version).toBeUndefined();
+    expect(p0.consent_method).toBeUndefined();
+    expect(p0.consent_nonce).toBeUndefined();
+    await POST(req({ ...demo, payload: { ...demo.payload, consent: false, consent_nonce: "attacker-chosen-nonce-123" } }));
+    const p1 = (inserts[1] as { payload: Record<string, unknown> }).payload;
+    expect(p1.consent_nonce).toBeUndefined();
+    expect(p1.consent_method).toBeNull();
   });
 
   it("an unticked box records nothing and stores consent=false with no consent_at", async () => {
@@ -698,7 +729,12 @@ describe("G37 D36 — contact form follow-up", () => {
     await POST(req(demo));
     expect(sendContactConfirmationMock).toHaveBeenCalledTimes(1);
     expect(sendContactConfirmationMock.mock.calls[0]?.[0]).toBe("jo@acme.io");
-    expect(sendContactConfirmationMock.mock.calls[0]?.[1]).toMatchObject({ name: "Jo Smith", interest: "demo" });
+    // F2-1: nothing the submitter typed is passed on to the unverified address.
+    const input = sendContactConfirmationMock.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(input).toMatchObject({ interest: "demo" });
+    expect(Object.keys(input).sort()).toEqual(["consentUrl", "interest"]);
+    expect(JSON.stringify(input)).not.toContain("Jo Smith");
+    expect(JSON.stringify(input)).not.toContain("Can we see a demo?");
   });
 
   it("no second confirmation when the same address sent a contact lead in the last 24 h", async () => {
@@ -717,7 +753,7 @@ describe("G37 D36 — contact form follow-up", () => {
     expect(inserts).toHaveLength(2);
     const retry = inserts[1] as Record<string, unknown>;
     expect(Object.keys(retry).sort()).toEqual(["email", "payload", "source"]);
-    expect(retry.payload).toMatchObject({ name: "Jo Smith", interest: "demo", consent: true, consent_version: "2026-12-12.v2" });
+    expect(retry.payload).toMatchObject({ name: "Jo Smith", interest: "demo", consent: false, consent_requested: true, consent_version: "2026-12-12.v2", consent_method: "contact_form_pending" });
     expect(sendContactConfirmationMock).toHaveBeenCalledTimes(1);
   });
 
@@ -755,7 +791,7 @@ describe("G37 D36 — contact form follow-up", () => {
     await POST(req(demo));
     await new Promise((r) => setTimeout(r, 0));
     expect(sendTelegramMock.mock.calls[0]?.[0]).toContain("https://blockid.au/admin/leads");
-    expect(sendTelegramMock.mock.calls[0]?.[0]).toContain("Follow-up consent: yes");
+    expect(sendTelegramMock.mock.calls[0]?.[0]).toContain("Follow-up consent: requested — pending e-mail confirmation");
     expect(sendEmailMock.mock.calls[0]?.[0]?.html).toContain('href="https://blockid.au/admin/leads"');
   });
 
