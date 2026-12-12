@@ -126,6 +126,6 @@ describe("recordMarketingConsent", () => {
     await recordMarketingConsent({ email: "a@b.co", granted: true, method: "google", version: "made-up" });
     expect(updates[0].payload.marketing_consent_version).toBe(MARKETING_CONSENT_VERSION);
     // both wordings stay registered — v1 is still in use on signup / register / /analyze
-    expect(Object.keys(MARKETING_CONSENT_WORDINGS)).toEqual([MARKETING_CONSENT_VERSION, FOLLOW_UP_CONSENT_VERSION]);
+    expect(Object.keys(MARKETING_CONSENT_WORDINGS)).toEqual([MARKETING_CONSENT_VERSION, FOLLOW_UP_CONSENT_VERSION, "2026-12-12.v3"]);
   });
 });

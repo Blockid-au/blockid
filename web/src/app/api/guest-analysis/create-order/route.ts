@@ -61,6 +61,7 @@ import { PAYG_PRICING_VERSION, PAYG_SKUS, priceIdForSku, reportSkuForTier, type 
 import { oneOffInvoiceCreation } from "@/lib/stripe/one-off-invoice";
 import { getCurrentUser } from "@/lib/auth";
 import { validateGuestDescription } from "@/lib/guest-analysis/description";
+import { REPORT_CHECKOUT_CONSENT_VERSION } from "@/lib/email/marketing-consent-copy";
 
 export const dynamic = "force-dynamic";
 
@@ -105,6 +106,17 @@ interface CreateOrderBody {
   description?: unknown;
   /** payg_enabled only: "full" (default). Snapshot is not sold (G37 D33); Verified requires sign-in. */
   tier?: unknown;
+  /**
+   * G37 D36: `{ consent: true }` when the buyer ticked the optional "Keep me
+   * posted" box. Only rides on the Checkout Session metadata — it is recorded
+   * by the webhook after payment, never here, and never changes the order.
+   */
+  followUp?: unknown;
+}
+
+/** G37 D36: only a strict `{ consent: true }` counts — anything else is "not ticked". */
+function followUpRequested(raw: unknown): boolean {
+  return Boolean(raw && typeof raw === "object" && (raw as { consent?: unknown }).consent === true);
 }
 
 function siteOrigin(request: Request): string {
@@ -380,6 +392,7 @@ async function POST_handler(request: Request) {
         input_type: inputType,
         ...(signedIn ? { user_id: signedIn.id } : {}),
         ...(v5Sku && paygTier ? { bid_tier: paygTier, pricing_version: PAYG_PRICING_VERSION } : {}),
+        ...(followUpRequested(body.followUp) ? { follow_up_consent: REPORT_CHECKOUT_CONSENT_VERSION } : {}),
       },
     });
   } catch (err) {

@@ -121,6 +121,10 @@ vi.mock("@/lib/stripe", () => ({
   isShareMgmtAddonPrice: () => false,
 }));
 
+// G37 D36: the follow-up consent recorder (dynamically imported by the guest handler).
+const checkoutConsentMock = vi.hoisted(() => vi.fn(async () => "recorded"));
+vi.mock("@/lib/guest-analysis/checkout-consent", () => ({ recordCheckoutFollowUpConsent: checkoutConsentMock }));
+
 // Signature verification + idempotency claim.
 const verifyWebhookSignature = vi.fn<(raw: string, sig: string) => unknown>();
 const receiptFulfill = vi.hoisted(() => vi.fn());
@@ -1365,5 +1369,31 @@ describe("POST /api/stripe/webhook — G35 Pricing v5 routing", () => {
     );
     await invoke();
     expect(insertCalls.find((c) => c.table === "revenue_events")?.row).toMatchObject({ kind: "report_snapshot", gross_aud_cents: 1900 });
+  });
+
+  it("G37 D36: a ticked follow-up box is recorded after payment, for the buyer on the order row", async () => {
+    checkoutConsentMock.mockClear();
+    selectResponses.set("guest_analyses:update", { data: [{ id: "g-2", email: "buyer@example.com", user_id: null }], error: null });
+    verifyWebhookSignature.mockReturnValue(
+      buildCheckoutEvent({ id: "evt_guest_consent", amountTotal: 999, metadata: { scope: "guest_analysis", guest_analysis_id: "g-2", sku: "report_full", email: "buyer@example.com", bid_tier: "full", pricing_version: "v5", follow_up_consent: "2026-12-12.v3" } }),
+    );
+    await invoke();
+    expect(checkoutConsentMock).toHaveBeenCalledTimes(1);
+    expect(checkoutConsentMock.mock.calls[0][0]).toMatchObject({ order: { id: "g-2", email: "buyer@example.com" } });
+  });
+
+  it("G37 D36: no consent without the box, and none on a replay that did not flip the order", async () => {
+    checkoutConsentMock.mockClear();
+    selectResponses.set("guest_analyses:update", { data: [{ id: "g-3", email: "buyer@example.com", user_id: null }], error: null });
+    verifyWebhookSignature.mockReturnValue(
+      buildCheckoutEvent({ id: "evt_guest_noconsent", amountTotal: 999, metadata: { scope: "guest_analysis", guest_analysis_id: "g-3", sku: "report_full", email: "buyer@example.com" } }),
+    );
+    await invoke();
+    selectResponses.set("guest_analyses:update", { data: [], error: null });
+    verifyWebhookSignature.mockReturnValue(
+      buildCheckoutEvent({ id: "evt_guest_replay", amountTotal: 999, metadata: { scope: "guest_analysis", guest_analysis_id: "g-3", sku: "report_full", email: "buyer@example.com", follow_up_consent: "2026-12-12.v3" } }),
+    );
+    await invoke();
+    expect(checkoutConsentMock).not.toHaveBeenCalled();
   });
 });

@@ -35,6 +35,7 @@ import { ArrowRight, Check, Clock, FileText, Loader2, Mail, X } from "lucide-rea
 import { usePaygPricing, type PublicPaygPricing } from "@/lib/pricing/use-payg-pricing";
 import { LEGACY_REPORT_CENTS, audFromCents } from "@/lib/pricing/payg-copy";
 import { emitClientEvent } from "@/lib/analytics/client-emit";
+import { REPORT_CHECKOUT_CONSENT_LABEL } from "@/lib/email/marketing-consent-copy";
 import type { PaygTierOffer } from "@/lib/pricing/payg-offer";
 import {
   estimateInputCompleteness,
@@ -110,6 +111,8 @@ export async function startGuestCheckout(opts: {
   description?: string;
   /** Pricing v5 tier (only sent when payg_enabled). */
   tier?: GuestPaygTier;
+  /** G37 D36: the optional "Keep me posted" box was ticked (recorded by the webhook after payment). */
+  followUp?: boolean;
 }): Promise<string> {
   let inputValue: string | undefined;
   let inputFilename: string | undefined;
@@ -147,6 +150,7 @@ export async function startGuestCheckout(opts: {
       ...(inputFilename ? { inputFilename } : {}),
       ...(description !== undefined ? { description } : {}),
       ...(opts.tier ? { tier: opts.tier } : {}),
+      ...(opts.followUp === true ? { followUp: { consent: true } } : {}),
     }),
   });
   const orderData = (await orderRes.json()) as CreateOrderResponse;
@@ -181,6 +185,8 @@ export function GuestPaidCheckout({
 }: GuestPaidCheckoutProps) {
   const [email, setEmail] = React.useState(initialEmail ?? "");
   const [consent, setConsent] = React.useState(false);
+  // G37 D36 — optional, unticked, independent of price / button / checkout.
+  const [followUp, setFollowUp] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const fetched = usePaygPricing();
@@ -245,6 +251,7 @@ export function GuestPaidCheckout({
         url,
         description,
         ...(payg && chosen ? { tier: "full" as const } : {}),
+        ...(payg && followUp ? { followUp: true } : {}),
       });
       window.location.assign(checkoutUrl);
     } catch (err) {
@@ -396,6 +403,23 @@ export function GuestPaidCheckout({
             />
             <span>{payg ? copy.consent : "I agree to receive my report by email."}</span>
           </label>
+
+          {payg ? (
+            // G37 D36 — optional marketing consent, its own wording (v3) verbatim
+            // (the stored version must name the exact words shown). Recorded
+            // by the Stripe webhook only after payment, for this address.
+            <label htmlFor="guest-paid-follow-up" className="flex cursor-pointer items-start gap-3 text-sm text-secondary">
+              <input
+                id="guest-paid-follow-up"
+                type="checkbox"
+                checked={followUp}
+                onChange={(e) => setFollowUp(e.target.checked)}
+                data-testid="guest-review-follow-up"
+                className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer"
+              />
+              <span>{REPORT_CHECKOUT_CONSENT_LABEL}</span>
+            </label>
+          ) : null}
 
           {payg ? (
             <p className="rounded-lg border border-line-subtle bg-surface px-3 py-2 text-xs leading-relaxed text-secondary" data-testid="guest-review-refund">
