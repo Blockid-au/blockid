@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/analytics", () => ({ trackEvent: () => {} }));
 
 import { LoginForm, googleRedirectHref } from "./login-form";
+import { FOLLOW_UP_CONSENT_LABEL } from "@/lib/email/marketing-consent-copy";
 
 const savedClient = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 const savedSite = process.env.NEXT_PUBLIC_SITE_URL;
@@ -116,5 +117,22 @@ describe("LoginForm — marketing consent on register", () => {
 
   it("the sign-in tab has no marketing checkbox", () => {
     expect(html()).not.toContain("register-marketing-consent");
+  });
+});
+
+describe("G37 D36 — sign-in follow-up box", () => {
+  it("googleRedirectHref adds follow_up + interest only when ticked", () => {
+    expect(googleRedirectHref(null, { consent: false, interest: "demo" })).toBe("/api/auth/google/start");
+    expect(googleRedirectHref("/x", { consent: true, interest: "report" })).toBe("/api/auth/google/start?next=%2Fx&follow_up=1&interest=report");
+  });
+
+  it("the box renders UNTICKED with the v2 wording, and the redirect link carries no consent by default", () => {
+    nav.qs = "";
+    const out = renderToStaticMarkup(<LoginForm />);
+    const box = /<input[^>]*id="signin-follow-up"[^>]*>/.exec(out)?.[0] ?? "";
+    expect(box).toContain('type="checkbox"');
+    expect(box).not.toContain("checked");
+    expect(out).toContain(FOLLOW_UP_CONSENT_LABEL);
+    expect(out).not.toContain("follow_up=1");
   });
 });

@@ -99,6 +99,11 @@ export interface PendingPayload {
   // it today; kept in the payload so downstream ticks can drop the workspace
   // out of provisional state without another lookup.
   wholesaleProvisioning?: boolean;
+  // G37 D36 — the optional "Keep me posted" box on the magic-link form. Set
+  // ONLY by POST /api/auth/request (a client-supplied value is stripped);
+  // /auth/verify records it after the sign-in when the HttpOnly
+  // `blockid_followup` cookie nonce matches (lib/auth/follow-up-consent.ts).
+  followUpConsent?: { interest: string; version: string; nonce: string };
 }
 
 // -----------------------------------------------------------------------------

@@ -37,6 +37,12 @@ vi.mock("@/lib/analyses/claim", () => ({ claimForCurrentBrowser: async () => ({ 
 vi.mock("@/lib/supabase", () => ({ getSupabaseAdmin: () => null }));
 vi.mock("@/lib/iphash", () => ({ hashIp: (ip: string) => `h:${ip}`, clientIpFromHeaders: () => "1.1.1.1" }));
 
+const followUp = vi.hoisted(() => ({ record: vi.fn<(a: Record<string, unknown>) => Promise<void>>() }));
+vi.mock("@/lib/auth/follow-up-consent", async (orig) => {
+  const real = await orig<typeof import("@/lib/auth/follow-up-consent")>();
+  return { ...real, recordSignInFollowUp: (a: Record<string, unknown>) => followUp.record(a) };
+});
+
 import { POST } from "./route";
 
 const USER = { id: "u1", email: "admin@blockid.au", displayName: "A", role: "admin", plan: null };
@@ -110,5 +116,31 @@ describe("POST /api/auth/google", () => {
     const nc = await post({ credential: "t" });
     expect(nc.status).toBe(503);
     expect(await nc.json()).toMatchObject({ code: "not_configured" });
+  });
+});
+
+describe("POST /api/auth/google — follow-up consent (G37 D36)", () => {
+  beforeEach(() => {
+    followUp.record.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("a ticked box is recorded AFTER the sign-in, for the signed-in user, method google", async () => {
+    const res = await post({ credential: "ID.TOKEN", followUp: { consent: true, interest: "partnership" } });
+    expect(res.status).toBe(200);
+    expect(followUp.record).toHaveBeenCalledTimes(1);
+    expect(followUp.record.mock.calls[0]![0]).toMatchObject({
+      user: { id: "u1", email: "admin@blockid.au" },
+      method: "google",
+      choice: { interest: "partnership" },
+    });
+    expect(auth.setSessionCookie.mock.invocationCallOrder[0]).toBeLessThan(followUp.record.mock.invocationCallOrder[0]!);
+  });
+
+  it("nothing is recorded when the box is unticked or the token fails", async () => {
+    await post({ credential: "ID.TOKEN" });
+    await post({ credential: "ID.TOKEN", followUp: { consent: false, interest: "demo" } });
+    google.verifyIdToken.mockRejectedValueOnce(new Error("bad"));
+    await post({ credential: "BAD", followUp: { consent: true, interest: "demo" } });
+    expect(followUp.record).not.toHaveBeenCalled();
   });
 });

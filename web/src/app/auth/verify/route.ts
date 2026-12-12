@@ -17,6 +17,13 @@ import { claimForCurrentBrowser } from "@/lib/analyses/claim";
 import type { IdeaValuationInput } from "@/lib/idea-valuation";
 import type { FounderInput, EquitySettings } from "@/lib/equity-split";
 import type { FundingPlanInput } from "@/lib/funding-plan";
+import { cookies } from "next/headers";
+import {
+  FOLLOW_UP_COOKIE,
+  followUpCookieOptions,
+  followUpFromMagicLink,
+  recordSignInFollowUp,
+} from "@/lib/auth/follow-up-consent";
 
 // GET /auth/verify?token=xxx
 //
@@ -128,6 +135,22 @@ export async function GET(request: Request) {
   // Magic-link login is a login: claim any pre-signup anonymous analyses and
   // paid guest reports for this email. Fail-soft + idempotent.
   await claimForCurrentBrowser({ userId: user.id, email: user.email, emailVerified: true });
+
+  // G37 D36 — the optional "Keep me posted" box, recorded only now (signed
+  // in) and only in the browser that ticked it (cookie nonce = link nonce).
+  if (payload.followUpConsent) {
+    const store = await cookies();
+    const choice = followUpFromMagicLink(payload.followUpConsent, store.get(FOLLOW_UP_COOKIE)?.value);
+    if (choice) {
+      await recordSignInFollowUp({
+        user: { id: user.id, email: user.email, displayName: user.displayName },
+        method: "magic_link",
+        choice,
+        request,
+      });
+    }
+    store.set({ ...followUpCookieOptions(), value: "", maxAge: 0 });
+  }
 
   // Determine redirect target: pack page > explicit next > persona
   // (S-IA4: `postLoginHref` = /onboarding until the persona's flow is done,

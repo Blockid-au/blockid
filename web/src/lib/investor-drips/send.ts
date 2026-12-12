@@ -17,6 +17,16 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { sendEmail } from "@/lib/email";
 import { renderStep1, type DripContext } from "./templates";
 
+// G37 D36 (12/12/2026) — the investor drip is commercial follow-up to someone
+// who asked the FOUNDER to reach out ("Send to founder" on a shared report),
+// not BlockID. Its cron was paused with the other customer e-mail on
+// 25/09/2026 (`# PAUSED-EMAIL` tbr-lead-drip), but Step 1 kept going out from
+// the lead route. One switch now gates every step: TBR_LEAD_DRIP_EMAIL=live
+// turns it back on; unset (the default) = paused, matching the crontab.
+export function investorDripEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return (env.TBR_LEAD_DRIP_EMAIL ?? "").trim().toLowerCase() === "live";
+}
+
 export interface StartupContext {
   startupName: string;
   sector: string | null;
@@ -140,6 +150,10 @@ interface SendStep1Args {
  * writes the tbr_lead_drips audit row. Never throws.
  */
 export async function sendStep1(args: SendStep1Args): Promise<boolean> {
+  if (!investorDripEnabled()) {
+    console.info("[investor-drips] step1 skipped — investor drip paused (TBR_LEAD_DRIP_EMAIL != live)");
+    return false;
+  }
   try {
     if (await isUnsubscribed(args.investorEmail)) return false;
 

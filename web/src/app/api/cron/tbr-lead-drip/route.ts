@@ -20,6 +20,7 @@ import {
   type Step3Context,
 } from "@/lib/investor-drips/templates";
 import {
+  investorDripEnabled,
   resolveStartupContext,
   shareUrl,
   unsubscribeUrl,
@@ -54,6 +55,11 @@ function baseUrl(request: Request): string {
 export async function POST(request: Request): Promise<NextResponse> {
   if (!isCronAuthorised(request)) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  }
+  // G37 D36 — paused with the other customer e-mail (25/09/2026); see
+  // investorDripEnabled() in lib/investor-drips/send.ts.
+  if (!investorDripEnabled()) {
+    return NextResponse.json({ ok: true, disabled: true, reason: "investor_drip_paused" });
   }
   const supabase = getSupabaseAdmin();
   if (!supabase) {

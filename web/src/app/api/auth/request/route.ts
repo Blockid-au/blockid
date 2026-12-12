@@ -12,6 +12,12 @@ import { sendMagicLink } from "@/lib/email";
 import { hashIp, clientIpFromHeaders } from "@/lib/iphash";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { apiRoute } from "@/lib/audit/api-route";
+import {
+  followUpCookieOptions,
+  newFollowUpNonce,
+  parseFollowUp,
+  pendingFollowUp,
+} from "@/lib/auth/follow-up-consent";
 
 // POST /api/auth/request
 // Body: { email, intent?, pendingPayload? }
@@ -37,12 +43,13 @@ async function POST_handler(request: Request) {
     );
   }
 
-  const { email, intent, pendingPayload, next } =
+  const { email, intent, pendingPayload, next, followUp } =
     (body as {
       email?: string;
       intent?: MagicLinkIntent;
       pendingPayload?: PendingPayload;
       next?: string;
+      followUp?: unknown;
     }) ?? {};
 
   if (!isValidEmail(email)) {
@@ -63,8 +70,15 @@ async function POST_handler(request: Request) {
 
   // Merge the post-login redirect into the pending payload so the verify
   // route can honour it after the magic link is consumed.
+  // G37 D36 — a client may never write followUpConsent itself.
+  const { followUpConsent: _clientFollowUp, ...clientPayload } =
+    pendingPayload && typeof pendingPayload === "object" ? pendingPayload : ({} as PendingPayload);
+  void _clientFollowUp;
+  const followUpChoice = parseFollowUp(followUp);
+  const followUpNonce = followUpChoice ? newFollowUpNonce() : null;
   const mergedPayload: PendingPayload = {
-    ...(pendingPayload ?? {}),
+    ...clientPayload,
+    ...(followUpChoice && followUpNonce ? { followUpConsent: pendingFollowUp(followUpChoice, followUpNonce) } : {}),
     // S8-C: same-origin absolute path only — "//evil.com" and "/\\evil.com"
     // start with "/" yet resolve off-site, so the check is safeNextPath().
     ...(typeof next === "string" && safeNextPath(next, "") ? { next: safeNextPath(next, "") } : {}),
@@ -99,7 +113,10 @@ async function POST_handler(request: Request) {
 
   // Always 200 — never disclose whether the email exists or whether infra is
   // healthy. The user sees "check your inbox" either way.
-  return NextResponse.json({ ok: true, ttlMinutes: MAGIC_LINK_TTL_MIN });
+  const res = NextResponse.json({ ok: true, ttlMinutes: MAGIC_LINK_TTL_MIN });
+  // G37 D36 — bind the follow-up box to THIS browser (see follow-up-consent.ts).
+  if (followUpNonce) res.cookies.set({ ...followUpCookieOptions(), value: followUpNonce });
+  return res;
 }
 
 export const dynamic = "force-dynamic";

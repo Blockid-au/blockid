@@ -2,6 +2,8 @@
 
 **Ngày:** 20/10/2026 · **Owner quyết định:** Do Van Long · **Trạng thái:** W0, W1, W2 (P1–P5), A1/A3, O1, D30 **LIVE 20/10** (`606f0f118`); W6 (guest Full = report 16 section + tier label, evaluator PAYG bằng thẻ, A2 eval loop + coordinator + review fixes) **LIVE 21/10** (`bc356985f`). Pricing v5 code-complete sau cờ `payg_enabled` = OFF. Còn: Stripe test key → test E2E (gồm evaluator thẻ + guest Full) → mint live → bật cờ + archive A$3 (founder duyệt).
 
+> **G37 amendment (12/12/2026 — [g37-one-time-full-report-2026-12-12.md](plans/g37-one-time-full-report-2026-12-12.md)):** Full = **A$9.99** (không còn A$49), Snapshot rút khỏi offer, Verified ẩn (`payg_verified_max_open=0`), Price upgrade không mint, Money Finder (`report_funding`) = A$9.99 (thay A$19 của D25), Full = 10 credits; 2 report miễn phí bị bỏ. Cờ `payg_enabled` được bật cùng giá mới.
+
 **Nguồn:** spec founder `blockid-payg-pricing-update.md` (20/10) + yêu cầu bổ sung: *bỏ hẳn A$1 / A$3 khỏi chương trình; rà soát toàn platform; sửa bug; kiểm tra link hỏng; cơ chế đổi free model; chọn model chất lượng tốt nhất với giá thấp nhất; agent điều phối đánh giá tổng hợp + chi tiết (paid + free); cảnh báo khi model trả phí sắp hết tiền; sẵn sàng chạy lâu dài.*
 
 **Bằng chứng:** 5 agent read-only chạy song song ngày 20/10 (pricing inventory, purchase/report map, platform audit, link sweep, AI routing audit). Không sửa code, không deploy, không chạy Stripe trong bước lập plan. Kết quả thô ở mục Phụ lục.
