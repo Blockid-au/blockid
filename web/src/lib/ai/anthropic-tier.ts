@@ -14,22 +14,24 @@
 // shows `anthropic: not_configured` with the detail "Anthropic via Claude
 // CLI subscription (fallback)". Routing by task class:
 //
-//   classify   → claude-haiku-4-5   categorisers, extractors, SVI signal
+//   classify   → claude-haiku-5-5   categorisers, extractors, SVI signal
 //                                   parsing, short JSON
-//   report     → claude-sonnet-5    the default: reports, narratives, chat
-//   synthesis  → claude-opus-5      CEO final synthesis, valuation
+//   report     → claude-sonnet-5-5  the default: reports, narratives, chat
+//   synthesis  → claude-opus-5-5    CEO final synthesis, valuation
 //                                   certificate narrative only
+//   (G37 12/12/2026: current generation; ANTHROPIC_MODEL_<CLASS> overrides.)
 //
 // Request shape rules (pinned by anthropic-tier.test.ts):
 //   • the stable system prompt goes FIRST as one text block carrying
 //     `cache_control: {type: "ephemeral"}`; the volatile user content follows,
 //     so identical rubrics are served from the prompt cache at 10 % of the
 //     input price from the second call onward;
-//   • `output_config.effort` — "medium" for reports, "high" for Opus
-//     synthesis; Haiku 4.5 rejects `effort`, so it is never sent there;
-//   • never `budget_tokens` (400 on Sonnet 5 / Opus 5 — adaptive thinking is
-//     the default on Opus 5), never an assistant prefill, never `temperature`
-//     on Sonnet 5 / Opus 5 (sampling params were removed there);
+//   • `output_config.effort` — "low" for Haiku 5.5 classify, "medium" for
+//     reports, "high" for Opus synthesis; Haiku 4.5 rejects `effort`, so it
+//     is never sent there;
+//   • never `budget_tokens` (400 on every 5.x model — adaptive thinking is
+//     the default), never an assistant prefill, never `temperature` except on
+//     Haiku 4.5 (sampling params 400 on Sonnet / Opus 5.x and Haiku 5.5);
 //   • `client.messages.stream()` + `finalMessage()` whenever max_tokens > 8000
 //     so a long report never trips the HTTP timeout.
 //
@@ -73,9 +75,9 @@ export function isAnthropicApiKeyConfigured(value: string | undefined = process.
 }
 
 export const ANTHROPIC_MODEL_BY_CLASS: Record<AITaskClass, string> = {
-  classify: "claude-haiku-4-5",
-  report: "claude-sonnet-5",
-  synthesis: "claude-opus-5",
+  classify: "claude-haiku-5-5",
+  report: "claude-sonnet-5-5",
+  synthesis: "claude-opus-5-5",
 };
 
 /** USD per 1M tokens — Anthropic first-party list price (Sep 2026). Cache
@@ -151,18 +153,20 @@ export function modelForTaskClass(cls: AITaskClass): string {
   return override && override.length > 0 ? override : ANTHROPIC_MODEL_BY_CLASS[cls];
 }
 
-function effortFor(cls: AITaskClass): "medium" | "high" | null {
+function effortFor(cls: AITaskClass): "low" | "medium" | "high" {
   if (cls === "synthesis") return "high";
   if (cls === "report") return "medium";
-  return null; // Haiku 4.5 rejects output_config.effort
+  return "low"; // short JSON / labels — Haiku 5.5 defaults to medium; low keeps thinking short
 }
 
+/** Haiku 4.5 (and older) rejects `output_config.effort`; every 5.x model accepts it. */
 function supportsEffort(model: string): boolean {
-  return !/haiku/i.test(model);
+  return !/haiku-4|haiku-3|claude-3/i.test(model);
 }
 
+/** Only Haiku 4.5 still accepts sampling params (Haiku 5.5 / Sonnet / Opus 5.x → 400). */
 function supportsTemperature(model: string): boolean {
-  return /haiku/i.test(model);
+  return /haiku-4/i.test(model);
 }
 
 /** Build the Messages API request. Exported so the test can pin the shape. */
@@ -170,6 +174,7 @@ export function buildAnthropicParams(
   opts: AICallOptions,
   cls: AITaskClass = inferTaskClass(opts),
   model: string = modelForTaskClass(cls),
+  effortOverride?: "low" | "medium" | "high",
 ): Anthropic.MessageCreateParamsNonStreaming {
   const params: Anthropic.MessageCreateParamsNonStreaming = {
     model,
@@ -178,8 +183,8 @@ export function buildAnthropicParams(
     system: [{ type: "text", text: opts.system, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: opts.user }],
   };
-  const effort = effortFor(cls);
-  if (effort && supportsEffort(model)) params.output_config = { effort };
+  const effort = effortOverride ?? effortFor(cls);
+  if (supportsEffort(model)) params.output_config = { effort };
   if (typeof opts.temperature === "number" && supportsTemperature(model)) params.temperature = opts.temperature;
   if (opts.tools?.length) params.tools = opts.tools as Anthropic.MessageCreateParams["tools"];
   return params;
@@ -321,10 +326,10 @@ function retryAfterMs(headers: Headers | undefined): number | undefined {
 /** Minimal surface of the SDK we touch — tests inject a fake. */
 export interface AnthropicClientLike {
   messages: {
-    create(params: Anthropic.MessageCreateParamsNonStreaming): {
+    create(params: Anthropic.MessageCreateParamsNonStreaming, options?: Anthropic.RequestOptions): {
       withResponse(): Promise<{ data: Anthropic.Message; response: { headers: Headers } }>;
     };
-    stream(params: Anthropic.MessageCreateParams): {
+    stream(params: Anthropic.MessageCreateParams, options?: Anthropic.RequestOptions): {
       withResponse(): Promise<{ data: { finalMessage(): Promise<Anthropic.Message> }; response: { headers: Headers } }>;
     };
   };
@@ -337,7 +342,17 @@ export interface AnthropicClientLike {
  */
 export async function callAnthropicTier(
   opts: AICallOptions,
-  deps: { client?: AnthropicClientLike; apiKey?: string; now?: () => number } = {},
+  deps: {
+    client?: AnthropicClientLike;
+    apiKey?: string;
+    now?: () => number;
+    /** G37: pin the model instead of the task-class default (report reviewer / summary). */
+    model?: string;
+    effort?: "low" | "medium" | "high";
+    /** G37: hard per-call bound — aborts the HTTP request; no SDK retries when set. */
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  } = {},
 ): Promise<AnthropicTierResult> {
   const now = deps.now ?? Date.now;
   if (isAnthropicKeyInvalid(now())) {
@@ -352,19 +367,22 @@ export async function callAnthropicTier(
   const client: AnthropicClientLike = deps.client ?? (getAnthropicApiClient(apiKey) as unknown as AnthropicClientLike);
 
   const cls = inferTaskClass(opts);
-  const model = modelForTaskClass(cls);
-  const params = buildAnthropicParams(opts, cls, model);
+  const model = deps.model ?? modelForTaskClass(cls);
+  const params = buildAnthropicParams(opts, cls, model, deps.effort);
   const streamed = shouldStream(params.max_tokens);
+  const requestOptions: Anthropic.RequestOptions | undefined = deps.signal || deps.timeoutMs
+    ? { ...(deps.signal ? { signal: deps.signal } : {}), ...(deps.timeoutMs ? { timeout: deps.timeoutMs } : {}), maxRetries: 0 }
+    : undefined;
 
   try {
     let message: Anthropic.Message;
     let headers: Headers | undefined;
     if (streamed) {
-      const { data, response } = await client.messages.stream({ ...params, stream: true }).withResponse();
+      const { data, response } = await client.messages.stream({ ...params, stream: true }, requestOptions).withResponse();
       headers = response.headers;
       message = await data.finalMessage();
     } else {
-      const { data, response } = await client.messages.create(params).withResponse();
+      const { data, response } = await client.messages.create(params, requestOptions).withResponse();
       headers = response.headers;
       message = data;
     }
