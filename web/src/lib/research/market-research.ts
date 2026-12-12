@@ -25,16 +25,25 @@ import {
 
 export type { MarketResearchInput } from "./market-research-core";
 
-/** Hard caps (per analysis). */
-export const MARKET_RESEARCH_WALL_MS = 60_000;
+/** Hard caps (per analysis). 75 s = CLI search (~36 s) + fetch (6 s) + extraction (≥ 20 s) + slack. */
+export const MARKET_RESEARCH_WALL_MS = 75_000;
 export const MARKET_RESEARCH_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** An "unavailable" outcome is cached briefly so a burst of analyses does not re-probe dead providers. */
 export const MARKET_RESEARCH_NEGATIVE_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_SEARCH_CALLS = 5;
 const MAX_FETCHES = 5;
-/** Time kept back from the search phase for fetch (≤ 6 s, parallel) + extraction (≤ 12 s). */
+/** Time kept back from the search phase for fetch (≤ 6 s, parallel) + extraction. */
 const FETCH_MS = 6_000;
-const EXTRACT_MS = 12_000;
+/**
+ * Minimum wall clock the ONE extraction call is given (G37-B). It must stay
+ * above the DeepInfra client's `DEEPINFRA_MIN_ATTEMPT_MS` (15 s, G33-T16b):
+ * a streamed DeepInfra call whose budget is shorter than that is refused
+ * before any model is dialled. From 27/09 to 12/12/2026 this reserve was
+ * 12 s, so every extraction failed instantly ("extract_failed", error
+ * swallowed) and every market research run ended `no_facts`. The call now
+ * receives all the wall clock that is left (≥ this reserve).
+ */
+export const EXTRACT_MIN_MS = 20_000;
 /** Minimum search budget left before the Claude CLI fallback is spawned (it needs ~36 s). */
 const CLI_MIN_MS = 35_000;
 
@@ -77,7 +86,7 @@ export interface MarketResearchDeps {
   extract?: (args: { system: string; user: string; maxTokens: number; timeoutMs: number }) => Promise<string>;
   /** Plain text + <title> from a fetched body (R01 plain-text helper). */
   toText?: (body: string) => { text: string; title: string };
-  /** Wall-clock cap (≤ 60 s — the Claude CLI search alone takes ~36 s). */
+  /** Wall-clock cap (≤ 75 s — the Claude CLI search alone takes ~36 s). */
   wallMs?: number;
   /** false → cache-only (free tier / partial re-run): no search, fetch or AI call. */
   allowNetwork?: boolean;
@@ -150,7 +159,7 @@ async function run(
 ): Promise<MarketResearchResult> {
   const reasons: string[] = [];
   const base = () => emptyMarketResearch({ status: "unavailable", reasons, researchedAt: t.at, scope, queries: queries.map((q) => q.query) });
-  const searchBudgetEnd = t.deadline - FETCH_MS - EXTRACT_MS;
+  const searchBudgetEnd = t.deadline - FETCH_MS - EXTRACT_MIN_MS;
   const jobId = `${key.slice(0, 32)}:${t.at.slice(0, 10)}`;
   let searchCalls = 0;
   let hits: SearchHit[] = [];
@@ -190,7 +199,7 @@ async function run(
   let fetches = 0;
   const fetched: Array<{ id: string; url: string; title: string; text: string; passages: string; publisherClass: MarketResearchSource["publisherClass"]; fetchedAt: string }> = [];
   if (deps.fetchPage && ranked.length) {
-    const fetchTimeout = Math.max(1_000, Math.min(FETCH_MS, remaining(t.deadline - EXTRACT_MS, t.now)));
+    const fetchTimeout = Math.max(1_000, Math.min(FETCH_MS, remaining(t.deadline - EXTRACT_MIN_MS, t.now)));
     const pages = await Promise.all(ranked.slice(0, MAX_FETCHES).map(async (r) => {
       fetches++;
       try {
@@ -223,16 +232,22 @@ async function run(
   let parsed: unknown = null;
   const left = remaining(t.deadline, t.now);
   if (!deps.extract) reasons.push("extract_not_configured");
-  else if (left < 3_000 || t.signal.aborted) reasons.push("extract_no_time");
+  // A call shorter than the DeepInfra minimum attempt would be refused unsent — do not make it.
+  else if (left < EXTRACT_MIN_MS - 1_000 || t.signal.aborted) reasons.push("extract_no_time");
   else {
     const user = extractionUserPrompt({ scope, sources: fetched.map((f) => ({ id: f.id, url: f.url, title: f.title, passages: f.passages })) });
     extractionCalls = 1;
     try {
-      const text = await deps.extract({ system: EXTRACTION_SYSTEM, user, maxTokens: 1_400, timeoutMs: Math.min(EXTRACT_MS, left - 500) });
+      const text = await deps.extract({ system: EXTRACTION_SYSTEM, user, maxTokens: 1_400, timeoutMs: left - 500 });
       costUsd = estimateExtractionCostUsd(EXTRACTION_SYSTEM.length + user.length, text.length);
       parsed = parseJsonObject(text);
       if (parsed === null) reasons.push("extract_unparseable");
-    } catch { reasons.push("extract_failed"); }
+    } catch (err) {
+      // Surface the cause (class only in the stored reasons; a short, key-free message in the log).
+      const kind = extractionErrorKind(err);
+      reasons.push("extract_failed", `extract_error:${kind}`);
+      console.warn(`[market-research] extraction failed (${kind}): ${safeErrorMessage(err)}`);
+    }
   }
   const { facts, dropped } = verifyExtraction(parsed, fetched.map((f) => ({ id: f.id, url: f.url, text: f.text })));
   if (dropped) reasons.push(`dropped_unverified_${Math.min(dropped, 99)}`);
@@ -273,4 +288,26 @@ async function safeSearch(provider: MarketSearchProvider, queries: PlannedQuery[
   } catch {
     return { status: "unavailable", hits: [], calls: 1, reasons: ["provider_threw"] };
   } finally { if (timer) clearTimeout(timer); }
+}
+
+
+/** Machine class of an extraction failure (stored in `reasons`, ≤ 80 chars). */
+export function extractionErrorKind(err: unknown): string {
+  const name = err instanceof Error ? err.name : "";
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  if (name === "AIBudgetExhaustedError") return "budget_exhausted";
+  if (name === "DeadLadderError") return "dead_ladder";
+  if (name === "ResearchAttemptBudgetError") return "attempt_budget";
+  if (name === "AICapacityError") return "capacity";
+  if (name === "AbortError" || /time(?:d)?\s?out|deadline/i.test(msg)) return "timeout";
+  if (/api key not configured/i.test(msg)) return "not_configured";
+  if (/\b429\b|rate.?limit|overloaded|busy/i.test(msg)) return "rate_limited";
+  if (/empty/i.test(msg)) return "empty_response";
+  return "error";
+}
+
+function safeErrorMessage(err: unknown): string {
+  const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err ?? "unknown");
+  // Never log a bearer token or key-looking string.
+  return msg.replace(/(bearer\s+)[\w.-]+/gi, "$1[redacted]").replace(/\b(?:sk|key|tok)[-_][\w-]{8,}/gi, "[redacted]").slice(0, 240);
 }
