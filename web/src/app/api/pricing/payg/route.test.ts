@@ -22,15 +22,17 @@ describe("GET /api/pricing/payg", () => {
     expect(res.headers.get("cache-control")).toContain("s-maxage=60");
   });
 
-  it("flag on → tiers with display prices, delivery and Money Finder A$19 / 19 credits", async () => {
+  it("G37: flag on → the Full Business Report only (A$9.99) and Money Finder A$9.99 / 10 credits", async () => {
     paygConfig.current = { payg_enabled: true, payg_snapshot_cents: 2100 };
     const body = await (await GET()).json();
     expect(body).toMatchObject({ ok: true, enabled: true, billingNote: "One-off, inc. GST.", slaBusinessDays: 2 });
-    expect(body.tiers.map((t: { tier: string; priceLabel: string }) => [t.tier, t.priceLabel])).toEqual([
-      ["snapshot", "A$21"],
-      ["full", "A$49"],
-      ["verified", "A$149"],
-    ]);
-    expect(body.funding).toEqual({ sku: "report_funding", amountCents: 1900, priceLabel: "A$19", credits: 19 });
+    expect(body.tiers.map((t: { tier: string; priceLabel: string }) => [t.tier, t.priceLabel])).toEqual([["full", "A$9.99"]]);
+    expect(body.funding).toEqual({ sku: "report_funding", amountCents: 999, priceLabel: "A$9.99", credits: 10 });
+  });
+
+  it("G37: Verified is listed only while payg_verified_max_open > 0", async () => {
+    paygConfig.current = { payg_enabled: true, payg_verified_max_open: 3 };
+    const body = await (await GET()).json();
+    expect(body.tiers.map((t: { tier: string }) => t.tier)).toEqual(["full", "verified"]);
   });
 });

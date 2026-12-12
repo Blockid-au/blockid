@@ -4,6 +4,8 @@
 // ATO invoice (G3); flag on → tier required, Stripe Price per SKU from env,
 // order row BEFORE Stripe (metadata.order_id), Verified cap (409), upgrade
 // ownership (403 / 409) at the D28 price difference, customer reuse (G7),
+// (G37 D33: Snapshot + upgrades no longer sold → 400 not_on_sale; Verified
+// only while payg_verified_max_open > 0),
 // in-flight per SKU (409 / resume), never a discount.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -113,7 +115,8 @@ describe("flag OFF (payg_enabled = false)", () => {
 
 describe("flag ON (payg_enabled = true)", () => {
   beforeEach(() => {
-    paygConfig.current = { payg_enabled: true };
+    // G37 D33: Verified is sold only while payg_verified_max_open > 0 (default 0).
+    paygConfig.current = { payg_enabled: true, payg_verified_max_open: 5 };
   });
 
   it("requires a tier (the A$3 SKU is no longer sold)", async () => {
@@ -126,8 +129,7 @@ describe("flag ON (payg_enabled = true)", () => {
   });
 
   it.each([
-    ["snapshot", "report_snapshot", "price_snap", 1900],
-    ["full", "report_full", "price_full", 4900],
+    ["full", "report_full", "price_full", 999],
     ["verified", "report_verified", "price_ver", 14900],
   ])("tier %s → SKU %s, Stripe Price from env, order row before Stripe", async (tier, sku, price, cents) => {
     const res = await POST(req({ businessId: BIZ, tier, firstTouch: "g4" }));
@@ -200,49 +202,23 @@ describe("flag ON (payg_enabled = true)", () => {
     expect((await POST(req({ businessId: BIZ, tier: "verified" }))).status).toBe(200);
   });
 
-  it("upgrade without a delivered lower tier → 403 not_owned", async () => {
-    const res = await POST(req({ businessId: BIZ, upgradeFrom: "snapshot" }));
-    expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: "not_owned" });
+  it("G37 D33: Snapshot and every upgrade are not on sale → 400 not_on_sale, nothing created", async () => {
+    seed([{ id: "s1", status: "READY", product_sku: "report_snapshot", report_id: "rpt" }, { id: "f1", status: "READY", product_sku: "report_full", report_id: "rpt" }]);
+    for (const body of [{ tier: "snapshot" }, { upgradeFrom: "snapshot" }, { upgradeFrom: "full" }]) {
+      const res = await POST(req({ businessId: BIZ, ...body }));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ code: "not_on_sale" });
+    }
+    expect(sessionCreateMock).not.toHaveBeenCalled();
+    expect(db.rows("report_orders")).toHaveLength(2);
   });
 
-  it("upgrade while the Snapshot is still generating → 409; once held higher → 409", async () => {
-    seed([{ id: "s1", status: "GENERATING", product_sku: "report_snapshot" }]);
-    expect((await POST(req({ businessId: BIZ, upgradeFrom: "snapshot" }))).status).toBe(409);
-    seed([{ id: "f1", status: "READY", product_sku: "report_full" }]);
-    const res = await POST(req({ businessId: BIZ, upgradeFrom: "snapshot" }));
+  it("G37 D33: Verified is not sold while payg_verified_max_open is 0 (the default)", async () => {
+    paygConfig.current = { payg_enabled: true };
+    const res = await POST(req({ businessId: BIZ, tier: "verified" }));
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "already_higher" });
-  });
-
-  it("another user's Snapshot never qualifies", async () => {
-    seed([{ id: "s-other", status: "READY", product_sku: "report_snapshot", user_id: "user-2" }]);
-    expect((await POST(req({ businessId: BIZ, upgradeFrom: "snapshot" }))).status).toBe(403);
-  });
-
-  it("Snapshot → Full: upgrade SKU at the A$30 difference, upgrade_of_order_id set", async () => {
-    seed([{ id: "s1", status: "READY", product_sku: "report_snapshot", report_id: "rpt" }]);
-    const res = await POST(req({ businessId: BIZ, upgradeFrom: "snapshot" }));
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toMatchObject({ sku: "upgrade_snapshot_full", tier: "full", amountCents: 3000 });
-    const order = db.rows("report_orders").find((o) => o.id === body.orderId)!;
-    expect(order).toMatchObject({ product_sku: "upgrade_snapshot_full", tier: "full", amount_aud: 3000, upgrade_of_order_id: "s1" });
-    const [params] = sessionCreateMock.mock.calls[0];
-    expect(params.line_items).toEqual([{ price: "price_up_sf", quantity: 1 }]);
-    expect(params.metadata).toMatchObject({ bid_sku: "upgrade_snapshot_full", bid_upgrade_of_order_id: "s1", order_id: body.orderId });
-  });
-
-  it("Full → Verified: A$100 upgrade, and the Verified cap applies", async () => {
-    seed([{ id: "f1", status: "READY", product_sku: "report_full", report_id: "rpt" }]);
-    const res = await POST(req({ businessId: BIZ, upgradeFrom: "full" }));
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ sku: "upgrade_full_verified", tier: "verified", amountCents: 10000 });
-    expect(sessionCreateMock.mock.calls[0][0].line_items).toEqual([{ price: "price_up_fv", quantity: 1 }]);
-
-    paygConfig.current = { payg_enabled: true, payg_verified_max_open: 0 };
-    seed([{ id: "f1", status: "READY", product_sku: "report_full", report_id: "rpt" }]);
-    expect((await POST(req({ businessId: BIZ, upgradeFrom: "full" }))).status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "verified_full" });
+    expect((await POST(req({ businessId: BIZ, tier: "full" }))).status).toBe(200);
   });
 
   it("one in-flight order per SKU: PAID → 409; open CHECKOUT_INITIATED → resumed; expired → closed and a new session", async () => {
@@ -251,13 +227,13 @@ describe("flag ON (payg_enabled = true)", () => {
     expect(paid.status).toBe(409);
     expect(await paid.json()).toMatchObject({ code: "in_flight", orderId: "p1" });
     // a different SKU is fine
-    expect((await POST(req({ businessId: BIZ, tier: "snapshot" }))).status).toBe(200);
+    expect((await POST(req({ businessId: BIZ, tier: "verified" }))).status).toBe(200);
 
     seed([{ id: "c1", status: "CHECKOUT_INITIATED", product_sku: "report_full", stripe_session_id: "cs_open" }]);
     sessionRetrieveMock.mockResolvedValueOnce({ id: "cs_open", status: "open", url: "https://checkout.stripe/s/open" });
     const resumed = await POST(req({ businessId: BIZ, tier: "full" }));
     expect(await resumed.json()).toMatchObject({ ok: true, orderId: "c1", url: "https://checkout.stripe/s/open", resumed: true });
-    expect(sessionCreateMock).toHaveBeenCalledTimes(1); // only the snapshot above
+    expect(sessionCreateMock).toHaveBeenCalledTimes(1); // only the Verified above
 
     seed([{ id: "c2", status: "CHECKOUT_INITIATED", product_sku: "report_full", stripe_session_id: "cs_old" }]);
     sessionRetrieveMock.mockResolvedValueOnce({ id: "cs_old", status: "expired", url: null });
@@ -292,7 +268,7 @@ describe("flag ON (payg_enabled = true)", () => {
 
   it("a failed Stripe call closes the order (no orphan in-flight row)", async () => {
     sessionCreateMock.mockRejectedValueOnce(new Error("card_declined"));
-    const res = await POST(req({ businessId: BIZ, tier: "snapshot" }));
+    const res = await POST(req({ businessId: BIZ, tier: "full" }));
     expect(res.status).toBe(502);
     expect(db.rows("report_orders")[0]).toMatchObject({ status: "FAILED" });
   });

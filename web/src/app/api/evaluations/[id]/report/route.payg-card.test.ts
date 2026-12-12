@@ -81,31 +81,34 @@ describe("flag ON", () => {
     paygConfig.current = { payg_enabled: true };
   });
 
-  it("full preview → card offer over the evaluator's own orders for this startup", async () => {
+  it("full preview → card offer over the evaluator's own orders: the Full Business Report only (G37 D33)", async () => {
     const body = await (await POST(post({ kind: "full" }), ctx)).json();
     expect(listBuyerOrdersMock).toHaveBeenCalledWith(expect.anything(), "u-1", "p-1");
     const card = body.cost.payg.card;
-    expect(body.cost.payg).toMatchObject({ enabled: true, full_price_label: "A$49", full_credits: 49 });
+    expect(body.cost.payg).toMatchObject({ enabled: true, full_price_label: "A$9.99", full_credits: 10 });
     expect(card.business_id).toBe("p-1");
     expect(card.offer.enabled).toBe(true);
     expect(card.offer.tiers.map((t: { tier: string; amountCents: number; available: boolean }) => [t.tier, t.amountCents, t.available])).toEqual([
-      ["snapshot", 1900, true],
-      ["full", 4900, true],
-      ["verified", 14900, true],
+      ["full", 999, true],
     ]);
     expect(card.offer.billingNote).toBe("One-off, inc. GST.");
-    expect(card.offer.tiers.find((t: { tier: string }) => t.tier === "verified").delivery).toContain("business day");
   });
 
-  it("a delivered Snapshot the evaluator bought shows its upgrade", async () => {
+  it("a delivered Snapshot the evaluator bought shows no upgrade (upgrades not on sale)", async () => {
     listBuyerOrdersMock.mockResolvedValue([{ id: "o-1", status: "READY", product_sku: "report_snapshot", report_id: null, created_at: null }]);
     const body = await (await POST(post({ kind: "full" }), ctx)).json();
-    expect(body.cost.payg.card.offer.upgrades).toEqual([expect.objectContaining({ from: "snapshot", to: "full", orderId: "o-1", sku: "upgrade_snapshot_full" })]);
+    expect(body.cost.payg.card.offer.upgrades).toEqual([]);
   });
 
-  it("Verified hidden when the open count cannot be read; no card when orders cannot be read", async () => {
-    countOpenVerifiedMock.mockResolvedValue(null);
+  it("Verified listed while its queue is open, hidden when the open count cannot be read; no card when orders cannot be read", async () => {
+    paygConfig.current = { payg_enabled: true, payg_verified_max_open: 5 };
     let body = await (await POST(post({ kind: "full" }), ctx)).json();
+    const verified = body.cost.payg.card.offer.tiers.find((t: { tier: string }) => t.tier === "verified");
+    expect(verified).toMatchObject({ amountCents: 14900, available: true });
+    expect(verified.delivery).toContain("business day");
+
+    countOpenVerifiedMock.mockResolvedValue(null);
+    body = await (await POST(post({ kind: "full" }), ctx)).json();
     expect(body.cost.payg.card.offer.tiers.find((t: { tier: string }) => t.tier === "verified").available).toBe(false);
 
     listBuyerOrdersMock.mockResolvedValue(null);
