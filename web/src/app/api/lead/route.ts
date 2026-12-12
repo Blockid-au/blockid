@@ -10,6 +10,7 @@ import { recordMarketingConsent } from "@/lib/consent";
 import { sendContactConfirmation } from "@/lib/email/contact-confirmation";
 import { FOLLOW_UP_CONSENT_VERSION, normaliseInterest } from "@/lib/email/marketing-consent-copy";
 import { interestFromTopic } from "@/lib/leads/model";
+import { insertLeadWithFallback } from "@/lib/leads/store";
 
 // QA-3 P1-9 (2026-09-12) — the contact form notified nobody and had no bot
 // defence. Now: a hidden honeypot field (`company_website`) that humans never
@@ -93,14 +94,6 @@ function clientIp(request: Request): string | null {
     request.headers.get("x-real-ip") ??
     null
   );
-}
-
-/** PostgREST / Postgres "column does not exist" — the 0480 columns are not there yet. */
-export function isMissingColumnError(error: unknown): boolean {
-  const e = error as { code?: unknown; message?: unknown } | null;
-  const code = typeof e?.code === "string" ? e.code : "";
-  const msg = typeof e?.message === "string" ? e.message : "";
-  return code === "42703" || code === "PGRST204" || /column .* (does not exist|of 'leads')|could not find the '.*' column/i.test(msg);
 }
 
 type LeadsClient = NonNullable<ReturnType<typeof getSupabaseAdmin>>;
@@ -251,25 +244,18 @@ async function POST_handler(request: Request) {
       // address inside the window means it already got one. Fail-open (send).
       confirmAlreadySent = await hadRecentContactLead(supabase, email);
     }
-    const base = { email, source, payload: safePayload };
-    const nowIso = new Date().toISOString();
-    const row = isContact
+    const base = { email, source, payload: safePayload as Record<string, unknown> };
+    const extra = isContact
       ? {
-          ...base,
           name: contactName || null,
           topic,
           interest,
           status: "new",
-          consent_at: consentGranted ? nowIso : null,
+          consent_at: consentGranted ? new Date().toISOString() : null,
           consent_method: consentGranted ? "contact_form" : null,
         }
-      : base;
-    let { error } = await supabase.from("leads").insert(row);
-    if (error && isContact && isMissingColumnError(error)) {
-      // 0480 not applied yet — the payload already carries every field.
-      console.warn("[blockid:lead] leads follow-up columns missing (0480 pending) — stored payload only");
-      ({ error } = await supabase.from("leads").insert(base));
-    }
+      : {};
+    const { error } = await insertLeadWithFallback(supabase, base, extra);
     if (error) {
       // Don't block the funnel — log and still return ok.
       console.error("[blockid:lead] Supabase insert failed", error);

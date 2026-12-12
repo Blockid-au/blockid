@@ -5,6 +5,7 @@ import {
   logGoogleAuthFailure,
   verifyGoogleIdToken,
 } from "@/lib/auth/google-login";
+import { parseFollowUp, recordSignInFollowUp } from "@/lib/auth/follow-up-consent";
 
 // POST /api/auth/google
 // Body: { credential } — the Google ID token from Sign In With Google (GIS).
@@ -26,7 +27,7 @@ async function POST_handler(request: Request) {
     return NextResponse.json({ ok: false, error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const { credential } = (body as { credential?: string }) ?? {};
+  const { credential, followUp: rawFollowUp } = (body as { credential?: string; followUp?: unknown }) ?? {};
   if (!credential || typeof credential !== "string") {
     logGoogleAuthFailure("post", "missing_credential");
     return NextResponse.json(
@@ -51,6 +52,13 @@ async function POST_handler(request: Request) {
       { ok: false, error: "Login failed", code: done.code, reason: done.reason },
       { status: done.status },
     );
+  }
+
+  // G37 D36 — the optional "Keep me posted" box, read only after the token
+  // verified and the session exists.
+  const followUp = parseFollowUp(rawFollowUp);
+  if (followUp) {
+    await recordSignInFollowUp({ user: done.user, method: "google", choice: followUp, request });
   }
 
   return NextResponse.json({
