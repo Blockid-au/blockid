@@ -110,7 +110,7 @@ Mint live Stripe Price (`mint-payg-v5.mjs --mode live --confirm-live`, founder y
 
 ## 5. Việc chỉ founder làm được
 
-1. Nâng trần chi DeepInfra (US$20/chu kỳ) hoặc bật auto top-up — trước khi quảng bá.
+1. Nâng trần chi DeepInfra US$20 → **US$30/chu kỳ** (founder xác nhận 12/12 sẽ làm; ≈ 300 report/chu kỳ ở US$0,06–0,10). DeepInfra là provider duy nhất cho report.
 2. (Tuỳ chọn) nạp quota Brave Search (thẻ trong Brave dashboard) để market research có nguồn web thật thay vì chỉ xác minh trang chủ đối thủ.
 3. Mua 1 report thật A$9.99 bằng thẻ (canary end-to-end) rồi refund trong Stripe Dashboard nếu muốn.
 4. Chốt D31 sau 50 đơn / 13/02/2027.
