@@ -3,6 +3,13 @@
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Send } from "lucide-react";
+import {
+  FOLLOW_UP_CONSENT_LABEL,
+  FOLLOW_UP_INTERESTS,
+  FOLLOW_UP_INTEREST_LABELS,
+  type FollowUpInterest,
+} from "@/lib/email/marketing-consent-copy";
+import { interestFromTopic, topicForInterest } from "@/lib/leads/model";
 
 // Mirrors CONTACT_TOPICS in app/api/lead/route.ts — the API normalises
 // anything else to "general".
@@ -27,11 +34,20 @@ export function featureFromSearch(raw: string | null | undefined): string | null
   return /^[a-z0-9_-]{1,64}$/.test(v) ? v : null;
 }
 
+type FieldErrors = Partial<Record<"email" | "message", string>>;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 export function ContactForm() {
-  // QA-3 P1-9: `/contact?topic=demo|legal|…` pre-selects the topic; it is
-  // sent with the lead so the support alert subject and /admin/leads carry it.
+  // QA-3 P1-9: `/contact?topic=demo|legal|…` pre-selects the request; the
+  // topic rides on the lead so the support alert subject and /admin/leads
+  // carry it. G37 D36: the visible choice is the INTEREST (demo / reports /
+  // partnership / guides / other), defaulted from `?topic=`; the routing
+  // topic follows it (topicForInterest) and keeps URL-only topics (legal…).
   const searchParams = useSearchParams();
-  const [topic, setTopic] = React.useState(() => topicFromSearch(searchParams?.get("topic")));
+  const urlTopic = topicFromSearch(searchParams?.get("topic"));
+  const [interest, setInterest] = React.useState<FollowUpInterest>(() => interestFromTopic(urlTopic));
+  const topic = topicForInterest(interest, urlTopic);
   // G20-F1: `/contact?topic=sales&feature=<key>` from a hidden feature's
   // "Talk to us" card — the key rides on the lead payload so the founder
   // sees which not-offered surface was asked for. Anything but a slug is dropped.
@@ -42,15 +58,27 @@ export function ContactForm() {
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [message, setMessage] = React.useState("");
+  // G37 D36 — express follow-up consent. UNTICKED by default (Spam Act 2003).
+  const [consent, setConsent] = React.useState(false);
   const [status, setStatus] = React.useState<
     "idle" | "submitting" | "success" | "error"
   >("idle");
   const [errorMsg, setErrorMsg] = React.useState("");
+  const [fieldErrors, setFieldErrors] = React.useState<FieldErrors>({});
+  const [sentInterest, setSentInterest] = React.useState<FollowUpInterest>("other");
+  const emailRef = React.useRef<HTMLInputElement>(null);
+  const messageRef = React.useRef<HTMLTextAreaElement>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.includes("@") || !message.trim()) {
-      setErrorMsg("Please fill in all required fields.");
+    const errs: FieldErrors = {};
+    if (!EMAIL_RE.test(email.trim())) errs.email = "Enter a valid e-mail address, like you@example.com.";
+    if (!message.trim()) errs.message = "Tell us a little about what you need.";
+    setFieldErrors(errs);
+    if (errs.email || errs.message) {
+      setErrorMsg("Please fix the highlighted fields.");
+      // Move focus to the first invalid field so keyboard / screen-reader users land on it.
+      (errs.email ? emailRef.current : messageRef.current)?.focus();
       return;
     }
 
@@ -65,15 +93,24 @@ export function ContactForm() {
           source: "contact",
           email: email.trim(),
           company_website: companyWebsite,
-          payload: { name: name.trim(), message: message.trim(), topic, ...(feature ? { feature } : {}) },
+          payload: {
+            name: name.trim(),
+            message: message.trim(),
+            topic,
+            interest,
+            consent,
+            ...(feature ? { feature } : {}),
+          },
         }),
       });
       const data = await res.json();
       if (data.ok) {
+        setSentInterest(interest);
         setStatus("success");
         setName("");
         setEmail("");
         setMessage("");
+        setConsent(false);
       } else {
         setStatus("error");
         setErrorMsg(data.error || "Something went wrong. Please try again.");
@@ -94,9 +131,10 @@ export function ContactForm() {
         <h3 className="font-display text-lg font-bold text-primary mb-2">
           Message sent!
         </h3>
-        <p className="text-sm text-secondary">
-          Thanks for reaching out. We will get back to you within one business
-          day.
+        <p className="text-sm text-secondary" role="status">
+          Thanks for reaching out. A person will reply within one business day
+          (Sydney time). We have e-mailed you a confirmation
+          {sentInterest === "demo" ? " with what to expect and a link to the sample report" : ""}.
         </p>
         <button
           type="button"
@@ -110,7 +148,7 @@ export function ContactForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} className="space-y-5" noValidate>
       {/* Honeypot: off-screen, tabindex -1, autocomplete off. Real users never see it. */}
       <div aria-hidden="true" className="absolute -left-[9999px] top-auto h-px w-px overflow-hidden">
         <label htmlFor="contact-company-website">Company website</label>
@@ -126,20 +164,21 @@ export function ContactForm() {
       </div>
       <div>
         <label
-          htmlFor="contact-topic"
+          htmlFor="contact-interest"
           className="block text-sm font-medium text-primary mb-1.5"
         >
-          Topic
+          I&rsquo;m interested in
         </label>
         <select
-          id="contact-topic"
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
+          id="contact-interest"
+          name="interest"
+          value={interest}
+          onChange={(e) => setInterest(e.target.value as FollowUpInterest)}
           className="w-full h-11 rounded-lg border border-line bg-surface px-4 text-sm text-primary placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 focus-visible:ring-offset-surface transition-colors duration-(--dur-base)"
         >
-          {TOPICS.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
+          {FOLLOW_UP_INTERESTS.map((v) => (
+            <option key={v} value={v}>
+              {FOLLOW_UP_INTEREST_LABELS[v]}
             </option>
           ))}
         </select>
@@ -154,6 +193,9 @@ export function ContactForm() {
         <input
           id="contact-name"
           type="text"
+          name="name"
+          autoComplete="name"
+          maxLength={120}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Your name"
@@ -165,27 +207,43 @@ export function ContactForm() {
           htmlFor="contact-email"
           className="block text-sm font-medium text-primary mb-1.5"
         >
-          Email <span className="text-bear">*</span>
+          Email <span className="text-bear" aria-hidden="true">*</span>
         </label>
         <input
           id="contact-email"
+          ref={emailRef}
           type="email"
+          name="email"
+          autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
           required
+          aria-required="true"
+          aria-invalid={fieldErrors.email ? true : undefined}
+          aria-describedby={fieldErrors.email ? "contact-email-error" : undefined}
           className="w-full h-11 rounded-lg border border-line bg-surface px-4 text-sm text-primary placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 focus-visible:ring-offset-surface transition-colors duration-(--dur-base)"
         />
+        {fieldErrors.email && (
+          <p id="contact-email-error" className="mt-1 text-xs text-bear">
+            {fieldErrors.email}
+          </p>
+        )}
       </div>
       <div>
         <label
           htmlFor="contact-message"
           className="block text-sm font-medium text-primary mb-1.5"
         >
-          Message <span className="text-bear">*</span>
+          Message <span className="text-bear" aria-hidden="true">*</span>
         </label>
         <textarea
           id="contact-message"
+          ref={messageRef}
+          name="message"
+          aria-required="true"
+          aria-invalid={fieldErrors.message ? true : undefined}
+          aria-describedby={fieldErrors.message ? "contact-message-error" : undefined}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           placeholder="How can we help?"
@@ -193,7 +251,29 @@ export function ContactForm() {
           rows={5}
           className="w-full rounded-lg border border-line bg-surface px-4 text-sm text-primary placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 focus-visible:ring-offset-surface transition-colors duration-(--dur-base) py-3 resize-none"
         />
+        {fieldErrors.message && (
+          <p id="contact-message-error" className="mt-1 text-xs text-bear">
+            {fieldErrors.message}
+          </p>
+        )}
       </div>
+      <div className="flex items-start gap-2.5">
+        <input
+          id="contact-consent"
+          name="consent"
+          type="checkbox"
+          checked={consent}
+          onChange={(e) => setConsent(e.target.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 rounded border-line focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2"
+          data-testid="contact-consent"
+        />
+        <label htmlFor="contact-consent" className="text-xs leading-relaxed text-secondary">
+          {FOLLOW_UP_CONSENT_LABEL}
+        </label>
+      </div>
+      <p className="text-xs text-muted">
+        We reply to your request either way — the box only covers follow-up after that.
+      </p>
       {errorMsg && (
         <p className="text-sm text-bear" role="alert">{errorMsg}</p>
       )}
