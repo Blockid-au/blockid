@@ -214,6 +214,13 @@ Supersedes `report-v2-compelling.md` and `sub-agent-report-pipeline.md` (their i
 - [ ] Dimension owners TRE→CRO, MPC→CMO, FTV→CHRO, PTD→CTO, CGH→CFO, IRI→CLO, LCO→CLO, SVM→CEO; CDO evidence officer; knowledge injection; phase-aware 13×12 selection; GATHER un-stub; valuation in body
 - [ ] Comparables table (live count), LinkedIn / GA4 / cap-table connectors, prompt-eval fixtures ×24, COGS guard A$0.60
 
+## 2026 Q4 — G37 One-time Full Report (opened 2026-12-12; SOT §12.16; goal doc `docs/plans/g37-one-time-full-report-2026-12-12.md`)
+
+- [ ] **CFO/CRO** — Full Business Report A$9.99 one-off (D31), free 2-report allowance retired (D32), Full-only offer + Money Finder A$9.99 + Full = 10 credits (D33); live Stripe Price + `payg_enabled` on
+- [ ] **CPO** — typed-description checkout, review dialog (10–25 pages by input completeness, ETA), success page → live timeline, auto-refund on failure
+- [ ] **CTO/CDO** — KPI targets, competitor table, `valuation.asOf`, market research extraction fix; DeepInfra ladder (V3.2 chapters, GLM-5.3-Flash synthesis, Llama-3.3-70B judge) + reviewer stage (D34–D35)
+- [ ] **CMO/CLO** — contact/demo consent + interest, sign-in opt-in, transactional confirmation, `/admin/leads` inbox, express-consent export (D36); drips stay paused
+
 ## 2026 Q4 — G14 Investor Feedback (opened 2026-09-16; ALL 8 SPRINTS LIVE 2026-09-17; SOT § G14; goal doc `docs/plans/g14-investor-feedback-2026-09-16.md`)
 
 Answers the 19 investor/judge comments from the 2026-09-16 pitch. Extends G13 (S-D2 assessments → feedback letter; S-R4 → badge parity; S-R5 → backtest + signals ingest); supersedes the v1/v2 pitch decks and the 5-bucket pre-seed use of funds in `unicorn-masterplan.md`. Engineering closed 2026-09-17; only the 90-day evaluator GTM (founder-led pilots/interviews/LOIs) remains open.

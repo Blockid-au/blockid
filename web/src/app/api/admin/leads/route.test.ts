@@ -1,410 +1,277 @@
-// Colocated vitest for GET+POST /api/admin/leads — P9-admin-leads-route-test.
+// Colocated vitest for GET + POST /api/admin/leads and GET /api/admin/leads/export
+// (G37 D36 — replaces the P9 suite that pinned the broken `status, notes`
+// projection: those columns never existed, so the admin list was always empty).
 //
-// The route powers the internal /admin leads inbox: GET lists the freshest 200
-// lead rows, POST patches a single lead's status + notes. A silent regression
-// here would either leak the raw leads table to a logged-out visitor, drop the
-// created_at ordering (so the admin sees an ancient lead first), or drop the
-// LIMIT (pulling the whole leads table into the admin bundle over time).
-//
-// Silent regressions this suite pins against:
-//
-//   - Dropping the getCurrentUser() 401 branch on GET so leads leak to any
-//     visitor who hits /api/admin/leads (the table is not RLS-protected at the
-//     service-role tier the admin uses).
-//   - Dropping the getCurrentUser() 401 branch on POST so a stranger can
-//     overwrite lead status/notes.
-//   - Losing the "supabase not configured → { leads: [] }" soft-fail on GET —
-//     the admin UI keys off the shape `{ leads: [] }` and would blank out if
-//     the route started 500-ing instead.
-//   - Losing the "supabase not configured → { ok: false }" soft-fail on POST.
-//   - Regressing the fixed `.select("id, source, email, payload, created_at,
-//     status, notes")` projection — a broader select leaks server-only lead
-//     columns; a narrower one drops fields the /admin table renders.
-//   - Losing the `.order("created_at", { ascending: false })` so admins see
-//     ancient leads first.
-//   - Losing the `.limit(200)` so the response grows unbounded as the leads
-//     table grows.
-//   - Losing the `data ?? []` fallback on GET so a null-data supabase result
-//     (no rows) would surface as `{ leads: null }` and crash the admin UI.
-//   - Regressing the `.update({ status, notes }).eq("id", id)` — dropping the
-//     eq() would rewrite every lead in the table with the same status/notes.
-//   - Regressing the POST body shape so unrelated keys (e.g. `email`,
-//     `payload`) get written into `status` / `notes` columns.
-//   - Losing `export const dynamic = "force-dynamic"` — the route reads
-//     per-request auth state and must NOT be pinned to a build-time cache.
+// Pins:
+//   - auth: 401 signed out, 403 signed-in non-admin (G36-A), on every verb
+//   - GET: unified rows from leads + tbr_leads + contact_unlock_requests,
+//     newest first, consent class per row, QA/test rows hidden unless
+//     ?show_test=1, filters by interest / status / source
+//   - GET before 0480: falls back to the 0001 projection, migrationPending
+//     true, rows read-only, name / interest / consent read from payload
+//   - POST: closed status set, bounded notes, ISO follow-up date, eq(id)
+//     on `leads` only, updated_at stamped; 409 migration_pending on a missing
+//     column; 404 when no row matched
+//   - export: CSV of EXPRESS consent only (no assumed / none / test rows),
+//     attachment + no-store
 
-import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-
-// --- Mocks (hoisted so they exist before the route import) ----------------
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  getCurrentUser: vi.fn<() => Promise<{ id: string; email: string } | null>>(),
-  getSupabaseAdmin: vi.fn<() => unknown | null>(),
+  user: null as null | { id: string; email: string; role?: string },
+  sb: null as unknown,
 }));
 
 vi.mock("@/lib/auth", () => ({
-  getCurrentUser: () => mocks.getCurrentUser(),
+  getCurrentUser: async () => mocks.user,
   ADMIN_EMAIL: "admin@blockid.au",
 }));
-vi.mock("@/lib/supabase", () => ({
-  getSupabaseAdmin: () => mocks.getSupabaseAdmin(),
-}));
+vi.mock("@/lib/supabase", () => ({ getSupabaseAdmin: () => mocks.sb }));
 
-import { GET, POST, dynamic } from "./route";
+import { GET, POST, dynamic, leadPatch } from "./route";
+import { GET as EXPORT } from "./export/route";
 import { NextRequest } from "next/server";
 
-// --- Fake supabase — records the single leads.select() or leads.update() ---
+// ── fake supabase ───────────────────────────────────────────────────────────
 
-interface SelectCall {
-  cols: string;
-}
-interface OrderCall {
-  col: string;
-  opts: { ascending: boolean };
-}
-interface EqCall {
-  col: string;
-  val: unknown;
-}
-interface UpdateCall {
-  patch: Record<string, unknown>;
-}
-interface QueryLog {
-  from: string;
-  select: SelectCall | null;
-  order: OrderCall | null;
-  limit: number | null;
-  update: UpdateCall | null;
-  eqs: EqCall[];
+type Rows = Record<string, unknown>[];
+interface Fake {
+  tables: Record<string, Rows>;
+  /** leads select with these columns errors (simulates pre-0480). */
+  missingLeadCols?: boolean;
+  updates: Array<{ table: string; patch: Record<string, unknown>; eq: [string, unknown] | null }>;
+  updateError?: unknown;
+  updateMatches?: number;
 }
 
-interface FakeState {
-  logs: QueryLog[];
-  selectResult: { data: unknown; error?: unknown };
-  updateResult: unknown;
-}
-
-function makeSupabase(state: FakeState): unknown {
+function fakeClient(f: Fake) {
   return {
     from(table: string) {
-      const log: QueryLog = {
-        from: table,
-        select: null,
-        order: null,
-        limit: null,
-        update: null,
-        eqs: [],
+      let cols = "";
+      let inFilter: [string, string[]] | null = null;
+      let updatePatch: Record<string, unknown> | null = null;
+      let eqPair: [string, unknown] | null = null;
+      const result = () => {
+        if (updatePatch) {
+          f.updates.push({ table, patch: updatePatch, eq: eqPair });
+          if (f.updateError) return { data: null, error: f.updateError };
+          return { data: Array.from({ length: f.updateMatches ?? 1 }, () => ({ id: eqPair?.[1] })), error: null };
+        }
+        if (table === "leads" && f.missingLeadCols && cols.includes("status")) {
+          return { data: null, error: { code: "42703", message: 'column leads.status does not exist' } };
+        }
+        let data = f.tables[table] ?? [];
+        if (inFilter) data = data.filter((r) => inFilter![1].includes(String(r[inFilter![0]])));
+        return { data, error: null };
       };
-      state.logs.push(log);
-      const api: Record<string, unknown> = {};
-      api.select = (cols: string) => {
-        log.select = { cols };
-        return api;
+      const q: Record<string, unknown> = {
+        select: (c: string) => {
+          cols = c;
+          return q;
+        },
+        order: () => q,
+        limit: () => q,
+        in: (c: string, v: string[]) => {
+          inFilter = [c, v];
+          return q;
+        },
+        update: (p: Record<string, unknown>) => {
+          updatePatch = p;
+          return q;
+        },
+        eq: (c: string, v: unknown) => {
+          eqPair = [c, v];
+          return q;
+        },
+        then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(result()).then(res, rej),
       };
-      api.order = (col: string, opts: { ascending: boolean }) => {
-        log.order = { col, opts };
-        return api;
-      };
-      api.limit = (n: number) => {
-        log.limit = n;
-        return Promise.resolve(state.selectResult);
-      };
-      api.update = (patch: Record<string, unknown>) => {
-        log.update = { patch };
-        return api;
-      };
-      api.eq = (col: string, val: unknown) => {
-        log.eqs.push({ col, val });
-        // Terminal for POST — .update().eq() awaits.
-        return Promise.resolve(state.updateResult);
-      };
-      return api;
+      return q;
     },
   };
 }
 
-// --- Helpers --------------------------------------------------------------
+const ID1 = "11111111-1111-4111-8111-111111111111";
+const ID2 = "22222222-2222-4222-8222-222222222222";
+const ID3 = "33333333-3333-4333-8333-333333333333";
 
-function getReq(): Request {
-  return new Request("http://localhost/api/admin/leads", { method: "GET" });
+function seed(): Fake {
+  return {
+    updates: [],
+    tables: {
+      leads: [
+        {
+          id: ID1, email: "jo@acme.io", source: "contact", created_at: "2026-12-12T03:00:00Z",
+          payload: { message: "demo please", consent: true, consent_version: "2026-12-12.v2" },
+          status: "new", notes: null, topic: "demo", interest: "demo", name: "Jo", follow_up_at: null,
+          consent_at: "2026-12-12T03:00:00Z", consent_method: "contact_form",
+        },
+        {
+          id: ID2, email: "old@acme.io", source: "contact", created_at: "2026-12-11T00:00:00Z",
+          payload: { message: "pricing", name: "Old" }, status: "contacted", notes: "called", topic: "sales",
+          interest: "report", name: "Old", follow_up_at: null, consent_at: null, consent_method: null,
+        },
+        {
+          id: ID3, email: "qa-live-x@blockid.au", source: "qa", created_at: "2026-12-12T05:00:00Z",
+          payload: {}, status: "new", notes: null, topic: null, interest: null, name: null, follow_up_at: null,
+          consent_at: "2026-12-12T05:00:00Z", consent_method: "contact_form",
+        },
+      ],
+      tbr_leads: [
+        { id: 7, investor_name: "Ivy", investor_email: "ivy@fund.vc", investor_firm: "Fund", investor_role: "Partner", interest_level: "warm", message: "keen", created_at: "2026-12-10T00:00:00Z" },
+      ],
+      contact_unlock_requests: [
+        { id: "u-1", investor_id: "inv-1", founder_email: "f@startup.au", ticker: "ACME", slug: null, message: "intro?", created_at: "2026-12-09T00:00:00Z" },
+      ],
+      app_users: [
+        { id: "inv-1", email: "angel@fund.vc", display_name: "Angel", created_at: "2026-01-01T00:00:00Z" },
+        { id: "x", email: "old@acme.io", display_name: "Old", created_at: "2026-05-01T00:00:00Z" },
+      ],
+      email_preferences: [],
+    },
+  };
 }
 
-function postReq(body: unknown, opts?: { badJson?: boolean }): NextRequest {
-  return new NextRequest("http://localhost/api/admin/leads", {
+function getReq(qs = "") {
+  return new NextRequest(`https://blockid.au/api/admin/leads${qs}`);
+}
+function postReq(body: unknown) {
+  return new NextRequest("https://blockid.au/api/admin/leads", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: opts?.badJson ? "{oops" : JSON.stringify(body ?? {}),
+    body: JSON.stringify(body),
   });
 }
 
-async function jsonOf(res: Response): Promise<Record<string, unknown>> {
-  return (await res.json()) as Record<string, unknown>;
-}
-
-const ADMIN_USER = { id: "u-admin-1", email: "admin@blockid.au" };
-
-// --- State ----------------------------------------------------------------
-
-let state: FakeState;
-
+let fake: Fake;
 beforeEach(() => {
-  mocks.getCurrentUser.mockReset();
-  mocks.getSupabaseAdmin.mockReset();
-  state = {
-    logs: [],
-    selectResult: { data: [] },
-    updateResult: { data: null, error: null },
-  };
-  mocks.getCurrentUser.mockResolvedValue(ADMIN_USER);
-  mocks.getSupabaseAdmin.mockReturnValue(makeSupabase(state));
+  mocks.user = { id: "a", email: "admin@blockid.au", role: "admin" };
+  fake = seed();
+  mocks.sb = fakeClient(fake);
 });
 
-afterEach(() => {
-  vi.clearAllMocks();
-});
+describe("auth", () => {
+  it("dynamic = force-dynamic", () => expect(dynamic).toBe("force-dynamic"));
 
-// -------------------------------------------------------------------------
-describe("dynamic export", () => {
-  it("forces dynamic — this route reads per-user auth state and must not be prerendered", () => {
-    expect(dynamic).toBe("force-dynamic");
-  });
-});
-
-// -------------------------------------------------------------------------
-describe("GET auth gate", () => {
-  it("returns 401 with the documented error when getCurrentUser() is null", async () => {
-    mocks.getCurrentUser.mockResolvedValue(null);
-    const res = await GET();
-    expect(res.status).toBe(401);
-    expect(await jsonOf(res)).toEqual({ error: "Unauthorized" });
-  });
-
-  it("does not touch Supabase when unauthenticated (no wasted round-trip, no query leak)", async () => {
-    mocks.getCurrentUser.mockResolvedValue(null);
-    await GET();
-    expect(mocks.getSupabaseAdmin).not.toHaveBeenCalled();
-    expect(state.logs).toHaveLength(0);
+  it("401 signed out, 403 non-admin — GET, POST and export", async () => {
+    mocks.user = null;
+    expect((await GET(getReq())).status).toBe(401);
+    expect((await POST(postReq({ id: ID1, status: "won" }))).status).toBe(401);
+    expect((await EXPORT()).status).toBe(401);
+    mocks.user = { id: "u", email: "someone@acme.io", role: "user" };
+    expect((await GET(getReq())).status).toBe(403);
+    expect((await POST(postReq({ id: ID1, status: "won" }))).status).toBe(403);
+    expect((await EXPORT()).status).toBe(403);
+    expect(fake.updates).toHaveLength(0);
   });
 });
 
-// -------------------------------------------------------------------------
-describe("G36-A admin gate — signed in is not enough", () => {
-  const FOUNDER = { id: "u-founder", email: "founder@x.com" };
-
-  it("GET returns 403 for a signed-in non-admin and never reads the leads table", async () => {
-    mocks.getCurrentUser.mockResolvedValue(FOUNDER);
-    const res = await GET();
-    expect(res.status).toBe(403);
-    expect(await jsonOf(res)).toEqual({ error: "Forbidden" });
-    expect(mocks.getSupabaseAdmin).not.toHaveBeenCalled();
-    expect(state.logs).toHaveLength(0);
+describe("GET /api/admin/leads", () => {
+  it("unified list, newest first, test rows hidden by default, consent classes", async () => {
+    const res = await GET(getReq());
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const body = (await res.json()) as { rows: Array<Record<string, unknown>>; migrationPending: boolean };
+    expect(body.migrationPending).toBe(false);
+    expect(body.rows.map((r) => r.key)).toEqual([`leads:${ID1}`, `leads:${ID2}`, "tbr_leads:7", "contact_unlock_requests:u-1"]);
+    const [jo, old, ivy, angel] = body.rows;
+    expect(jo).toMatchObject({ consent: "express", consentDetail: "contact_form · 2026-12-12.v2", editable: true, interest: "demo", message: "demo please" });
+    // Account created before the 25/09/2026 cut-over → assumed, not express.
+    expect(old).toMatchObject({ consent: "assumed", status: "contacted", notes: "called" });
+    expect(ivy).toMatchObject({ table: "tbr_leads", editable: false, consent: "none", topic: "investor · warm", name: "Ivy (Partner, Fund)" });
+    expect(angel).toMatchObject({ table: "contact_unlock_requests", email: "angel@fund.vc", editable: false, topic: "intro → ACME" });
   });
 
-  it("POST returns 403 for a signed-in non-admin and never writes", async () => {
-    mocks.getCurrentUser.mockResolvedValue(FOUNDER);
-    const res = await POST(postReq({ id: "l-1", status: "lost", notes: "x" }));
-    expect(res.status).toBe(403);
-    expect(mocks.getSupabaseAdmin).not.toHaveBeenCalled();
-    expect(state.logs).toHaveLength(0);
+  it("?show_test=1 includes QA rows; filters by interest / status / source", async () => {
+    let rows = ((await (await GET(getReq("?show_test=1"))).json()) as { rows: unknown[] }).rows;
+    expect(rows).toHaveLength(5);
+    rows = ((await (await GET(getReq("?interest=demo"))).json()) as { rows: unknown[] }).rows;
+    expect(rows).toHaveLength(1);
+    rows = ((await (await GET(getReq("?status=contacted"))).json()) as { rows: unknown[] }).rows;
+    expect(rows).toHaveLength(1);
+    rows = ((await (await GET(getReq("?source=tbr_lead"))).json()) as { rows: unknown[] }).rows;
+    expect(rows).toHaveLength(1);
   });
 
-  it("admin e-mail match is case-insensitive", async () => {
-    mocks.getCurrentUser.mockResolvedValue({ id: "u-a", email: "Admin@BlockID.au" });
-    const res = await GET();
-    expect(res.status).toBe(200);
-  });
-});
-
-// -------------------------------------------------------------------------
-describe("GET supabase-not-configured soft-fail", () => {
-  it("returns 200 with { leads: [] } when getSupabaseAdmin() is null (the admin UI keys off this shape)", async () => {
-    mocks.getSupabaseAdmin.mockReturnValue(null);
-    const res = await GET();
-    expect(res.status).toBe(200);
-    expect(await jsonOf(res)).toEqual({ leads: [] });
-  });
-
-  it("does not throw a TypeError against null.from(...) when supabase is unconfigured", async () => {
-    mocks.getSupabaseAdmin.mockReturnValue(null);
-    // If the branch regressed, .from() on null would throw synchronously.
-    await expect(GET()).resolves.toBeInstanceOf(Response);
-  });
-});
-
-// -------------------------------------------------------------------------
-describe("GET query construction", () => {
-  it("reads from the `leads` table", async () => {
-    await GET();
-    expect(state.logs).toHaveLength(1);
-    expect(state.logs[0].from).toBe("leads");
-  });
-
-  it("uses the fixed 7-column projection (no accidental broader select)", async () => {
-    await GET();
-    expect(state.logs[0].select?.cols).toBe(
-      "id, source, email, payload, created_at, status, notes",
-    );
-  });
-
-  it("does NOT project fields outside the fixed set (server-only columns must not leak)", async () => {
-    await GET();
-    const cols = state.logs[0].select?.cols ?? "";
-    // Sanity-check that we haven't drifted to `*` or a superset.
-    expect(cols).not.toContain("*");
-    expect(cols).not.toContain("secret");
-    expect(cols).not.toContain("password");
-    expect(cols).not.toContain("token");
-  });
-
-  it("orders by created_at descending (freshest lead first)", async () => {
-    await GET();
-    expect(state.logs[0].order).toEqual({
-      col: "created_at",
-      opts: { ascending: false },
-    });
-  });
-
-  it("caps the result at 200 rows (bounded admin bundle)", async () => {
-    await GET();
-    expect(state.logs[0].limit).toBe(200);
-  });
-});
-
-// -------------------------------------------------------------------------
-describe("GET response envelope", () => {
-  it("returns { leads: [] } when the DB returns an empty array", async () => {
-    state.selectResult = { data: [] };
-    const res = await GET();
-    expect(res.status).toBe(200);
-    expect(await jsonOf(res)).toEqual({ leads: [] });
-  });
-
-  it("threads the rows array through unchanged when the DB returns data", async () => {
-    const rows = [
-      { id: "l-1", source: "landing", email: "a@x.com", payload: { a: 1 }, created_at: "t1", status: "new", notes: null },
-      { id: "l-2", source: "signup", email: "b@x.com", payload: null, created_at: "t2", status: "contacted", notes: "reached out" },
+  it("before 0480: base projection, migrationPending, read-only rows, consent from payload", async () => {
+    fake.missingLeadCols = true;
+    fake.tables.leads = [
+      { id: ID1, email: "jo@acme.io", source: "contact", created_at: "2026-12-12T03:00:00Z", payload: { name: "Jo", interest: "demo", message: "m", consent: true, consent_version: "2026-12-12.v2", consent_method: "contact_form" } },
     ];
-    state.selectResult = { data: rows };
-    const res = await GET();
-    const body = await jsonOf(res);
-    expect(body.leads).toEqual(rows);
+    const body = (await (await GET(getReq())).json()) as { rows: Array<Record<string, unknown>>; migrationPending: boolean };
+    expect(body.migrationPending).toBe(true);
+    expect(body.rows[0]).toMatchObject({ name: "Jo", interest: "demo", editable: false, consent: "express", status: "new" });
   });
 
-  it("coerces null data to [] (admin UI must never receive `{ leads: null }`)", async () => {
-    state.selectResult = { data: null };
-    const res = await GET();
-    const body = await jsonOf(res);
-    expect(body.leads).toEqual([]);
+  it("no database → empty list, not a crash", async () => {
+    mocks.sb = null;
+    expect(await (await GET(getReq())).json()).toEqual({ rows: [], migrationPending: false, warnings: [] });
   });
 });
 
-// -------------------------------------------------------------------------
-describe("POST auth gate", () => {
-  it("returns 401 with the documented error when getCurrentUser() is null", async () => {
-    mocks.getCurrentUser.mockResolvedValue(null);
-    const res = await POST(postReq({ id: "l-1", status: "won", notes: "n" }));
-    expect(res.status).toBe(401);
-    expect(await jsonOf(res)).toEqual({ error: "Unauthorized" });
-  });
-
-  it("does not read the request body or touch Supabase when unauthenticated", async () => {
-    mocks.getCurrentUser.mockResolvedValue(null);
-    await POST(postReq({ id: "l-1", status: "won", notes: "n" }));
-    expect(mocks.getSupabaseAdmin).not.toHaveBeenCalled();
-    expect(state.logs).toHaveLength(0);
-  });
-});
-
-// -------------------------------------------------------------------------
-describe("POST supabase-not-configured soft-fail", () => {
-  it("returns 200 with { ok: false } when getSupabaseAdmin() is null", async () => {
-    mocks.getSupabaseAdmin.mockReturnValue(null);
-    const res = await POST(postReq({ id: "l-1", status: "won", notes: "n" }));
+describe("POST /api/admin/leads", () => {
+  it("updates status / notes / follow_up_at on ONE leads row with updated_at", async () => {
+    const res = await POST(postReq({ id: ID1, status: "demo_booked", notes: "  Thu 10am ", follow_up_at: "2026-12-15" }));
     expect(res.status).toBe(200);
-    expect(await jsonOf(res)).toEqual({ ok: false });
+    expect(fake.updates).toHaveLength(1);
+    const u = fake.updates[0]!;
+    expect(u.table).toBe("leads");
+    expect(u.eq).toEqual(["id", ID1]);
+    expect(u.patch).toMatchObject({ status: "demo_booked", notes: "Thu 10am", follow_up_at: "2026-12-15T00:00:00.000Z" });
+    expect(typeof u.patch.updated_at).toBe("string");
+    // never copies unrelated keys
+    expect(Object.keys(u.patch).sort()).toEqual(["follow_up_at", "notes", "status", "updated_at"]);
   });
 
-  it("short-circuits before reading the request body when supabase is unconfigured (no throw on empty body)", async () => {
-    mocks.getSupabaseAdmin.mockReturnValue(null);
-    // With supabase null, the route must NOT reach `await req.json()` — an
-    // empty body would otherwise throw a JSON parse error. We deliberately
-    // send a body-less request to prove the short-circuit.
-    const req = new NextRequest("http://localhost/api/admin/leads", {
-      method: "POST",
-    });
-    const res = await POST(req);
-    expect(res.status).toBe(200);
-    expect(await jsonOf(res)).toEqual({ ok: false });
-  });
-});
-
-// -------------------------------------------------------------------------
-describe("POST update construction", () => {
-  it("writes to the `leads` table", async () => {
-    await POST(postReq({ id: "l-42", status: "won", notes: "closed" }));
-    expect(state.logs).toHaveLength(1);
-    expect(state.logs[0].from).toBe("leads");
+  it("rejects bad input with 400 and writes nothing", async () => {
+    for (const body of [
+      { id: "not-a-uuid", status: "won" },
+      { id: ID1, status: "converted" },
+      { id: ID1, notes: 5 },
+      { id: ID1, notes: "x".repeat(4001) },
+      { id: ID1, follow_up_at: "soon" },
+      { id: ID1 },
+    ]) {
+      expect((await POST(postReq(body))).status).toBe(400);
+    }
+    expect(fake.updates).toHaveLength(0);
   });
 
-  it("passes exactly { status, notes } to update() — no extra columns leaked from the body", async () => {
-    await POST(
-      postReq({
-        id: "l-42",
-        status: "won",
-        notes: "closed",
-        // Extras that must NOT be forwarded to update():
-        email: "attacker@x.com",
-        payload: { evil: true },
-      }),
-    );
-    expect(state.logs[0].update?.patch).toEqual({
-      status: "won",
-      notes: "closed",
-    });
+  it("missing 0480 columns → 409 migration_pending", async () => {
+    fake.updateError = { code: "PGRST204", message: "Could not find the 'status' column of 'leads' in the schema cache" };
+    const res = await POST(postReq({ id: ID1, status: "won" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ ok: false, error: "migration_pending" });
   });
 
-  it("scopes the update to a single row via .eq('id', id)", async () => {
-    await POST(postReq({ id: "l-42", status: "won", notes: "closed" }));
-    const eqs = state.logs[0].eqs;
-    expect(eqs).toHaveLength(1);
-    expect(eqs[0]).toEqual({ col: "id", val: "l-42" });
+  it("no matching row → 404", async () => {
+    fake.updateMatches = 0;
+    expect((await POST(postReq({ id: ID1, status: "won" }))).status).toBe(404);
   });
 
-  it("returns { ok: true } on a happy update", async () => {
-    const res = await POST(postReq({ id: "l-42", status: "won", notes: "closed" }));
-    expect(res.status).toBe(200);
-    expect(await jsonOf(res)).toEqual({ ok: true });
-  });
-
-  it("threads the caller-supplied status verbatim (no server-side coercion)", async () => {
-    await POST(postReq({ id: "l-1", status: "in_progress", notes: "" }));
-    expect(state.logs[0].update?.patch.status).toBe("in_progress");
-  });
-
-  it("threads empty-string notes verbatim (admins may deliberately clear a note)", async () => {
-    await POST(postReq({ id: "l-1", status: "new", notes: "" }));
-    expect(state.logs[0].update?.patch.notes).toBe("");
-  });
-
-  it("does not add a filter on `notes` (only id scopes the update)", async () => {
-    await POST(postReq({ id: "l-1", status: "won", notes: "final" }));
-    const cols = state.logs[0].eqs.map((e) => e.col);
-    expect(cols).not.toContain("notes");
-    expect(cols).not.toContain("status");
+  it("leadPatch clears notes / follow-up with null", () => {
+    const r = leadPatch({ id: ID1, notes: "", follow_up_at: null });
+    expect(r.ok && r.patch).toMatchObject({ notes: null, follow_up_at: null });
   });
 });
 
-// -------------------------------------------------------------------------
-describe("GET × POST isolation", () => {
-  it("GET never calls update() (read-only)", async () => {
-    await GET();
-    expect(state.logs[0].update).toBeNull();
+describe("GET /api/admin/leads/export", () => {
+  it("CSV of express consent only — no assumed, none, or test rows", async () => {
+    const res = await EXPORT();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/csv");
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="blockid-express-consent-\d{4}-\d{2}-\d{2}\.csv"$/);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const csv = await res.text();
+    const lines = csv.trim().split("\r\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatch(/^jo@acme\.io,Jo,demo,demo,contact,express,/);
+    expect(csv).not.toContain("old@acme.io"); // assumed
+    expect(csv).not.toContain("ivy@fund.vc"); // none
+    expect(csv).not.toContain("qa-live-x"); // test row even though express
   });
 
-  it("POST never calls select() (write-only)", async () => {
-    await POST(postReq({ id: "l-1", status: "won", notes: "n" }));
-    expect(state.logs[0].select).toBeNull();
-    expect(state.logs[0].order).toBeNull();
-    expect(state.logs[0].limit).toBeNull();
+  it("an unsubscribed address never exports, even with an express grant", async () => {
+    fake.tables.email_preferences = [{ email: "jo@acme.io", marketing_consent_at: "2026-12-12T03:00:00Z", unsubscribed_all: true, suppressed_reason: null }];
+    const csv = await (await EXPORT()).text();
+    expect(csv).not.toContain("jo@acme.io");
   });
 });

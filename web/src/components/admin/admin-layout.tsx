@@ -77,7 +77,7 @@ const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { href: "/admin/roadmap", label: "Roadmap", icon: Map },
       { href: "/admin/documents", label: "Documents", icon: FileText },
       { href: "/admin/growth", label: "Growth Intelligence", icon: TrendingUp },
-      { href: "/admin/sales", label: "Sales Pipeline", icon: Funnel },
+      { href: "/admin/leads", label: "Leads inbox", icon: Funnel },
       { href: "/admin/rnd", label: "R&D Reports", icon: FlaskConical },
       { href: "/admin/accelerator", label: "Accelerator", icon: GraduationCap },
       { href: "/admin/pilots", label: "Pilots", icon: FlaskConical },

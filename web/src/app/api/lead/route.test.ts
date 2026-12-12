@@ -103,6 +103,17 @@ vi.mock("@/lib/founding-promo", () => ({
   isFoundingPromoActive: () => isFoundingPromoActiveMock(),
 }));
 
+// G37 D36 — consent + confirmation are mocked so the tests see exactly one
+// call each and no real e-mail path runs.
+const recordMarketingConsentMock = vi.fn<(args: Record<string, unknown>) => Promise<boolean>>();
+vi.mock("@/lib/consent", () => ({
+  recordMarketingConsent: (args: Record<string, unknown>) => recordMarketingConsentMock(args),
+}));
+const sendContactConfirmationMock = vi.fn<(to: string, input: Record<string, unknown>) => Promise<unknown>>();
+vi.mock("@/lib/email/contact-confirmation", () => ({
+  sendContactConfirmation: (to: string, input: Record<string, unknown>) => sendContactConfirmationMock(to, input),
+}));
+
 // Route import must come AFTER the mocks are registered.
 import { POST, dynamic } from "./route";
 
@@ -140,6 +151,8 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation((scope, parts) => `bid:${scope}:${parts.join("|")}`);
   isFoundingPromoActiveMock.mockReset().mockReturnValue(true);
+  recordMarketingConsentMock.mockReset().mockResolvedValue(true);
+  sendContactConfirmationMock.mockReset().mockResolvedValue({ ok: true, id: "m1" });
   errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -597,5 +610,160 @@ describe("QA-3 P1-9 — contact leads page ops + support inbox, honouring ?topic
     const res = await POST(req({ source: "contact", email: "jo@acme.io", payload: { message: "hi" } }));
     expect(res.status).toBe(200);
     expect(await json(res)).toEqual({ ok: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// G37 D36 — contact / demo form: columns, consent, confirmation, 0480 fallback
+// ---------------------------------------------------------------------------
+
+describe("G37 D36 — contact form follow-up", () => {
+  /** A client whose leads table answers `select…limit` with `recent` and records inserts. */
+  function clientWith(opts: { recent?: unknown[]; insertErrors?: unknown[] } = {}) {
+    const inserts: unknown[] = [];
+    const errors = [...(opts.insertErrors ?? [])];
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      gte: () => chain,
+      limit: async () => ({ data: opts.recent ?? [], error: null }),
+    };
+    const from = vi.fn((_t: string) => ({
+      ...chain,
+      insert: async (row: unknown) => {
+        inserts.push(row);
+        return { error: errors.shift() ?? null };
+      },
+    }));
+    supabaseAdminMock.mockReturnValue({ from } as never);
+    return { inserts, from };
+  }
+
+  const demo = {
+    source: "contact",
+    email: "jo@acme.io",
+    payload: { name: "Jo Smith", message: "Can we see a demo?", topic: "demo", interest: "demo", consent: true },
+  };
+
+  it("stores name / topic / interest / status / consent columns and the wording version in payload", async () => {
+    const { inserts } = clientWith();
+    const res = await POST(req(demo));
+    expect(res.status).toBe(200);
+    expect(inserts).toHaveLength(1);
+    const row = inserts[0] as Record<string, unknown>;
+    expect(row).toMatchObject({
+      email: "jo@acme.io",
+      source: "contact",
+      name: "Jo Smith",
+      topic: "demo",
+      interest: "demo",
+      status: "new",
+      consent_method: "contact_form",
+    });
+    expect(typeof row.consent_at).toBe("string");
+    expect(row.payload).toMatchObject({ consent: true, consent_version: "2026-12-12.v2", consent_method: "contact_form", interest: "demo" });
+  });
+
+  it("records express consent once (method contact_form, wording v2, interest in detail)", async () => {
+    clientWith();
+    await POST(req(demo));
+    expect(recordMarketingConsentMock).toHaveBeenCalledTimes(1);
+    expect(recordMarketingConsentMock.mock.calls[0]?.[0]).toMatchObject({
+      email: "jo@acme.io",
+      granted: true,
+      method: "contact_form",
+      version: "2026-12-12.v2",
+      detail: { interest: "demo", topic: "demo" },
+    });
+  });
+
+  it("an unticked box records nothing and stores consent=false with no consent_at", async () => {
+    const { inserts } = clientWith();
+    await POST(req({ ...demo, payload: { ...demo.payload, consent: false } }));
+    expect(recordMarketingConsentMock).not.toHaveBeenCalled();
+    const row = inserts[0] as Record<string, unknown>;
+    expect(row.consent_at).toBeNull();
+    expect(row.consent_method).toBeNull();
+    expect((row.payload as Record<string, unknown>).consent).toBe(false);
+  });
+
+  it("a truthy non-boolean consent ('yes') is not consent", async () => {
+    clientWith();
+    await POST(req({ ...demo, payload: { ...demo.payload, consent: "yes" } }));
+    expect(recordMarketingConsentMock).not.toHaveBeenCalled();
+  });
+
+  it("sends exactly one transactional confirmation to the submitter", async () => {
+    clientWith();
+    await POST(req(demo));
+    expect(sendContactConfirmationMock).toHaveBeenCalledTimes(1);
+    expect(sendContactConfirmationMock.mock.calls[0]?.[0]).toBe("jo@acme.io");
+    expect(sendContactConfirmationMock.mock.calls[0]?.[1]).toMatchObject({ name: "Jo Smith", interest: "demo" });
+  });
+
+  it("no second confirmation when the same address sent a contact lead in the last 24 h", async () => {
+    clientWith({ recent: [{ id: "earlier" }] });
+    await POST(req(demo));
+    expect(sendContactConfirmationMock).not.toHaveBeenCalled();
+    // …but the lead is still stored and ops still paged.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sendTelegramMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("degrades gracefully before 0480: a missing-column error retries with the payload-only row", async () => {
+    const { inserts } = clientWith({ insertErrors: [{ code: "PGRST204", message: "Could not find the 'interest' column of 'leads' in the schema cache" }] });
+    const res = await POST(req(demo));
+    expect(res.status).toBe(200);
+    expect(inserts).toHaveLength(2);
+    const retry = inserts[1] as Record<string, unknown>;
+    expect(Object.keys(retry).sort()).toEqual(["email", "payload", "source"]);
+    expect(retry.payload).toMatchObject({ name: "Jo Smith", interest: "demo", consent: true, consent_version: "2026-12-12.v2" });
+    expect(sendContactConfirmationMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("Postgres 42703 is also treated as 0480-pending", async () => {
+    const { inserts } = clientWith({ insertErrors: [{ code: "42703", message: 'column "interest" of relation "leads" does not exist' }] });
+    await POST(req(demo));
+    expect(inserts).toHaveLength(2);
+  });
+
+  it("interest defaults from the topic when the form sends none (sales → report)", async () => {
+    const { inserts } = clientWith();
+    await POST(req({ source: "contact", email: "jo@acme.io", payload: { message: "pricing?", topic: "sales" } }));
+    expect((inserts[0] as Record<string, unknown>).interest).toBe("report");
+  });
+
+  it("an empty message is a 400 with a readable error — nothing stored, nobody mailed", async () => {
+    const { inserts } = clientWith();
+    const res = await POST(req({ source: "contact", email: "jo@acme.io", payload: { message: "   " } }));
+    expect(res.status).toBe(400);
+    expect(await json(res)).toEqual({ ok: false, error: "Please add a message." });
+    expect(inserts).toHaveLength(0);
+    expect(sendContactConfirmationMock).not.toHaveBeenCalled();
+  });
+
+  it("the honeypot still drops silently — no consent, no confirmation", async () => {
+    clientWith();
+    await POST(req({ ...demo, company_website: "https://spam.example" }));
+    expect(recordMarketingConsentMock).not.toHaveBeenCalled();
+    expect(sendContactConfirmationMock).not.toHaveBeenCalled();
+  });
+
+  it("the admin alert links the real inbox (/admin/leads on the site URL)", async () => {
+    process.env.NEXT_PUBLIC_SITE_URL = "https://blockid.au";
+    clientWith();
+    await POST(req(demo));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sendTelegramMock.mock.calls[0]?.[0]).toContain("https://blockid.au/admin/leads");
+    expect(sendTelegramMock.mock.calls[0]?.[0]).toContain("Follow-up consent: yes");
+    expect(sendEmailMock.mock.calls[0]?.[0]?.html).toContain('href="https://blockid.au/admin/leads"');
+  });
+
+  it("non-contact sources keep the 0001 insert shape and get no confirmation", async () => {
+    const { inserts } = clientWith();
+    await POST(req({ source: "cta-strip", email: "jo@acme.io", payload: { consent: true } }));
+    expect(Object.keys(inserts[0] as object).sort()).toEqual(["email", "payload", "source"]);
+    expect(sendContactConfirmationMock).not.toHaveBeenCalled();
+    expect(recordMarketingConsentMock).not.toHaveBeenCalled();
   });
 });
