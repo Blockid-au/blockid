@@ -11,7 +11,13 @@
  * G17 P2-A: on the unicorn template (PageHero → CtaBand) inside
  * MarketingShell; noindex.
  *
- * Server component. No client state required.
+ * G37 Lane A item 5: create-order's success URL is
+ * `?order=<guest order id>&session_id=<cs_…>`. When both are present (and
+ * payg_enabled is on) the page mounts <GuestOrderProgress>, which polls the
+ * order status with the session id; the status route verifies it against the
+ * order row server-side and hands back the signed `/analyze/<id>?t=` link,
+ * so the buyer moves straight onto the live stage timeline with its ETA.
+ * Without both params the page stays the static reassurance it always was.
  */
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo/page-meta";
@@ -20,20 +26,37 @@ import { CtaBand, PageHero } from "@/components/marketing/template";
 import { PageTracker } from "@/components/analytics/page-tracker";
 import { ObfuscatedEmail } from "@/components/marketing/obfuscated-email";
 import { isPaygEnabled } from "@/lib/pricing/payg-view.server";
+import { GuestOrderProgress } from "@/components/marketing/guest-order-progress";
+import { FULL_REPORT_WAIT_MINUTES } from "@/lib/pricing/full-report-offer";
+import { CHECKOUT_SESSION_RE } from "@/lib/guest-analysis/session-binding";
+
+const ORDER_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function one(v: string | string[] | undefined): string | null {
+  return typeof v === "string" ? v : null;
+}
 
 export const metadata: Metadata = pageMetadata({
   title: "Payment received — report on the way",
   description:
-    "Your BlockID one-click investor report is being generated and will arrive by email in 1 to 3 minutes. Check your spam folder or email support if it does not.",
+    "Your BlockID report is being written and will arrive by e-mail. Check your spam folder or email support if it does not.",
   path: "/one-click-report/success",
   index: false,
 });
 
-export default async function OneClickSuccessPage() {
-  // Pricing v5 P5 (D26): a guest Snapshot / Full can be claimed into an
-  // account later with the same e-mail — the closing band says so when
-  // payg_enabled is on; OFF keeps today's copy.
+export default async function OneClickSuccessPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  // Pricing v5 P5 (D26): a guest Full can be claimed into an account later
+  // with the same e-mail — the closing band says so when payg_enabled is on;
+  // OFF keeps today's copy.
   const paygOn = await isPaygEnabled();
+  const sp = (await searchParams) ?? {};
+  const order = one(sp.order);
+  const session = one(sp.session_id);
+  const live = paygOn && order && ORDER_RE.test(order) && session && CHECKOUT_SESSION_RE.test(session) ? { order, session } : null;
   return (
     <MarketingShell>
       <PageTracker page="one_click_report_success" tool="one_click_report" />
@@ -42,13 +65,15 @@ export default async function OneClickSuccessPage() {
         title="Payment received. Report on the way."
         sub={
           paygOn ? (
-            // G35 D26: a guest Full order is the 16-section report, written by
-            // the ReportV2 job — longer than the Snapshot PDF.
+            // G37: the one public offer is the Full Business Report (16
+            // sections, written by the ReportV2 job).
             <>
-              A Snapshot arrives in your inbox in <span className="font-semibold text-primary">1 to 3 minutes</span>. A Full
-              report covers all 16 sections and is usually ready in{" "}
-              <span className="font-semibold text-primary">about 10 minutes</span> — your receipt e-mail links to its
-              progress. You can safely close this page.
+              Your Full Business Report covers all 16 sections and is usually ready in{" "}
+              <span className="font-semibold text-primary">
+                about {FULL_REPORT_WAIT_MINUTES.typical} minutes, at most {FULL_REPORT_WAIT_MINUTES.max}
+              </span>
+              . {live ? "We will move you to its live progress page as soon as it starts." : "Your receipt e-mail links to its live progress."}{" "}
+              The finished report is e-mailed to you as a PDF.
             </>
           ) : (
             <>
@@ -64,6 +89,7 @@ export default async function OneClickSuccessPage() {
             and we&apos;ll re-send it.
           </>
         }
+        visual={live ? <GuestOrderProgress orderId={live.order} sessionId={live.session} /> : undefined}
       />
       <CtaBand
         title="Meanwhile — create a free account"
