@@ -15,6 +15,8 @@
 //        # amount when the Product already holds a Price at an OLD amount
 //        # (e.g. an A$49 test-mode Full) — the old Price is left untouched
 //        # (never archived, never mutated); switch the env var to the new id.
+//        # `--only` combines with `--archive-legacy`: the A$3 Prices are archived
+//        # only once every SELECTED v5 Price resolved. An unknown SKU → exit 2.
 //
 // Guarantees:
 //   - Products are found by `metadata.sku` (products.list + filter — strongly
@@ -98,7 +100,6 @@ export function parseArgs(argv) {
   if (opts.mode === "live" && !opts.confirmLive) return { ...opts, error: "--mode live requires --confirm-live (founder-approved live mint only)" };
   if (opts.confirmLive && opts.mode !== "live") return { ...opts, error: "--confirm-live only makes sense with --mode live" };
   if (opts.archiveLegacy && opts.mode !== "live") return { ...opts, error: "--archive-legacy is live-only: use --mode live --confirm-live --archive-legacy" };
-  if (opts.archiveLegacy && opts.only) return { ...opts, error: "--archive-legacy needs every v5 SKU resolved — do not combine it with --only" };
   return opts;
 }
 
@@ -363,7 +364,7 @@ export async function run({ argv = [], env = {}, stripeFactory = null, log = (s)
   let archiveFailed = false;
   if (opts.archiveLegacy) {
     if (failed.length > 0) {
-      log(`\n✗ --archive-legacy skipped: ${failed.length} v5 SKU(s) not resolved — the A$3 Prices stay active until every v5 Price exists.`);
+      log(`\n✗ --archive-legacy skipped: ${failed.length} selected v5 SKU(s) not resolved — the A$3 Prices stay active until every selected v5 Price exists.`);
       archiveFailed = true;
     } else {
       log("\n# Archiving legacy A$3 Prices (active:false, never deleted):");
