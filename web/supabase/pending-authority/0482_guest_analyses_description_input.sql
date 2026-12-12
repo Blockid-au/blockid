@@ -1,4 +1,4 @@
--- 0481_guest_analyses_description_input.sql (G37 Lane A item 3, 12/12/2026)
+-- 0482_guest_analyses_description_input.sql (G37 Lane A item 3, 12/12/2026)
 --
 -- The one-off Full Business Report (A$9.99, payg_enabled) can be bought from a
 -- TYPED DESCRIPTION, not only a pitch deck or a website URL
@@ -17,8 +17,7 @@
 -- deck / website paths are untouched.
 --
 -- Apply (founder / main session):
---   bash scripts/db/apply-migration.sh web/supabase/pending-authority/0481_guest_analyses_description_input.sql
--- Renumber if 0481 is taken by a parallel lane.
+--   bash scripts/db/apply-migration.sh web/supabase/pending-authority/0482_guest_analyses_description_input.sql
 
 begin;
 

@@ -325,8 +325,8 @@ async function POST_handler(request: Request) {
     .single();
 
   if (insertErr?.code === "23514" && inputType === "description") {
-    // G37: migration 0481 (input_type 'description') not applied yet.
-    console.error("[guest-analysis:create-order] description input refused by the input_type CHECK — apply 0481");
+    // G37: migration 0482 (input_type 'description') not applied yet.
+    console.error("[guest-analysis:create-order] description input refused by the input_type CHECK — apply 0482");
     return NextResponse.json(
       { error: "Reports from a typed description are not available just yet — add your website or pitch deck, or try again shortly.", code: "description_unavailable" },
       { status: 503 },
