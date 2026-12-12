@@ -150,6 +150,9 @@ export type StructuredModelResult =
       ok: false;
       status: "model_error" | "rate_limited" | "rejected";
       reason: string;
+      /** G37: the provider / model the transport ATTEMPTED (when it knows) — recorded instead of "unserved". */
+      provider?: string;
+      model?: string;
     };
 
 export type StructuredModelCaller = (
@@ -189,11 +192,16 @@ export async function callStructured<TIn, TOut>(
     modelCaller,
   } = args;
 
-  // W1: the ai_runs row records what ANSWERED. On the injected path a
-  // transport that does not say which model answered is recorded under the
-  // caller's label at cost 0 (never the label's Claude list price).
-  const rowModel = (r: AnthropicResult | null | undefined): string =>
-    r && r.ok && r.servedBy ? servedByLabel(r.servedBy) : model;
+  // W1 / G37: the ai_runs row records what ANSWERED (provider:model), else
+  // what was ATTEMPTED, else "unserved" — never the caller's nominal label
+  // (e.g. "claude-opus-5#synthesis" while DeepInfra answered or refused). An
+  // injected transport that answered without naming its model is
+  // "unattributed" at cost 0.
+  const rowModel = (r: AnthropicResult | null | undefined): string => {
+    if (r && r.ok) return r.servedBy ? servedByLabel(r.servedBy) : modelCaller ? UNATTRIBUTED_MODEL_LABEL : model;
+    if (r && !r.ok && r.attempted) return servedByLabel(r.attempted);
+    return UNSERVED_MODEL_LABEL;
+  };
   const callCost = (r: AnthropicResult | null | undefined): number => {
     if (!r || !r.ok) return 0;
     if (typeof r.costUsd === "number") return r.costUsd;
@@ -209,7 +217,9 @@ export async function callStructured<TIn, TOut>(
   ): Promise<AnthropicResult> =>
     modelCaller
       ? callInjected(modelCaller, { model, system: systemPrompt, messages })
-      : callAnthropic({ apiKey, fetchImpl, model, system: systemPrompt, messages });
+      : callAnthropic({ apiKey, fetchImpl, model, system: systemPrompt, messages }).then((r) =>
+          // G37: a request that reached Anthropic and failed was attempted on that model; no key = unserved.
+          !r.ok && apiKey ? { ...r, attempted: { provider: "anthropic", model } } : r);
 
   // Step 1 — hash the input for reproducibility.
   const canonical = canonicalizeScore(input as unknown as object);
@@ -233,7 +243,7 @@ export async function callStructured<TIn, TOut>(
       promptVersionId,
       businessId,
       userId,
-      model,
+      model: rowModel(firstCall),
       inputHash,
       outputHash: null,
       tokensIn: 0,
@@ -357,7 +367,14 @@ type AnthropicResult =
       ok: false;
       status: "model_error" | "rate_limited" | "rejected";
       reason: string;
+      /** G37: what was attempted, when known (never the nominal caller label). */
+      attempted?: StructuredServedBy;
     };
+
+/** G37: `ai_runs.model` for a call nothing answered and no attempt is known. */
+export const UNSERVED_MODEL_LABEL = "unserved";
+/** G37: an injected transport answered but did not say which model. */
+export const UNATTRIBUTED_MODEL_LABEL = "unattributed";
 
 /**
  * Run the conversation through an injected transport. Mirrors
@@ -379,9 +396,10 @@ async function callInjected(
       reason: err instanceof Error ? err.message : String(err),
     };
   }
-  if (!res.ok) return res;
+  const attempted = res.model ? { attempted: { model: res.model, ...(res.provider ? { provider: res.provider } : {}) } } : {};
+  if (!res.ok) return { ok: false, status: res.status, reason: res.reason, ...attempted };
   if (!res.text || !res.text.trim()) {
-    return { ok: false, status: "model_error", reason: "empty response" };
+    return { ok: false, status: "model_error", reason: "empty response", ...attempted };
   }
   return {
     ok: true,

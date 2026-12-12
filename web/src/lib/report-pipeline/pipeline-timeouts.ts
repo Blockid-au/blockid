@@ -93,7 +93,10 @@ export const BACKGROUND_DEADLINE_MS_DEFAULT = 420_000;
  * past a 120 s window twice. The deadline itself stays 420 s — the paid order
  * drain is capped at 480 s — so W1–W3 give up 30 s instead.
  */
-export const BACKGROUND_W4_RESERVE_MS_DEFAULT = 150_000;
+// G37 D34: 150 → 180 s (the 30 s the GLM summary no longer needs): a W4
+// chapter keeps DeepSeek-V3.2 first when it can write ~1 900 tokens and still
+// leave V4-Flash a fallback window. W1–W3 keep 180 s; deadline stays 420 s.
+export const BACKGROUND_W4_RESERVE_MS_DEFAULT = 180_000;
 export function backgroundRunBudget(env: NodeJS.ProcessEnv = process.env): { maxCalls: number; deadlineMs: number; w4ReserveMs: number } {
   const calls = Number(env.REPORT_ORDER_CALL_MAX ?? "");
   const ms = Number(env.REPORT_ORDER_DEADLINE_MS ?? "");
@@ -134,7 +137,11 @@ export function w4ReserveMsFor(deadlineMs: number): number {
 // DeepSeek-V4-Flash at 32 tok/s) keeps that window. Never more than a quarter
 // of the deadline, so a 120 s interactive run keeps 90 s for the waves.
 
-export const SYNTH_RESERVE_MS_DEFAULT = 90_000;
+// G37 D34: the summary now runs on GLM-5.3-Flash (12/12 probe ~120 tok/s →
+// 2 600 tokens ≈ 25 s; eval p95 3.1 s), so 60 s covers it plus a V4-Flash
+// fallback; the 30 s move to the background W4 reserve (150 → 180 s), where
+// DeepSeek-V3.2 (the grounding primary, planQualityFirst) needs them.
+export const SYNTH_RESERVE_MS_DEFAULT = 60_000;
 export const SYNTH_RESERVE_ENV = "REPORT_SYNTH_RESERVE_MS";
 
 export function synthReserveMsFor(deadlineMs: number): number {

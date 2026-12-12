@@ -325,6 +325,11 @@ function freeHead(p: FreeProviderPolicy, ladder: readonly string[], nowMs: numbe
 
 // ── The coordinator ──────────────────────────────────────────────────
 
+/** G37: a paid proposal older than this is expired by the next run (stale evidence is not a basis for a ladder change). */
+export const PROPOSAL_TTL_MS = 14 * 86_400_000;
+/** G37 D34: models the founder rejected for paid ladders — never proposed (Kimi-K2.6: US$0.75 / 3.50 per M, over the report cap's per-call budget). */
+export const REJECTED_PAID_MODELS: ReadonlySet<string> = new Set(["moonshotai/Kimi-K2.6"]);
+
 export function coordinate(input: CoordinatorInput): CoordinatorOutput {
   const { run, now } = input;
   const iso = now.toISOString();
@@ -462,6 +467,22 @@ export function coordinate(input: CoordinatorInput): CoordinatorOutput {
   }
 
   // ── Paid proposal (never applied here) ──
+  // G37: a pending proposal expires after PROPOSAL_TTL_MS, or at once when it
+  // names a rejected model — the runtime JSON is never hand-edited.
+  const pending = policy.paid.proposal;
+  if (pending) {
+    const age = now.getTime() - Date.parse(pending.proposed_at);
+    const rejected = Object.values(pending.ladders).flat().filter((m): m is string => typeof m === "string" && REJECTED_PAID_MODELS.has(m));
+    const why = rejected.length ? `names rejected model(s) ${[...new Set(rejected)].join(", ")}` : Number.isFinite(age) && age > PROPOSAL_TTL_MS ? `older than ${Math.round(PROPOSAL_TTL_MS / 86_400_000)} days` : null;
+    if (why) {
+      policy.paid.proposal = null;
+      history.push({ ts: iso, action: "expire", actor: "model-coordinator", proposal_id: pending.id, ladders: pending.ladders, reasons: [why] });
+    }
+  }
+  for (const cls of Object.keys(paidProposalLadders) as PaidPolicyClass[]) {
+    const ladder = paidProposalLadders[cls];
+    if (ladder) paidProposalLadders[cls] = ladder.filter((m) => !REJECTED_PAID_MODELS.has(m));
+  }
   const changed = (Object.keys(paidProposalLadders) as PaidPolicyClass[]).filter((cls) => !sameList(paidProposalLadders[cls], effectivePaidLadder(input.policy, cls, input.defaultPaidLadders)));
   if (changed.length > 0) {
     const ladders: PaidLadders = {};

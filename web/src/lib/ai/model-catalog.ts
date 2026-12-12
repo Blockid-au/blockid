@@ -82,7 +82,7 @@ export const MODEL_CATALOG: readonly CatalogModel[] = [
   {
     id: "deepseek-ai/DeepSeek-V3.2", provider: "deepinfra", family: "deepseek", paramsB: 685, sizeClass: "xl",
     contextTokens: 163_840, capabilities: ["text", "json", "tools"],
-    roles: [r("report_chapter", "primary"), r("ceo_synthesis", "primary")],
+    roles: [r("report_chapter", "primary"), r("ceo_synthesis", "challenger")],
     billing: "paid", admitted: true, priceFeed: "deepinfra", source: DI("deepseek-ai/DeepSeek-V3.2"), verifiedAt: "2026-10-20",
     notes: "Best measured citation grounding (G30 §2); thinking:false.",
   },
@@ -109,16 +109,16 @@ export const MODEL_CATALOG: readonly CatalogModel[] = [
   {
     id: "deepseek-ai/DeepSeek-V4-Flash-0731", provider: "deepinfra", family: "deepseek", paramsB: null, sizeClass: "large",
     contextTokens: 1_048_576, capabilities: ["text", "json", "tools"],
-    roles: [r("report_chapter", "challenger"), r("extraction_classify", "challenger")],
-    billing: "paid", admitted: false, priceFeed: "deepinfra", source: DI("deepseek-ai/DeepSeek-V4-Flash-0731"), verifiedAt: "2026-10-20",
-    notes: "Cheaper input than V4-Flash; not an alias — qualify separately.",
+    roles: [r("extraction_classify", "primary")],
+    billing: "paid", admitted: true, priceFeed: "deepinfra", source: DI("deepseek-ai/DeepSeek-V4-Flash-0731"), verifiedAt: "2026-12-12",
+    notes: "G37 D34: report-scoped extraction / classify (eval 12/12 quality 1.0); grounding 0.39 on cited chapters — never a chapter rung.",
   },
   {
     id: "zai-org/GLM-5.3-Flash", provider: "deepinfra", family: "glm", paramsB: null, sizeClass: "large",
     contextTokens: 1_048_576, capabilities: ["text", "vision", "json", "tools"],
-    roles: [r("ceo_synthesis", "challenger")],
-    billing: "paid", admitted: false, priceFeed: "deepinfra", source: DI("zai-org/GLM-5.3-Flash"), verifiedAt: "2026-10-20",
-    notes: "Feed shows a 50 % promo ending 2026-10-20 23:59 UTC.",
+    roles: [r("ceo_synthesis", "primary")],
+    billing: "paid", admitted: true, priceFeed: "deepinfra", source: DI("zai-org/GLM-5.3-Flash"), verifiedAt: "2026-12-12",
+    notes: "G37 D34: synthesis / executive-summary primary (eval 12/12 quality 0.983, grounding 0.95, p95 3.1 s). Reasoning model — a short trace counts toward max_tokens.",
   },
   {
     id: "deepseek-ai/DeepSeek-V4.1-Flash", provider: "deepinfra", family: "deepseek", paramsB: null, sizeClass: "large",
@@ -130,8 +130,8 @@ export const MODEL_CATALOG: readonly CatalogModel[] = [
     id: "meta-llama/Llama-3.3-70B-Instruct-Turbo", provider: "deepinfra", family: "llama", paramsB: 70, sizeClass: "medium",
     contextTokens: 131_072, capabilities: ["text", "json", "tools"],
     roles: [r("grounding_judge", "challenger")],
-    billing: "paid", admitted: false, priceFeed: "deepinfra", source: DI("meta-llama/Llama-3.3-70B-Instruct-Turbo"), verifiedAt: "2026-10-20",
-    notes: "Third family for the G32 panel; unscoped classify rung today.",
+    billing: "paid", admitted: true, priceFeed: "deepinfra", source: DI("meta-llama/Llama-3.3-70B-Instruct-Turbo"), verifiedAt: "2026-12-12",
+    notes: "G37 D34: cross-family report reviewer (claude-review.ts, eval 12/12 judge quality 1.0); the eval judge panel keeps Qwen first; unscoped classify rung. ~19 tok/s — short outputs only.",
   },
   {
     id: "openai/gpt-oss-120b", provider: "deepinfra", family: "gpt-oss", paramsB: 117, sizeClass: "large",

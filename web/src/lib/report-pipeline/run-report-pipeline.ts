@@ -43,6 +43,7 @@ import { commitFinalReport } from "@/lib/report-v2/commit-final-report";
 import { withMethodMeta } from "@/lib/report-v2/method-meta";
 import { DIM_LEGACY_ORDER, DIM_ORDER, type DimKey } from "./dimension-owners";
 import { PIPELINE_VERSION, assertReportUsable, orchestrateReport, type AICallerInput, type PipelineEvent } from "./orchestrator";
+import { deepInfraReviewerCall } from "./report-reviewer";
 import { pipelineCallTimeouts } from "./pipeline-timeouts";
 import { createRunStrikeLedger } from "@/lib/ai/run-strikes";
 import { buildCriteriaData, loadProjectReportContext, upsertSnapshotWithToken, type LoadContextResult, type ProjectReportContext } from "./run-for-project";
@@ -540,6 +541,8 @@ async function runReportPipelineTracked(input: RunReportPipelineInput): Promise<
       tierV2: input.tier,
       locale: input.locale ?? "en",
       callAI,
+      // G37 D35: the cross-family reviewer runs on the production transport only (injected test callers skip it).
+      reviewCall: deps.callAI ? null : deepInfraReviewerCall({ agentId, userId: input.userId }),
       dims: partial ? dims : undefined,
       seedCriteria,
       onEvent: (ev) => toWireEvents(ev, state).forEach(send),

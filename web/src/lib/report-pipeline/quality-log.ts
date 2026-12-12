@@ -124,6 +124,9 @@ export interface TbrQualityRow {
   sections?: Array<{ id: string; model: string | null; grounded: boolean }>;
   /** W1: the same, rolled up per model: audited sections / grounded sections. */
   groundedByModel?: Record<string, { sections: number; grounded: number }>;
+  /** G37 D34: every written section (audited or not) counted per `provider:model` — e.g. how many W4
+   *  chapters V3.2 held vs. how many fell back to V4-Flash, and which model wrote the summary. */
+  sectionsByModel?: Record<string, number>;
 }
 
 /** G29-B: the most recent no-report (fully degraded) run — what /api/status and /admin/funnel print instead of a placeholder share. */
@@ -260,7 +263,7 @@ export function buildTbrQualityRow(input: {
 export function sectionAttribution(
   report: ReportV2 | null,
   sectionModels: Record<string, string>,
-): Pick<TbrQualityRow, "sections" | "groundedByModel"> {
+): Pick<TbrQualityRow, "sections" | "groundedByModel" | "sectionsByModel"> {
   const audit = report?.appendix?.auditLog ?? [];
   const sections = audit
     .filter((a) => a && typeof a.sectionId === "string")
@@ -273,7 +276,12 @@ export function sectionAttribution(
     bucket.sections += 1;
     if (sec.grounded) bucket.grounded += 1;
   }
-  return { sections, groundedByModel };
+  const sectionsByModel: Record<string, number> = {};
+  for (const model of Object.values(sectionModels)) {
+    const key = typeof model === "string" && model ? model : "unknown";
+    sectionsByModel[key] = (sectionsByModel[key] ?? 0) + 1;
+  }
+  return { sections, groundedByModel, sectionsByModel };
 }
 
 /**

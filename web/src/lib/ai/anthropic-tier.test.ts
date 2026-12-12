@@ -103,9 +103,9 @@ afterEach(() => {
 });
 
 describe("task-class routing", () => {
-  it("maps the three classes to Haiku 4.5 / Sonnet 5 / Opus 5 (no date suffixes)", () => {
-    expect(ANTHROPIC_MODEL_BY_CLASS).toEqual({ classify: "claude-haiku-4-5", report: "claude-sonnet-5", synthesis: "claude-opus-5" });
-    expect(modelForTaskClass("report")).toBe("claude-sonnet-5");
+  it("maps the three classes to Haiku 5.5 / Sonnet 5.5 / Opus 5.5 (G37; no date suffixes)", () => {
+    expect(ANTHROPIC_MODEL_BY_CLASS).toEqual({ classify: "claude-haiku-5-5", report: "claude-sonnet-5-5", synthesis: "claude-opus-5-5" });
+    expect(modelForTaskClass("report")).toBe("claude-sonnet-5-5");
     process.env.ANTHROPIC_MODEL_REPORT = "claude-opus-5";
     expect(modelForTaskClass("report")).toBe("claude-opus-5");
   });
@@ -126,7 +126,7 @@ describe("task-class routing", () => {
 describe("request shape (buildAnthropicParams)", () => {
   it("puts the stable system prompt FIRST as a cache_control ephemeral block, the volatile user turn after", () => {
     const p = buildAnthropicParams({ system: "RUBRIC", user: "profile 123", maxTokens: 2000 });
-    expect(p.model).toBe("claude-sonnet-5");
+    expect(p.model).toBe("claude-sonnet-5-5");
     expect(p.system).toEqual([{ type: "text", text: "RUBRIC", cache_control: { type: "ephemeral" } }]);
     expect(p.messages).toEqual([{ role: "user", content: "profile 123" }]);
     expect(p.max_tokens).toBe(2000);
@@ -138,7 +138,7 @@ describe("request shape (buildAnthropicParams)", () => {
     const report = buildAnthropicParams({ system: "s", user: "u" }, "report");
     expect(report.output_config).toEqual({ effort: "medium" });
     const synth = buildAnthropicParams({ system: "s", user: "u" }, "synthesis");
-    expect(synth.model).toBe("claude-opus-5");
+    expect(synth.model).toBe("claude-opus-5-5");
     expect(synth.output_config).toEqual({ effort: "high" });
     for (const p of [report, synth]) {
       expect(p).not.toHaveProperty("thinking");
@@ -146,13 +146,17 @@ describe("request shape (buildAnthropicParams)", () => {
     }
   });
 
-  it("never sends effort or temperature to Haiku... and never temperature to Sonnet 5 / Opus 5", () => {
+  it("Haiku 5.5 gets effort low and never temperature; Haiku 4.5 (pinned) keeps temperature, never effort; never temperature on Sonnet / Opus 5.5", () => {
     const haiku = buildAnthropicParams({ system: "s", user: "u", temperature: 0.2 }, "classify");
-    expect(haiku.model).toBe("claude-haiku-4-5");
-    expect(haiku).not.toHaveProperty("output_config");
-    expect(haiku.temperature).toBe(0.2); // Haiku 4.5 still accepts sampling params
+    expect(haiku.model).toBe("claude-haiku-5-5");
+    expect(haiku.output_config).toEqual({ effort: "low" });
+    expect(haiku).not.toHaveProperty("temperature"); // non-default sampling params 400 on Haiku 5.5
+    const legacy = buildAnthropicParams({ system: "s", user: "u", temperature: 0.2 }, "classify", "claude-haiku-4-5");
+    expect(legacy).not.toHaveProperty("output_config");
+    expect(legacy.temperature).toBe(0.2); // Haiku 4.5 still accepts sampling params
     const sonnet = buildAnthropicParams({ system: "s", user: "u", temperature: 0.2 }, "report");
     expect(sonnet).not.toHaveProperty("temperature");
+    expect(buildAnthropicParams({ system: "s", user: "u" }, "report", "claude-haiku-5-5", "low").output_config).toEqual({ effort: "low" });
   });
 
   it("passes tools through when supplied", () => {
@@ -176,6 +180,7 @@ describe("cost estimate", () => {
     expect(usd).toBeCloseTo(3.2, 6);
     expect(estimateAnthropicCostUsd("claude-opus-5", { input_tokens: 1e6, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 })).toBe(5);
     expect(estimateAnthropicCostUsd("claude-haiku-4-5", { input_tokens: 0, output_tokens: 1e6, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 })).toBe(5);
+    expect(estimateAnthropicCostUsd("claude-haiku-5-5", { input_tokens: 1e6, output_tokens: 1e6, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 })).toBeCloseTo(0.6, 6);
   });
 });
 

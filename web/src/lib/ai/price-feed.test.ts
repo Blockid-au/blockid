@@ -106,7 +106,17 @@ describe("runPriceSync (acceptance)", () => {
   it("a catalogued model that disappears from its feed alerts", async () => {
     const r = await runPriceSync({ policy: far, paths, send, fetchImpl: mockFetch(feeds({ "zai-org/GLM-5.3-Flash": null })), now: () => NOW });
     expect(r.alertable).toEqual([expect.objectContaining({ id: "zai-org/GLM-5.3-Flash", status: "missing" })]);
-    expect(send.mock.calls[0][0]).toMatch(/GLM-5\.3-Flash: no longer in the public feed/);
+    expect(send.mock.calls[0][0]).toMatch(/GLM-5\.3-Flash \[REPORT-ADMITTED\]: no longer in the public feed/);
+  });
+
+  it("G37: a model the report policy does not allow never alerts (missing, changed or deprecated) — it is still recorded", async () => {
+    const r = await runPriceSync({ policy: far, paths, send, fetchImpl: mockFetch(feeds({ "moonshotai/Kimi-K2.6": null, "openai/gpt-oss-120b": { in: 0.5, out: 1 } })), now: () => NOW });
+    expect(r.comparisons.find((c) => c.id === "moonshotai/Kimi-K2.6")).toMatchObject({ status: "missing", admitted: false });
+    expect(r.comparisons.find((c) => c.id === "openai/gpt-oss-120b")).toMatchObject({ status: "changed", admitted: false });
+    expect(r.alertable).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+    const history = readFileSync(paths.history, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(history.at(-1).missing).toContain("deepinfra/moonshotai/Kimi-K2.6");
   });
 
   it("unchanged prices → snapshot written with catalogued rows only, no alert, no renewal outside the window", async () => {

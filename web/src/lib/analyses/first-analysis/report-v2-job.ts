@@ -1,3 +1,4 @@
+import { deepInfraReviewerCall, type ReviewerCall } from "@/lib/report-pipeline/report-reviewer";
 import { withReportSpendScope } from "@/lib/ai/report-attempt-budget";
 import { trackOriginWork, trackedJobDeps } from "@/lib/ops/origin-activity";
 // The ReportV2 job runner for an `analyses` row (G28-C, 2026-09-21).
@@ -109,6 +110,8 @@ export interface ReportV2JobDeps {
   orchestrate: Orchestrate;
   /** The dispatcher call the orchestrator makes per section. Bound to the row's user at start. */
   callAI: Parameters<typeof orchestrateReport>[0]["callAI"];
+  /** G37 D35: cross-family reviewer transport (DeepInfra Llama-3.3-70B-Turbo); absent → no review pass. */
+  reviewCall?: ReviewerCall | null;
   deliver: (row: FullReportRow, envelope: FullReportV2Envelope, opts?: { force?: boolean }) => Promise<DeliveryOutcome>;
   /** Quality telemetry (tbr-quality.jsonl) — optional, never throws. */
   qualityWriter?: TbrQualityWriter;
@@ -517,6 +520,8 @@ async function runReportV2JobTracked(id: string, deps: ReportV2JobDeps): Promise
   }
 
   const t0 = deps.now().getTime();
+  const savedScope = (row.intake as { aiBudgetScope?: unknown } | null)?.aiBudgetScope;
+  const spendScope = typeof savedScope === "string" && /^blockid:intake:[a-f0-9-]{36}$/.test(savedScope) ? savedScope : `blockid:analysis:${id}`;
   let report: AssembledReport;
   try {
     report = await deps.orchestrate({
@@ -540,11 +545,9 @@ async function runReportV2JobTracked(id: string, deps: ReportV2JobDeps): Promise
       // Review v3.27.0 P1: the background budget (420 s / 48 calls) — the
       // interactive default (120 s / 30) degraded every free run to cards.
       ...runBudget,
-      callAI: tallyingCaller((...args) => {
-        const savedScope = (row.intake as { aiBudgetScope?: unknown } | null)?.aiBudgetScope;
-        const scope = typeof savedScope === "string" && /^blockid:intake:[a-f0-9-]{36}$/.test(savedScope) ? savedScope : `blockid:analysis:${id}`;
-        return withReportSpendScope(scope, () => deps.callAI(...args));
-      }, tally),
+      callAI: tallyingCaller((...args) => withReportSpendScope(spendScope, () => deps.callAI(...args)), tally),
+      // G37 D35: the reviewer's spend lands on the same report ledger.
+      reviewCall: deps.reviewCall ? (...args) => withReportSpendScope(spendScope, () => deps.reviewCall!(...args)) : null,
       onEvent,
     });
     assertReportUsable(report);
@@ -826,6 +829,7 @@ export function startReportV2Job(id: string, opts: { userId?: string | null } = 
   inFlight.add(id);
   const deps = defaultReportV2Deps();
   deps.callAI = makeReportCaller(id, opts.userId ?? null);
+  deps.reviewCall = deepInfraReviewerCall({ agentId: `svi:analysis:${id}` });
   void runReportV2Job(id, deps)
     .then((out) => {
       if (out.outcome !== "done") console.warn("[report-v2-job] job ended", { analysisId: id, ...out });

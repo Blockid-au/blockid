@@ -6,6 +6,7 @@ import {
   demotionReasons,
   dismissProposal,
   FREE_DEMOTION_TTL_MS,
+  PROPOSAL_TTL_MS,
   effectivePaidLadder,
   liveSignalsFromTbr,
   rollbackPaidPolicy,
@@ -182,7 +183,8 @@ describe("coordinate — paid ladder is PROPOSAL ONLY and needs 2 consecutive wi
     const live = { [`deepinfra:${V32}`]: { sections: 20, grounded: 14, share: 0.7, last_ts: null } };
     const r = step(mkRun("s-live", "smoke", []), null, null, { live });
     expect(r.policy.paid.proposal?.ladders.report).toEqual([QWEN, V4F, V32]);
-    expect(r.policy.paid.proposal?.ladders.synthesis).toEqual([V4F, "moonshotai/Kimi-K2.6", V32]);
+    // G37: the rejected Kimi-K2.6 is never proposed
+    expect(r.policy.paid.proposal?.ladders.synthesis).toEqual([V4F, V32]);
     expect(r.policy.paid.active).toBeNull();
     expect(r.decisions.filter((d) => d.kind === "demote" && d.scope === "paid")).toHaveLength(2);
   });
@@ -377,5 +379,35 @@ describe("liveSignalsFromTbr", () => {
     const live = liveSignalsFromTbr([old, recent]);
     expect(Object.keys(live)).toEqual([`deepinfra:${V32}`]);
     expect(live[`deepinfra:${V32}`]).toMatchObject({ sections: 20, grounded: 10, share: 0.5 });
+  });
+});
+
+describe("coordinate — G37 stale / rejected proposal expiry", () => {
+  const NOW = new Date("2026-12-12T06:00:00Z");
+  const withProposal = (proposedAt: string, ladders: Record<string, string[]>): RoutingPolicy => ({
+    version: 1, updated_at: proposedAt, free: null,
+    paid: { active: null, approved_at: null, approved_by: null, approved_proposal_id: null, previous: null, proposal: { id: "prop-old", proposed_at: proposedAt, ladders, reasons: ["r"], needs_admission: [], evidence_runs: ["smoke-1"] } },
+  });
+
+  it("a proposal older than 14 days expires on the next run with a history line", () => {
+    const old = new Date(NOW.getTime() - PROPOSAL_TTL_MS - 60_000).toISOString();
+    const r = step(mkRun("s-exp", "smoke", []), null, withProposal(old, { report: [V4F, V32, QWEN] }), { now: NOW });
+    expect(r.policy.paid.proposal).toBeNull();
+    expect(r.history).toContainEqual(expect.objectContaining({ action: "expire", actor: "model-coordinator", proposal_id: "prop-old", reasons: ["older than 14 days"] }));
+  });
+
+  it("a fresh proposal is kept", () => {
+    const fresh = new Date(NOW.getTime() - 2 * 86_400_000).toISOString();
+    const r = step(mkRun("s-keep", "smoke", []), null, withProposal(fresh, { report: [V4F, V32, QWEN] }), { now: NOW });
+    expect(r.policy.paid.proposal?.id).toBe("prop-old");
+    expect(r.history.some((h) => h.action === "expire")).toBe(false);
+  });
+
+  it("the stale Kimi-K2.6 synthesis proposal (2026-11-16) expires and is not re-proposed", () => {
+    const r = step(mkRun("s-kimi", "smoke", []), null, withProposal("2026-11-16T18:53:01Z", { synthesis: [V32, "moonshotai/Kimi-K2.6", V4F] }), { now: NOW });
+    expect(r.policy.paid.proposal).toBeNull();
+    const expire = r.history.find((h) => h.action === "expire");
+    expect(String((expire?.reasons as string[])[0])).toMatch(/rejected model\(s\) moonshotai\/Kimi-K2\.6/);
+    expect(r.history.some((h) => h.action === "propose")).toBe(false);
   });
 });

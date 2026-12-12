@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEEPINFRA_ME_URL, OPENROUTER_CREDITS_URL, OPENROUTER_KEY_URL,
-  budgetFloors, levelFor, parseDeepInfraChecklist, readFreeTierStatus, readGeminiBudget, runBalanceCheck, trailingBurnUsd,
+  budgetFloors, levelFor, parseDeepInfraChecklist, readFreeTierStatus, readGeminiBudget, runBalanceCheck, spendLimitStatus, trailingBurnUsd,
   type BalanceCheckDeps, type SpendDay,
 } from "./balances";
 import { balanceRoutedProviders, effectiveBalanceFlags } from "./balance-flags";
@@ -23,12 +23,12 @@ function history(perDay = 1, provider = "deepinfra"): SpendDay[] {
 }
 const today = (usd: number, provider = "deepinfra"): SpendDay => ({ day: "2026-10-20", spent_usd: usd, by_provider: { [provider]: usd } });
 
-interface Accounts { diBalance: number; diRecent?: number; suspended?: boolean; orCredits: number; orUsage: number; orWeekly?: number }
+interface Accounts { diBalance: number; diRecent?: number; diLimit?: number | null; suspended?: boolean; orCredits: number; orUsage: number; orWeekly?: number }
 function mockFetch(a: Accounts) {
   return vi.fn(async (url: string, init?: RequestInit) => {
     expect(init?.method).toBe("GET");
     expect((init?.headers as Record<string, string>).authorization).toMatch(/^Bearer /);
-    if (url === DEEPINFRA_ME_URL) return new Response(JSON.stringify({ uid: "u", checklist: { stripe_balance: -a.diBalance, recent: a.diRecent ?? 0, limit: null, suspended: a.suspended ?? false, overdue_invoices: 0, topup: false } }), { status: 200 });
+    if (url === DEEPINFRA_ME_URL) return new Response(JSON.stringify({ uid: "u", checklist: { stripe_balance: -a.diBalance, recent: a.diRecent ?? 0, limit: a.diLimit ?? null, suspended: a.suspended ?? false, overdue_invoices: 0, topup: false } }), { status: 200 });
     if (url === OPENROUTER_CREDITS_URL) return new Response(JSON.stringify({ data: { total_credits: a.orCredits, total_usage: a.orUsage } }), { status: 200 });
     if (url === OPENROUTER_KEY_URL) return new Response(JSON.stringify({ data: { usage_daily: 0, usage_weekly: a.orWeekly ?? 0, free_model_daily_requests: { used: 59, limit: 1000, remaining: 941 } } }), { status: 200 });
     throw new Error(`unexpected ${url}`);
@@ -199,5 +199,62 @@ describe("levels, burn and free tiers", () => {
     expect(g.details).toMatchObject({ month_to_date_usd: 7.5 });
     expect(g.balance_usd).toBe(2.5);
     expect(g.level).toBe("critical"); // runway 2.5 d
+  });
+});
+
+describe("G37 — DeepInfra spend-limit early warning (limit read live, never hard-coded)", () => {
+  const funded = { diBalance: 100, ...healthyOpenRouter };
+  const spend = { history: history(0.1), today: today(0.05) };
+
+  it("levels: < 70 % ok · ≥ 70 % warn · ≥ 90 % critical; no limit → null", () => {
+    expect(spendLimitStatus(20, 13.9)?.level).toBe("ok");
+    expect(spendLimitStatus(20, 14)).toEqual({ limit_usd: 20, used_usd: 14, pct: 0.7, level: "warn" });
+    expect(spendLimitStatus(20, 18)?.level).toBe("critical");
+    expect(spendLimitStatus(30, 18)?.level).toBe("ok");
+    expect(spendLimitStatus(null, 18)).toBeNull();
+    expect(spendLimitStatus(0, 18)).toBeNull();
+  });
+
+  it("warn at 70 % → one alert per (level, limit, day); routing flags untouched below 100 %", async () => {
+    const r = await runBalanceCheck(deps({ ...funded, diRecent: 15, diLimit: 20 }, spend));
+    expect(r.providers.deepinfra.spend_limit).toMatchObject({ limit_usd: 20, used_usd: 15, level: "warn" });
+    expect(r.providers.deepinfra.level).toBe("ok");
+    expect(r.flags.deepinfra_critical).toBe(false);
+    expect(r.alerts).toEqual([{ key: "deepinfra:spend_limit_warn@20:2026-10-20", sent: true }]);
+    expect(send.mock.calls[0][0]).toMatch(/AI spend limit WARN — deepinfra 75% used/);
+    expect(send.mock.calls[0][0]).toMatch(/US\$15\.00 of the US\$20\.00 billing-cycle limit/);
+    expect(notifyFounder.mock.calls[0][0]).toMatchObject({ provider: "deepinfra", level: "warn", dedupeKey: "ai_balance:deepinfra:spend_limit_warn@20:2026-10-20" });
+    // same level, same limit, same day → silent
+    const again = await runBalanceCheck(deps({ ...funded, diRecent: 16, diLimit: 20 }, spend, NOW + 3600_000));
+    expect(again.alerts).toEqual([]);
+    // crossing 90 % the same day → the critical alert still goes out
+    const crit = await runBalanceCheck(deps({ ...funded, diRecent: 18.5, diLimit: 20 }, spend, NOW + 2 * 3600_000));
+    expect(crit.alerts).toEqual([{ key: "deepinfra:spend_limit_critical@20:2026-10-20", sent: true }]);
+    expect(crit.flags.deepinfra_critical).toBe(false);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("limit raised US$20 → US$30 between runs: the new limit is used and its own crossing alerts (no stale dedup)", async () => {
+    await runBalanceCheck(deps({ ...funded, diRecent: 18.5, diLimit: 20 }, spend));
+    expect(send).toHaveBeenCalledTimes(1); // critical @20
+    // founder raises the limit: 18.5 / 30 = 62 % → ok, nothing sent
+    const raised = await runBalanceCheck(deps({ ...funded, diRecent: 18.5, diLimit: 30 }, spend, NOW + 3600_000));
+    expect(raised.providers.deepinfra.spend_limit).toMatchObject({ limit_usd: 30, level: "ok" });
+    expect(raised.alerts).toEqual([]);
+    // usage climbs past 70 % of the NEW limit the same day → warn @30 alerts
+    const warn = await runBalanceCheck(deps({ ...funded, diRecent: 21.5, diLimit: 30 }, spend, NOW + 2 * 3600_000));
+    expect(warn.alerts).toEqual([{ key: "deepinfra:spend_limit_warn@30:2026-10-20", sent: true }]);
+    // and past 90 % of it → critical @30 alerts although critical @20 was sent today
+    const crit = await runBalanceCheck(deps({ ...funded, diRecent: 27.2, diLimit: 30 }, spend, NOW + 3 * 3600_000));
+    expect(crit.alerts).toEqual([{ key: "deepinfra:spend_limit_critical@30:2026-10-20", sent: true }]);
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(send.mock.calls[2][0]).toMatch(/of the US\$30\.00 billing-cycle limit/);
+  });
+
+  it("at 100 % the existing balance alert covers it (limit reached → critical + queue); no duplicate spend-limit alert", async () => {
+    const r = await runBalanceCheck(deps({ ...funded, diRecent: 30, diLimit: 30 }, spend));
+    expect(r.providers.deepinfra.level).toBe("critical");
+    expect(r.flags.deepinfra_critical).toBe(true);
+    expect(r.alerts).toEqual([{ key: "deepinfra:critical:2026-10-20", sent: true }]);
   });
 });

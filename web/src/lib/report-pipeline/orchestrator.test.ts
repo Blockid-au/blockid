@@ -1957,9 +1957,9 @@ describe("orchestrateReport() — G28-B provider resilience (fake clock, dead pr
     const p1 = orchestrateReport(baseInput({ callAI: chain.callAI, deadlineMs: 480_000 }));
     await vi.advanceTimersByTimeAsync(200_000);
     await p1;
-    // G33-T16: 480 s − 120 s W4 reserve − 90 s SYNTH reserve = 270 s for W1–W3.
-    expect(chain.hints[0].remainingMs).toBeLessThanOrEqual(270_000);
-    expect(chain.hints[0].remainingMs).toBeGreaterThan(210_000);
+    // G33-T16 / G37: 480 s − 120 s W4 reserve − 60 s SYNTH reserve = 300 s for W1–W3.
+    expect(chain.hints[0].remainingMs).toBeLessThanOrEqual(300_000);
+    expect(chain.hints[0].remainingMs).toBeGreaterThan(240_000);
     const ledger2 = createRunStrikeLedger();
     const chain2 = fakeProviderChain(ledger2, { answerMs: 10 });
     const p2 = orchestrateReport(baseInput({ callAI: chain2.callAI, deadlineMs: 120_000 }));
@@ -1994,9 +1994,9 @@ describe("orchestrateReport() — G28-B provider resilience (fake clock, dead pr
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("G33-T16: synthReserveMsFor defaults to 90 s, is capped at a quarter of the deadline and honours the env override", async () => {
+  it("G33-T16 / G37: synthReserveMsFor defaults to 60 s (GLM summary), is capped at a quarter of the deadline and honours the env override", async () => {
     const { synthReserveMsFor, SYNTH_RESERVE_ENV } = await import("./pipeline-timeouts");
-    expect(synthReserveMsFor(420_000)).toBe(90_000);
+    expect(synthReserveMsFor(420_000)).toBe(60_000);
     expect(synthReserveMsFor(120_000)).toBe(30_000);
     process.env[SYNTH_RESERVE_ENV] = "0";
     try { expect(synthReserveMsFor(420_000)).toBe(0); } finally { delete process.env[SYNTH_RESERVE_ENV]; }
@@ -2048,5 +2048,38 @@ describe("orchestrateReport() — G36 tick 3 owner-liveness gate", () => {
     await expect(metered("s", "u", 10)).rejects.toBeInstanceOf(ReportRunCancelledError);
     expect(inner).not.toHaveBeenCalled();
     expect(budget.used).toBe(0);
+  });
+});
+
+// ─── G37 D35: cross-family reviewer stage ────────────────────────────────
+
+describe("orchestrateReport() — G37 reviewer stage", () => {
+  it("runs the injected reviewer once after the audit, marks a verbatim flag and keeps delivery", async () => {
+    const callAI = vi.fn(async () => "Acme has signed 120 enterprise customers across Asia this year.");
+    const reviewCall = vi.fn(async () => ({
+      text: JSON.stringify({ flags: [{ sectionId: "executive", quote: "signed 120 enterprise customers", kind: "uncited", evidenceIds: [] }] }),
+      provider: "deepinfra",
+      model: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+      costUsd: 0.001,
+    }));
+    await orchestrateReport(baseInput({ callAI, reviewCall }));
+    expect(reviewCall).toHaveBeenCalledTimes(1);
+    expect(reviewCall.mock.calls[0]![3]).toMatchObject({ model: "meta-llama/Llama-3.3-70B-Instruct-Turbo" });
+    const ctx = assembleSpy.mock.calls[0][0] as ReportContext;
+    expect(ctx.executiveSummary).toContain("across Asia this year [unevidenced].");
+    expect(ctx.auditFindings?.some((f) => f.startsWith("[executive] reviewer uncited"))).toBe(true);
+  });
+
+  it("a failing reviewer never blocks the report", async () => {
+    const reviewCall = vi.fn(async () => {
+      throw new Error("deepinfra 503");
+    });
+    await orchestrateReport(baseInput({ reviewCall }));
+    expect(assembleSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("no transport → no review call (tests / legacy callers)", async () => {
+    await orchestrateReport(baseInput());
+    expect(assembleSpy).toHaveBeenCalledTimes(1);
   });
 });

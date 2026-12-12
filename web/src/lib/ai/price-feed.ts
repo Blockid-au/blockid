@@ -192,9 +192,15 @@ export function comparePrices(
   return out;
 }
 
-/** Comparisons that warrant the daily ops alert: a > threshold move, a vanished model, or a deprecation. */
+/**
+ * Comparisons that warrant the daily ops alert: a > threshold move, a vanished
+ * model, or a deprecation — on a REPORT-ADMITTED model only. G37 (founder
+ * 12/12): a model the report policy does not allow (challengers, free
+ * OpenRouter ids, Kimi) never pages ops; its rows still land in the feed
+ * snapshot + history for /admin/ai-health.
+ */
 export function alertableComparisons(rows: readonly PriceComparison[]): PriceComparison[] {
-  return rows.filter((c) => c.status === "changed" || c.status === "missing" || c.deprecated === true);
+  return rows.filter((c) => c.admitted && (c.status === "changed" || c.status === "missing" || c.deprecated === true));
 }
 
 // ── Report price-policy renewal (proposal only) ───────────────────────
