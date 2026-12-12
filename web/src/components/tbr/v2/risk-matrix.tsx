@@ -8,6 +8,7 @@
 // window · dimension · evidence to add, ranked by lift ÷ effort; lifts are
 // printed exactly as the catalogue gives them, never cumulative. Hook-free.
 
+import { TbrKpiTargets } from "./report-extras";
 import { RISK_LEVELS_ASC, RISK_LEVELS_DESC, riskGrid, RISK_ROWS_FREE, PLAN_STEPS_FREE } from "@/lib/report-v2/investment-view";
 import type { InvestmentView, ReportV2 } from "@/lib/report-v2/schema";
 import { cn } from "@/lib/utils";
@@ -172,6 +173,8 @@ export function TbrImprovementPlan({ report, view, title, locale = "en" }: { rep
         </div>
       )}
       <p className="text-xs text-muted">{t.planNote}</p>
+      {/* G37-B: KPI & 30/60/90-day targets — Full report only (stored at generation). */}
+      {free ? null : <TbrKpiTargets kpis={report.actionPlan.kpiTargets ?? []} locale={locale} />}
     </TbrSection>
   );
 }

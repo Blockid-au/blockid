@@ -1,7 +1,10 @@
 import "server-only";
 // Market research providers (server composition): the 7-day file cache, the
-// budgeted Brave search, the Claude CLI WebSearch fallback, the R01 page
-// fetcher and the one DeepInfra extraction call. Every provider is injected
+// budgeted Brave search, the R01 page fetcher and the one DeepInfra call
+// (extraction over Brave pages, or the knowledge proposal whose competitor
+// homepages code then fetches and checks). G37-B (founder D35 revised,
+// 12/12/2026): the personal Claude CLI is never used on the customer report
+// path — its WebSearch fallback was removed. Every provider is injected
 // into `researchMarketForValuation`; tests never reach this file's defaults.
 //
 // State lives OUTSIDE the repo (default ~/.local/state/blockid-research,
@@ -11,7 +14,6 @@ import "server-only";
 // The Brave key is read from its file per call and never logged, cached,
 // written or passed to a child process.
 
-import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -218,110 +220,6 @@ export function createBraveMarketSearch(opts: { stateDir?: string; fetch?: typeo
   };
 }
 
-// ── Claude CLI WebSearch fallback ────────────────────────────────────────────
-
-export const CLAUDE_CLI_SEARCH_SCHEMA = JSON.stringify({
-  type: "object",
-  properties: { results: { type: "array", maxItems: 5, items: { type: "object", properties: { url: { type: "string" }, title: { type: "string" }, snippet: { type: "string" } }, required: ["url", "title", "snippet"] } } },
-  required: ["results"],
-});
-
-/**
- * Flags verified against Claude Code 2.1.143 (`claude --help` + one manual
- * smoke 2026-09-26): print mode, JSON envelope with `structured_output`,
- * WebSearch as the ONLY available and allowed tool, no session file, no MCP
- * servers, no skills.
- */
-export function claudeCliSearchArgs(prompt: string): string[] {
-  return [
-    "-p", prompt,
-    "--output-format", "json",
-    "--model", "haiku",
-    "--tools", "WebSearch",
-    "--allowedTools", "WebSearch",
-    "--permission-mode", "dontAsk",
-    "--no-session-persistence",
-    "--strict-mcp-config",
-    "--disable-slash-commands",
-    "--json-schema", CLAUDE_CLI_SEARCH_SCHEMA,
-  ];
-}
-
-export function claudeCliSearchPrompt(queries: PlannedQuery[]): string {
-  return [
-    "Use the WebSearch tool to run these public web searches, all in one step (do not open pages):",
-    ...queries.slice(0, 5).map((q, i) => `${i + 1}) ${q.query}`),
-    "Return at most 5 of the best result pages as JSON matching the schema: prefer the company's official site, government / regulator / statistics bodies and established business press;",
-    "no paywalled pages, no SEO market-report mills, no press-release wires, no review aggregators. Each snippet: a short verbatim excerpt (max 200 characters).",
-  ].join("\n");
-}
-
-/** Parse the CLI's JSON envelope → ≤ 5 hits (untrusted: URLs are re-checked by the ranker). */
-export function parseClaudeCliSearch(stdout: string): { ok: boolean; hits: SearchHit[]; reason?: string } {
-  let env: { is_error?: unknown; structured_output?: unknown; result?: unknown };
-  try { env = JSON.parse(stdout) as typeof env; } catch { return { ok: false, hits: [], reason: "envelope_unparseable" }; }
-  if (!env || typeof env !== "object" || env.is_error === true) return { ok: false, hits: [], reason: "cli_error" };
-  let payload: unknown = env.structured_output;
-  if (!payload && typeof env.result === "string") { try { payload = JSON.parse(env.result.slice(env.result.indexOf("{"), env.result.lastIndexOf("}") + 1)); } catch { payload = null; } }
-  const rows = payload && typeof payload === "object" && Array.isArray((payload as { results?: unknown }).results) ? ((payload as { results: unknown[] }).results) : null;
-  if (!rows) return { ok: false, hits: [], reason: "no_results_field" };
-  const hits = rows.slice(0, 5).flatMap((r) => {
-    if (!r || typeof r !== "object") return [];
-    const { url, title, snippet } = r as { url?: unknown; title?: unknown; snippet?: unknown };
-    return typeof url === "string" && url.length <= 2048 ? [{ url, title: typeof title === "string" ? title.slice(0, 200) : undefined, snippet: typeof snippet === "string" ? snippet.slice(0, 300) : undefined }] : [];
-  });
-  return { ok: true, hits };
-}
-
-type SpawnFn = (cmd: string, args: string[], opts: SpawnOptions) => ChildProcess;
-let cliRunning = 0;
-let cliDownUntil = 0;
-const CLI_MAX_CONCURRENT = 2;
-
-/** Test seam. */
-export function resetClaudeCliState(): void { cliRunning = 0; cliDownUntil = 0; }
-
-export function createClaudeCliMarketSearch(opts: { bin?: string; cwd?: string; spawn?: SpawnFn; now?: () => number } = {}): MarketSearchProvider {
-  const bin = opts.bin ?? process.env.CLAUDE_CLI_BIN?.trim() ?? "claude";
-  const now = opts.now ?? Date.now;
-  const doSpawn = opts.spawn ?? (nodeSpawn as unknown as SpawnFn);
-  return {
-    id: "claude_cli_websearch",
-    async search(queries, ctx): Promise<SearchOutcome> {
-      if (now() < cliDownUntil) return { status: "unavailable", hits: [], calls: 0, reasons: ["cli_cooldown"] };
-      if (cliRunning >= CLI_MAX_CONCURRENT) return { status: "unavailable", hits: [], calls: 0, reasons: ["cli_busy"] };
-      if (ctx.maxCalls < 1 || !queries.length) return { status: "unavailable", hits: [], calls: 0, reasons: ["no_calls_left"] };
-      const cwd = opts.cwd ?? join(researchStateDir(), "claude-cli-cwd");
-      if (!(await ownerOnlyDir(cwd))) return { status: "not_configured", hits: [], calls: 0, reasons: ["cwd_unsafe"] };
-      cliRunning++;
-      try {
-        const timeoutMs = Math.max(1_000, Math.min(60_000, ctx.timeoutMs));
-        const out = await new Promise<{ code: number | null; stdout: string; timedOut: boolean; spawnError: boolean }>((resolveRun) => {
-          let stdout = "", size = 0, timedOut = false, done = false;
-          let child: ChildProcess;
-          // Minimal environment: HOME for the subscription credentials, PATH for the binary. No app secrets.
-          const env = { HOME: process.env.HOME ?? homedir(), PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin", LANG: "C.UTF-8" } as unknown as NodeJS.ProcessEnv;
-          try { child = doSpawn(bin, claudeCliSearchArgs(claudeCliSearchPrompt(queries)), { cwd, env, stdio: ["ignore", "pipe", "ignore"] }); }
-          catch { resolveRun({ code: null, stdout: "", timedOut: false, spawnError: true }); return; }
-          const finish = (code: number | null, spawnError = false) => { if (done) return; done = true; clearTimeout(timer); ctx.signal.removeEventListener("abort", kill); resolveRun({ code, stdout, timedOut, spawnError }); };
-          const kill = () => { timedOut = true; try { child.kill("SIGKILL"); } catch { /* gone */ } finish(null); };
-          const timer = setTimeout(kill, timeoutMs);
-          ctx.signal.addEventListener("abort", kill, { once: true });
-          child.stdout?.on("data", (b: Buffer) => { size += b.length; if (size > 512 * 1024) { kill(); return; } stdout += b.toString("utf8"); });
-          child.on("error", () => finish(null, true));
-          child.on("close", (code) => finish(code));
-        });
-        if (out.spawnError) { cliDownUntil = now() + 10 * 60_000; return { status: "not_configured", hits: [], calls: 0, reasons: ["cli_spawn_failed"] }; }
-        if (out.timedOut) return { status: "timeout", hits: [], calls: 1, reasons: ["cli_timeout"] };
-        if (out.code !== 0) return { status: "unavailable", hits: [], calls: 1, reasons: [`cli_exit_${out.code}`] };
-        const parsed = parseClaudeCliSearch(out.stdout);
-        if (!parsed.ok) return { status: "unavailable", hits: [], calls: 1, reasons: [parsed.reason ?? "cli_unparseable"] };
-        return { status: "ok", hits: parsed.hits, calls: 1, reasons: parsed.hits.length ? [] : ["no_results"] };
-      } finally { cliRunning = Math.max(0, cliRunning - 1); }
-    },
-  };
-}
-
 // ── R01 fetch + extraction ───────────────────────────────────────────────────
 
 /** The bounded R01 fetcher: DNS-pinned SSRF guard, 2 MB cap, no retry, ≤ 2 re-checked redirect hops. */
@@ -333,7 +231,7 @@ export async function fetchPublicPage(url: string, o: { signal: AbortSignal; tim
   return { ok: true, body: r.text, finalUrl: r.finalUrl, contentType: r.contentType };
 }
 
-/** ONE DeepInfra call (report scope → policy blockid-report-v1 + the US$0.50 reservation; else deepinfra-only). */
+/** ONE DeepInfra call — extraction or knowledge proposal (report scope → policy blockid-report-v1 + the US$0.50 reservation; else deepinfra-only). */
 export async function extractWithDeepInfra(a: { system: string; user: string; maxTokens: number; timeoutMs: number }): Promise<string> {
   const { callAI } = await import("@/lib/ai-client");
   const r = await callAI({ providerPolicy: "deepinfra-only", system: a.system, user: a.user, maxTokens: a.maxTokens, taskClass: "classify", agentId: "market-research-extract", timeoutMs: a.timeoutMs, budgetMs: a.timeoutMs, temperature: 0 });
@@ -348,7 +246,6 @@ export async function researchMarketForValuationDefault(input: MarketResearchInp
   const deps: MarketResearchDeps = {
     cache: createFileMarketResearchCache(join(stateDir, "market-research-cache")),
     brave: createBraveMarketSearch({ stateDir }),
-    claudeCli: createClaudeCliMarketSearch(),
     fetchPage: fetchPublicPage,
     extract: extractWithDeepInfra,
     toText: (body) => ({ text: strip(body), title: strip(body.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").slice(0, 200) }),

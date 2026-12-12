@@ -129,6 +129,16 @@ function lockChapter(ch: DimensionChapter, mode: "card" | "metadata"): Dimension
     ...(ch.scoreBreakdown ? { scoreBreakdown: { ...ch.scoreBreakdown, signals: ch.scoreBreakdown.signals.map((s) => ({ ...s, signal: LOCKED_SIGNAL_LABEL })) } } : {}),
   };
   if (!card) delete out.investorTakeaway;
+  // G37-B: the competitor table is chapter body.
+  delete out.competitorComparison;
+  return out;
+}
+
+/** G37-B: the competitor table is Full-report content. */
+function withoutCompetitors(ch: DimensionChapter): DimensionChapter {
+  if (!ch.competitorComparison) return ch;
+  const out = { ...ch };
+  delete out.competitorComparison;
   return out;
 }
 
@@ -146,12 +156,17 @@ function projectFree(source: ReportV2, opts: TierProjectionOptions): ReportV2 {
     lockedDims,
     upgrade: { to: "full", sku: "report_full" },
   };
+  // G37-B: KPI targets are Full-report content (the free plan shows its first steps only).
+  const { kpiTargets: _kpis, ...freeActionPlan } = report.actionPlan;
+  void _kpis;
   return {
     ...report,
+    actionPlan: freeActionPlan,
     // A non-free stored document (e.g. the deck analyser's uncharged
     // "standard" snapshot, G16 P1-2) is served at the free cut too.
     tier: "free",
-    dimensions: report.dimensions.map((ch) => (locked.has(ch.dim) ? lockChapter(ch, "card") : { ...ch, renderAs: "full" as const })),
+    // G37-B: the competitor table is Full-report content on every chapter.
+    dimensions: report.dimensions.map((ch) => (locked.has(ch.dim) ? lockChapter(ch, "card") : withoutCompetitors({ ...ch, renderAs: "full" as const }))),
     quality: {
       ...report.quality,
       consistencyIssues: report.quality.consistencyIssues.map((i) =>
@@ -327,6 +342,7 @@ export function lockedBodyLeaks(report: ReportV2): string[] {
     if (ch.modules.length) leaks.push(`${at}.modules`);
     if (ch.evidence.some((e) => e.value !== undefined)) leaks.push(`${at}.evidence.value`);
     if (ch.scoreBreakdown?.signals.some((sg) => sg.signal !== LOCKED_SIGNAL_LABEL)) leaks.push(`${at}.scoreBreakdown.signals.signal`);
+
     if (ch.verdict.trim().split(/\s+/).filter(Boolean).length > 40) leaks.push(`${at}.verdict`);
     ch.criteria.forEach((c, i) => {
       if (c.verdict || c.strengths.length || c.gaps.length || c.nextAction || c.citations.length) leaks.push(`${at}.criteria.${i}`);
@@ -334,6 +350,8 @@ export function lockedBodyLeaks(report: ReportV2): string[] {
     });
     if (p.tier === "snapshot" && (ch.verdict || ch.gaps.length || ch.nextAction.title || ch.investorTakeaway)) leaks.push(`${at}.summary`);
   }
+  if ((p.tier === "free" || p.tier === "snapshot") && report.actionPlan.kpiTargets?.length) leaks.push("actionPlan.kpiTargets");
+  if (p.tier === "free" || p.tier === "snapshot") for (const ch of report.dimensions) if (ch.competitorComparison) leaks.push(`dimensions.${ch.dim}.competitorComparison`);
   if (p.tier === "snapshot") {
     if (report.valuation.status !== "unavailable") leaks.push("valuation");
     if (report.moneyOnTable.grants.length || report.moneyOnTable.programs.length) leaks.push("moneyOnTable");

@@ -220,6 +220,86 @@ export interface DimensionChapter {
    * passes the claim gate. Optional — never a migration.
    */
   investorTakeaway?: string;
+  /**
+   * G37-B — `chapter:mpc` only: the competitor / alternative comparison
+   * (`report-v2/competitor-comparison.ts`). Absent on documents generated
+   * before G37 (nothing rendered); present with `rows: []` → the honest
+   * "no verified competitors found" state with a next action.
+   */
+  competitorComparison?: CompetitorComparison;
+}
+
+/**
+ * Where a competitor name came from. Verified rows only:
+ *   public_source  a fetched public page names it in a verbatim quote (Brave path)
+ *   official_site  BlockID fetched its homepage and the brand is in the title / og:site_name / h1
+ * Unverified: founder_input (named in the submission), ai_identified (model knowledge).
+ */
+export type CompetitorOrigin = "public_source" | "official_site" | "founder_input" | "ai_identified";
+
+export interface CompetitorRow {
+  name: string;
+  /** One line: how it is positioned against this business (analysis — never a measured fact). */
+  positioning: string | null;
+  /** Public price ONLY as written verbatim in a fetched source quote; never estimated. */
+  pricing: string | null;
+  strengths: string[];
+  weaknesses: string[];
+  /** The page BlockID fetched that names it (verified rows only) — never a page that was not read. */
+  sourceUrl: string | null;
+  /** True only for public_source / official_site rows (a page BlockID fetched names it). */
+  verified: boolean;
+  origin: CompetitorOrigin;
+  /** Funding / valuation exactly as quoted by the source (verified rows only). */
+  funding?: string | null;
+  /** The verbatim source sentence (verified rows only). */
+  quote?: string | null;
+}
+
+export interface CompetitorComparison {
+  /** 0–6 rows: verified first, then named in the submission, then AI-identified (unverified). */
+  rows: CompetitorRow[];
+  /** What the market research returned when the table was built ("not_run" = no research in this run). */
+  researchStatus: "found" | "no_facts" | "unavailable" | "skipped" | "not_run";
+  /** Set when no verified row exists: the action that would add one. */
+  nextAction: string | null;
+  /** Market-size figures from model knowledge — UNVERIFIED estimates, never sourced facts or valuation inputs. */
+  marketEstimates?: Array<{ value: number; unit: string | null; currency: string | null; year: number | null; geography: string | null }>;
+}
+
+/** G37-B — the unit a KPI is measured in. */
+export type KpiUnit = "aud" | "percent" | "count" | "months" | "points";
+
+export interface KpiCurrentValue {
+  value: number;
+  unit: KpiUnit;
+  /** Where the figure comes from (e.g. "Stripe connector", "SVI score in this report"). */
+  source: string;
+  observedAt?: string;
+}
+
+/**
+ * G37-B — one KPI with 30 / 60 / 90-day targets, attached to the 90-day
+ * improvement plan (`actionPlan.kpiTargets`). Targets are recommendations,
+ * never measurements: `basis` says how they were set.
+ */
+export interface KpiTarget {
+  id: string;
+  kpi: string;
+  dimension: DimKey;
+  unit: KpiUnit;
+  /** null → rendered "No data yet — collect via …" (`collectVia`). */
+  current: KpiCurrentValue | null;
+  target30: number;
+  target60: number;
+  target90: number;
+  /** suggested = stage / sector default (no measured baseline); from_current = stepped from the measured value; plan_lift = SVI points of the plan steps. */
+  basis: "suggested" | "from_current" | "plan_lift";
+  howToMeasure: string;
+  rationale: string;
+  collectVia?: string;
+  /** The improvement-plan step this KPI tracks, when one exists. */
+  linkedStep?: string;
 }
 
 // ── G27: investment view (spec docs/design/tbr-v3-investor-report-spec.md § 4) ──
@@ -400,6 +480,12 @@ export interface AvailableValuationChapter {
   visuals: VisualSpecV2[];
   narrative: string;
   audit: AuditStamp;
+  /**
+   * G37-B — the calendar date (YYYY-MM-DD, Australia/Sydney) the valuation
+   * was computed at; rendered "Valued as at 12 Dec 2026 (AEDT)". Absent on
+   * pre-G37 rows (readers fall back to the generation date).
+   */
+  asOf?: string;
 }
 
 export interface UnavailableValuationChapter {
@@ -580,6 +666,8 @@ export interface ReportV2 {
     visuals: VisualSpecV2[];
     /** G19-S43: the engine's P0 / P1 evidence gaps as CTA rows (linked, with the catalogue lift). */
     evidenceToAdd?: EvidenceRow[];
+    /** G37-B: KPI & 30/60/90-day targets for the plan (absent on pre-G37 documents). */
+    kpiTargets?: KpiTarget[];
   };
   appendix: {
     method: string;
@@ -831,6 +919,44 @@ const criterionCard = z.object({
   agent: agentRole,
 });
 
+// G37-B — competitor comparison (mpc) + KPI targets (90-day plan).
+const competitorRowSchema = z.object({
+  name: z.string().min(1).max(80),
+  positioning: z.string().max(240).nullable(),
+  pricing: z.string().max(80).nullable(),
+  strengths: z.array(z.string().max(160)).max(3),
+  weaknesses: z.array(z.string().max(160)).max(3),
+  sourceUrl: z.string().max(2048).regex(/^https:\/\//).nullable(),
+  verified: z.boolean(),
+  origin: z.enum(["public_source", "official_site", "founder_input", "ai_identified"]),
+  funding: z.string().max(80).nullable().optional(),
+  quote: z.string().max(600).nullable().optional(),
+}).refine((r) => r.verified === ((r.origin === "public_source" || r.origin === "official_site") && r.sourceUrl !== null), { message: "verified ⇔ a fetched public source / official site URL" })
+  .refine((r) => r.verified || r.sourceUrl === null, { message: "an unverified competitor cites no page" })
+  .refine((r) => r.origin === "public_source" || r.pricing === null, { message: "pricing is only kept from a verified public source" });
+export const competitorComparisonSchema = z.object({
+  rows: z.array(competitorRowSchema).max(6),
+  researchStatus: z.enum(["found", "no_facts", "unavailable", "skipped", "not_run"]),
+  nextAction: z.string().max(300).nullable(),
+  marketEstimates: z.array(z.object({ value: z.number().finite().positive(), unit: z.string().max(20).nullable(), currency: z.string().max(8).nullable(), year: z.number().int().nullable(), geography: z.string().max(80).nullable() })).max(3).optional(),
+});
+const kpiUnit = z.enum(["aud", "percent", "count", "months", "points"]);
+export const kpiTargetSchema = z.object({
+  id: z.string().min(1).max(40),
+  kpi: z.string().min(1).max(80),
+  dimension: z.enum(["tre", "mpc", "ftv", "ptd", "cgh", "iri", "lco", "svm"]),
+  unit: kpiUnit,
+  current: z.object({ value: z.number().finite(), unit: kpiUnit, source: z.string().min(1).max(80), observedAt: z.string().optional() }).nullable(),
+  target30: z.number().finite(),
+  target60: z.number().finite(),
+  target90: z.number().finite(),
+  basis: z.enum(["suggested", "from_current", "plan_lift"]),
+  howToMeasure: z.string().max(240),
+  rationale: z.string().max(300),
+  collectVia: z.string().max(200).optional(),
+  linkedStep: z.string().max(200).optional(),
+}).refine((k) => k.current !== null || k.basis !== "from_current", { message: "a from_current target needs a current value" });
+
 const dimensionChapter = z
   .object({
     dim: dimKey,
@@ -867,6 +993,7 @@ const dimensionChapter = z
     scoreNote: z.string().optional(),
     scoreBreakdown: scoreBreakdownSchema.optional(),
     investorTakeaway: z.string().optional(),
+    competitorComparison: competitorComparisonSchema.optional(),
   })
   .refine((c) => c.evidence.length > 0 || c.primaryVisual.dataState !== "real", {
     message: "a chapter with no evidence rows cannot claim a `real` primary visual",
@@ -949,6 +1076,7 @@ const availableValuationChapter = z.object({
   visuals: z.array(visualSpec),
   narrative: z.string(),
   audit: auditStamp,
+  asOf: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 const valuationChapter = z.discriminatedUnion("status", [
@@ -1111,6 +1239,7 @@ export const reportV2Schema = z.object({
     ),
     visuals: z.array(visualSpec),
     evidenceToAdd: z.array(evidenceRow).optional(),
+    kpiTargets: z.array(kpiTargetSchema).max(8).optional(),
   }),
   appendix: z.object({
     method: z.string(),

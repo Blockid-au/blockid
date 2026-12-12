@@ -34,10 +34,11 @@ Market context from the trends analyst:
 
 Given the startup description and that context, map the competitive landscape.
 Name only competitors you are genuinely aware of; if unsure, describe the competitor TYPE rather than inventing a company name.
+List 3–6 competitors or alternatives. Strengths / weaknesses are qualitative judgements — never a price, a figure, a customer count or a funding amount.
 
 Output ONLY a single JSON object (no markdown fences, no prose):
 {
-  "competitors": [{"name": "...", "note": "one-line positioning vs this startup"}],
+  "competitors": [{"name": "...", "note": "one-line positioning vs this startup", "strengths": ["≤ 2 short phrases"], "weaknesses": ["≤ 2 short phrases"]}],
   "differentiators": ["..."],
   "positioning": "one-sentence positioning statement for this startup",
   "whitespace": ["1-2 underserved opportunities"]
@@ -54,7 +55,8 @@ export interface MarketResearchResult {
   sector: string;
   trends: string[];
   marketSize: string;
-  competitors: Array<{ name: string; note: string }>;
+  /** AI-identified (unverified): strengths / weaknesses are qualitative (G37-B). */
+  competitors: Array<{ name: string; note: string; strengths?: string[]; weaknesses?: string[] }>;
   differentiators: string[];
   positioning: string;
   whitespace: string[];
@@ -72,7 +74,7 @@ const positioningAgent = new LlmAgent({
   name: "competitive_positioning_agent",
   description: "Maps competitors, differentiators, and whitespace.",
   instruction: POSITIONING_INSTRUCTION,
-  maxTokens: 600,
+  maxTokens: 900,
 });
 
 /**
@@ -148,7 +150,7 @@ function parseBullets(block: string): string[] {
 }
 
 interface PositioningJson {
-  competitors?: Array<{ name: string; note: string }>;
+  competitors?: Array<{ name: string; note: string; strengths?: string[]; weaknesses?: string[] }>;
   differentiators?: string[];
   positioning?: string;
   whitespace?: string[];
@@ -165,7 +167,12 @@ function parsePositioningJson(text: string): PositioningJson | null {
     if (Array.isArray(obj.competitors)) {
       obj.competitors = obj.competitors
         .filter((c) => c && typeof c.name === "string")
-        .map((c) => ({ name: c.name, note: typeof c.note === "string" ? c.note : "" }))
+        .map((c) => {
+          const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim()).slice(0, 2) : []);
+          const strengths = list((c as { strengths?: unknown }).strengths);
+          const weaknesses = list((c as { weaknesses?: unknown }).weaknesses);
+          return { name: c.name, note: typeof c.note === "string" ? c.note : "", ...(strengths.length ? { strengths } : {}), ...(weaknesses.length ? { weaknesses } : {}) };
+        })
         .slice(0, 6);
     }
     return obj;

@@ -43,6 +43,7 @@ import { AgentBadge, AuditStampLine, Bullets, Chip, CitedText, Prose, TABLE_CLAS
 import { BandChip, Callout, FIGURE_CLASS, STICKY_COL_CLASS, TABLE_SCROLL_CLASS, TD_CLASS, TH_CLASS, v3Strings } from "./shared-v3";
 import { FounderExecutionCard, founderExecutionFromChapter } from "./founder-execution-card";
 import { TbrLockedChapterPreview } from "./locked-preview";
+import { TbrCompetitorTable } from "./report-extras";
 import { CriterionAnalysis } from "./criterion-analysis";
 
 /** G19-S43 — one CTA: "<label> · Add now → · +N SVI" linking the internal page where the input is added. */
@@ -520,6 +521,7 @@ export function TbrChapter({ chapter, index, locale = "en", verificationLevel, u
           )}
         </div>
         {primary(true)}
+        {paid && ch.competitorComparison ? <TbrCompetitorTable table={ch.competitorComparison} locale={locale} /> : null}
         {takeawayBlock}
         <details className="text-xs">
           <summary className="min-h-11 cursor-pointer py-3 leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy text-secondary">{t.howBuilt}</summary>
@@ -585,6 +587,7 @@ export function TbrChapter({ chapter, index, locale = "en", verificationLevel, u
           ))}
         </aside>
       </div>
+      {paid && ch.competitorComparison ? <TbrCompetitorTable table={ch.competitorComparison} locale={locale} /> : null}
       {takeawayBlock}
       <details className="text-xs">
         <summary className="min-h-11 cursor-pointer py-3 leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy text-secondary">{t.howBuilt}</summary>

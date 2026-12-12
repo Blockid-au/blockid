@@ -50,6 +50,12 @@ const KEY_POINTS_PAGES = 0.2;
 const RISK_MATRIX_PAGES = 0.4;
 const RISK_GRID_ONLY_PAGES = 0.2;
 const PLAN_PAGES = 0.3;
+// G37-B: KPI table under the plan (Full only) and the competitor table in the MPC chapter.
+const KPI_TABLE_PAGES = 0.15;
+const KPI_ROW_PAGES = 0.05;
+const COMPETITOR_TABLE_PAGES = 0.15;
+const COMPETITOR_ROW_PAGES = 0.06;
+const COMPETITOR_EMPTY_PAGES = 0.08;
 // G19-S41: "How this score was built" — one compact table per assessed
 // chapter (base + signals + score + factors + adjustment, 8.5 pt rows), now
 // in the appendix (G27). Measured on the demo: 8 tables ≈ +1 rendered page,
@@ -96,7 +102,18 @@ function chapterCost(ch: DimensionChapter, freeTier: boolean): { pages: number; 
   // instead); secondary visuals are not part of the anatomy; paid tiers add the compact criterion cards.
   const visuals = freeTier ? 0 : 1;
   const criteria = ch.criteria.length * (CRITERION_ROW_PAGES + (freeTier ? 0 : CRITERION_CARD_PAGES));
-  return { pages: CHAPTER_OVERHEAD_PAGES + visuals * FULL_VISUAL_PAGES + criteria + words / WORDS_PER_PAGE, words };
+  const comp = freeTier ? { pages: 0, words: 0 } : competitorCost(ch);
+  return { pages: CHAPTER_OVERHEAD_PAGES + visuals * FULL_VISUAL_PAGES + criteria + comp.pages + (words + comp.words) / WORDS_PER_PAGE, words: words + comp.words };
+}
+
+/** G37-B: the MPC competitor table (rows of short analysis lines) or its one-line empty state. */
+function competitorCost(ch: DimensionChapter): { pages: number; words: number } {
+  const t = ch.competitorComparison;
+  if (!t) return { pages: 0, words: 0 };
+  const est = t.marketEstimates?.length ? 0.03 : 0;
+  if (!t.rows.length) return { pages: COMPETITOR_EMPTY_PAGES + est, words: wc(t.nextAction) };
+  const words = wc(...t.rows.map((r) => [r.name, r.positioning ?? "", ...r.strengths, ...r.weaknesses]).flat());
+  return { pages: COMPETITOR_TABLE_PAGES + t.rows.length * COMPETITOR_ROW_PAGES + est, words };
 }
 
 /** Appendix cost of the score-ledger tables (G27: the ledger moved out of the chapters). */
@@ -146,7 +163,11 @@ export function estimatePages(report: ReportV2): PageEstimate {
   // 14 · 90-day improvement plan: one table row per step.
   const steps = (report.investmentView?.improvementPlan ?? report.actionPlan.steps).slice(0, free ? PLAN_STEPS_FREE : undefined);
   const planWords = wc(...steps.map((s) => s.title));
-  sections.push({ id: "plan", pages: PLAN_PAGES + planWords / WORDS_PER_PAGE + steps.length * 0.03, words: planWords });
+  // G37-B: the KPI table prints on the Full report only (stored at generation; pre-G37 documents have none).
+  const kpis = free ? [] : report.actionPlan.kpiTargets ?? [];
+  const kpiWords = wc(...kpis.map((k) => `${k.kpi} ${k.howToMeasure} ${k.rationale}`));
+  const kpiPages = kpis.length ? KPI_TABLE_PAGES + kpis.length * KPI_ROW_PAGES : 0;
+  sections.push({ id: "plan", pages: PLAN_PAGES + (planWords + kpiWords) / WORDS_PER_PAGE + steps.length * 0.03 + kpiPages, words: planWords + kpiWords });
 
   // 15 · Money on the table.
   const moneyWords = wc(...report.moneyOnTable.grants.slice(0, free ? 3 : 50).map((g) => g.name));

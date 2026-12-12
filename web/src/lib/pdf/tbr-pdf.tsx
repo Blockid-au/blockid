@@ -69,6 +69,10 @@ import { alignReportWithAssessmentCard, type AssessmentCardData, type Assessment
 import { AdviceDisclaimer, PDF_ENTITY_LINE } from "./advice-disclaimer";
 import { pdfPageCount } from "./page-count";
 import { PDF_THEME } from "./theme";
+import { formatKpiValue, kpiStrings } from "@/lib/report-v2/kpi-targets";
+import { competitorOriginLabel, competitorStrings, marketEstimateText } from "@/lib/report-v2/competitor-comparison";
+import { reportValuedAsAtLine } from "@/lib/report-v2/valuation-as-of";
+import type { CompetitorComparison, KpiTarget } from "@/lib/report-v2/schema";
 
 // ── Palette / styles (light template, spec § 5) ─────────────────────────────
 
@@ -634,6 +638,7 @@ function V4TilePdf({ tile, wide, last }: { tile: V4Tile; wide?: boolean; last?: 
       </View>
       {tile.note ? <Text style={s.tileNote}>{t(tile.note)}</Text> : null}
       {unavailable && (tile as V4ValuationTile).unlockHint ? <Text style={s.tileNote}>{t((tile as V4ValuationTile).unlockHint)}</Text> : null}
+      {tile.id === "valuation" && (tile as V4ValuationTile).asOfLine ? <Text style={s.tileNote}>{t((tile as V4ValuationTile).asOfLine)}</Text> : null}
     </View>
   );
 }
@@ -951,6 +956,8 @@ function ValuationSection({ report, view, locale, projection }: { report: Report
         <Chip label="cfo" />
         <Text style={s.tiny}>{t(vs.confidence(vv.confidencePct))}</Text>
       </View>
+      {/* G37-B: point-in-time valuation. */}
+      {reportValuedAsAtLine(report, locale) ? <Text style={[s.smallInk, s.bold, { marginBottom: 4 }]}>{t(reportValuedAsAtLine(report, locale))}</Text> : null}
       <View wrap={false}>
         <Text style={s.th}>{t(t3.rangeTitle)}</Text>
         <View style={[s.row, { marginBottom: 2 }]}>
@@ -1334,6 +1341,7 @@ function Chapter({ ch, index, locale, projection, view }: { ch: DimensionChapter
           )}
         </View>
       )}
+      {!projection.free && ch.competitorComparison ? <CompetitorTablePdf table={ch.competitorComparison} locale={locale} /> : null}
       <Callout title={t3.takeawayTitle}>
         <Cited text={view.takeaways[ch.dim]} />
       </Callout>
@@ -1408,7 +1416,85 @@ function RiskMatrix({ view, locale, projection }: { view: InvestmentView; locale
 
 // ── 14 · 90-day improvement plan ────────────────────────────────────────────
 
-function ImprovementPlan({ view, locale, projection }: { view: InvestmentView; locale: Loc; projection: FreeTierProjection }) {
+// G37-B — competitor comparison (MPC) and KPI targets (90-day plan).
+function CompetitorTablePdf({ table, locale }: { table: CompetitorComparison; locale: Loc }) {
+  const cs = competitorStrings(locale);
+  return (
+    <View style={{ marginTop: 6, marginBottom: 6 }}>
+      <H3>{cs.title}</H3>
+      {table.rows.length ? (
+        <Table
+          caption={cs.caption}
+          header={
+            <View style={[s.tr, s.trHead]}>
+              <Text style={[s.th, s.cell2]}>{t(cs.thName)}</Text>
+              <Text style={[s.th, s.cell2, { paddingLeft: 4 }]}>{t(cs.thPositioning)}</Text>
+              <Text style={[s.th, s.cell1, { paddingLeft: 4 }]}>{t(cs.thPricing)}</Text>
+              <Text style={[s.th, s.cell2, { paddingLeft: 4 }]}>{t(cs.thStrengths)}</Text>
+              <Text style={[s.th, s.cell2, { paddingLeft: 4 }]}>{t(cs.thWeaknesses)}</Text>
+              <Text style={[s.th, s.cell2, { paddingLeft: 4 }]}>{t(cs.thSource)}</Text>
+            </View>
+          }
+          rows={table.rows.map((r) => (
+            <View key={r.name} style={s.tr} wrap={false}>
+              <View style={s.cell2}>
+                <Text style={[s.td, s.bold]}>{t(r.name)}</Text>
+                <Text style={s.tiny}>{t(competitorOriginLabel(r.origin, locale))}</Text>
+              </View>
+              <Text style={[s.td, s.cell2, s.small, { paddingLeft: 4 }]}>{t(r.positioning ?? cs.none)}</Text>
+              <Text style={[s.td, s.cell1, s.small, { paddingLeft: 4 }]}>{t(r.pricing ?? cs.notPublic)}{r.funding ? t(`\n${r.funding}`) : ""}</Text>
+              <Text style={[s.td, s.cell2, s.small, { paddingLeft: 4 }]}>{t(r.strengths.length ? r.strengths.join("; ") : cs.none)}</Text>
+              <Text style={[s.td, s.cell2, s.small, { paddingLeft: 4 }]}>{t(r.weaknesses.length ? r.weaknesses.join("; ") : cs.none)}</Text>
+              <Text style={[s.td, s.cell2, s.tiny, { paddingLeft: 4 }]}>{t(r.sourceUrl ?? cs.none)}</Text>
+            </View>
+          ))}
+        />
+      ) : (
+        <Text style={s.small}>{t(cs.empty)}</Text>
+      )}
+      {table.marketEstimates?.length ? <Text style={s.small}>{t(`${cs.marketEstimateLabel}: ${table.marketEstimates.map(marketEstimateText).join("; ")}`)}</Text> : null}
+      {table.nextAction ? <Text style={s.small}>{t(`${cs.nextAction}: ${table.nextAction}`)}</Text> : null}
+    </View>
+  );
+}
+
+function KpiTargetsPdf({ kpis, locale }: { kpis: KpiTarget[]; locale: Loc }) {
+  if (!kpis.length) return null;
+  const ks = kpiStrings(locale);
+  return (
+    <View style={{ marginTop: 8 }}>
+      <H3>{ks.title}</H3>
+      <Table
+        caption={ks.caption}
+        header={
+          <View style={[s.tr, s.trHead]}>
+            <Text style={[s.th, s.cell3]}>{t(ks.thKpi)}</Text>
+            <Text style={[s.th, s.cell2, { paddingLeft: 4 }]}>{t(ks.thCurrent)}</Text>
+            <Text style={[s.th, s.cell1, s.right]}>{t(ks.th30)}</Text>
+            <Text style={[s.th, s.cell1, s.right]}>{t(ks.th60)}</Text>
+            <Text style={[s.th, s.cell1, s.right]}>{t(ks.th90)}</Text>
+            <Text style={[s.th, s.cell3, { paddingLeft: 6 }]}>{t(ks.thHow)}</Text>
+          </View>
+        }
+        rows={kpis.map((k) => (
+          <View key={k.id} style={s.tr} wrap={false}>
+            <View style={s.cell3}>
+              <Text style={[s.td, s.bold]}>{t(k.kpi)}</Text>
+              <Text style={s.tiny}>{t(`${dimName(k.dimension, locale)} · ${ks.basis[k.basis]}`)}</Text>
+            </View>
+            <Text style={[s.td, s.cell2, s.small, { paddingLeft: 4 }]}>{t(k.current ? `${formatKpiValue(k.current.value, k.current.unit, locale)} · ${k.current.source}` : ks.noData(k.collectVia))}</Text>
+            <Text style={[s.td, s.cell1, s.right]}>{t(formatKpiValue(k.target30, k.unit, locale))}</Text>
+            <Text style={[s.td, s.cell1, s.right]}>{t(formatKpiValue(k.target60, k.unit, locale))}</Text>
+            <Text style={[s.td, s.cell1, s.right]}>{t(formatKpiValue(k.target90, k.unit, locale))}</Text>
+            <Text style={[s.td, s.cell3, s.tiny, { paddingLeft: 6 }]}>{t(`${k.howToMeasure} ${k.rationale}${k.linkedStep ? ` ${ks.tracks(k.linkedStep)}` : ""}`)}</Text>
+          </View>
+        ))}
+      />
+    </View>
+  );
+}
+
+function ImprovementPlan({ report, view, locale, projection }: { report: ReportV2; view: InvestmentView; locale: Loc; projection: FreeTierProjection }) {
   const t3 = getTbrV3Strings(locale);
   return (
     <View break={!projection.free} minPresenceAhead={160}>
@@ -1442,6 +1528,7 @@ function ImprovementPlan({ view, locale, projection }: { view: InvestmentView; l
         />
       )}
       <Text style={s.small}>{t(t3.planNote)}</Text>
+      {projection.free ? null : <KpiTargetsPdf kpis={report.actionPlan.kpiTargets ?? []} locale={locale} />}
     </View>
   );
 }
@@ -1758,7 +1845,7 @@ export function TbrReportPdf({ report: rawReport, level = 0, preparedWith, local
     );
   });
   body.push(<RiskMatrix key="risk" view={pv} locale={loc} projection={projection} />);
-  body.push(<ImprovementPlan key="plan" view={pv} locale={loc} projection={projection} />);
+  body.push(<ImprovementPlan key="plan" report={r} view={pv} locale={loc} projection={projection} />);
   body.push(<Money key="money" report={r} projection={projection} locale={loc} />);
   body.push(<Appendix key="appx" report={r} projection={projection} preparedWith={prepared} locale={loc} verificationLevel={verificationLevel} />);
   if (citations.size > 0) {

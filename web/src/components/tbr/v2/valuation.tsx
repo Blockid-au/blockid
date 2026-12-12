@@ -9,6 +9,8 @@
 // from lib/i18n/tbr-strings.ts (EN / VI); the PDF and DOCX twins render the
 // same `buildValuationView` rows.
 
+import { reportValuedAsAtLine } from "@/lib/report-v2/valuation-as-of";
+import { TbrValuedAsAt } from "./report-extras";
 import { aud } from "@/lib/report-visuals";
 import { VisualFigure } from "@/lib/report-visuals/react";
 import type { ReportV2 } from "@/lib/report-v2/schema";
@@ -114,6 +116,8 @@ export function TbrValuation({ report, title, locale = "en", citations, investme
         <AgentBadge role="cfo" />
         <span className="text-xs text-muted">{s.confidence(view.confidencePct)}</span>
       </div>
+      {/* G37-B: the valuation is a point-in-time figure. */}
+      <TbrValuedAsAt line={reportValuedAsAtLine(report, locale)} />
       {/* Range: low · mid · high tiles + the ask when stated. */}
       <div data-tbr-valuation-range className="grid gap-3 sm:grid-cols-3">
         {(["lowAud", "midAud", "highAud"] as const).map((k) => (

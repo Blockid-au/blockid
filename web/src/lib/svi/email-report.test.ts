@@ -518,3 +518,15 @@ describe("investor screening email parity", () => {
     } finally { spy.mockRestore(); }
   });
 });
+
+describe("G37-B — valued as at in the report e-mail", () => {
+  it("the valuation tile (HTML) and the plain-text twin carry the as-at line", () => {
+    const report = { ...demoReportV2(), generatedAt: "2026-12-12T01:00:00.000Z" };
+    const html = renderReportEmailHtml({ report, dashboardUrl: DASHBOARD, shareUrl: SHARE });
+    if (report.valuation.status !== "unavailable") {
+      expect(html).toContain("data-tbr-email-valued-as-at");
+      expect(html).toContain("Valued as at 12 Dec 2026 (AEDT)");
+      expect(reportEmailSummary(report)).toContain("Valued as at 12 Dec 2026 (AEDT)");
+    }
+  });
+});
