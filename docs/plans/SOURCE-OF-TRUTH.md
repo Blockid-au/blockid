@@ -2055,6 +2055,14 @@ Plan chi tiết: [pricing-v5-plan.md](../pricing-v5-plan.md). Nguồn: spec foun
 - **W7 ops:** firewall chỉ Cloudflare, origin cert, certbot, log rotation, WAL slot, worktree cron, gitignore runtime state.
 - Founder-only: W0 OK, D25–D30, migration 0472/0473/0474, `claude auth login`, key SambaNova, Telegram token, mint live Stripe + bật flag.
 
+### 12.16 G37 — Full Business Report trả tiền một lần A$9.99 thay report miễn phí + AI routing tiết kiệm + email follow-up (12/12/2026, ĐANG TRIỂN KHAI)
+
+Plan chi tiết: [g37-one-time-full-report-2026-12-12.md](g37-one-time-full-report-2026-12-12.md). Founder 12/12: thay report miễn phí bằng report full trả tiền 1 lần (giá AI đề xuất), Stripe thanh toán ngay, email khi xong + ETA, KPI/đối thủ/định giá tại thời điểm xem, AI DeepInfra tiết kiệm nhất + Claude tóm tắt/review, email bắt buộc + follow-up demo. Bằng chứng 12/12: doanh thu luỹ kế A$15, 0 đơn report trả tiền, 9 email free trong 3 tháng; chi phí AI/report US$0,062, p50 256 s.
+
+- **D31** Full = **A$9.99** GST incl., giá ra mắt, xem lại sau 50 đơn hoặc 13/02/2027. **D32** bỏ 2 report miễn phí (thay G25-C, cap mặc định 0). **D33** chỉ bán Full; Snapshot rút, Verified ẩn, Money Finder A$9.99, Full = 10 credits; bật `payg_enabled` (sửa D25–D27 G35). **D34** chương V3.2 primary, synthesis GLM-5.3-Flash, judge Llama-3.3-70B-Turbo, extraction V4-Flash-0731, từ chối Kimi. **D35** Claude trong report khách chỉ qua `ANTHROPIC_API_KEY` (commercial), fallback DeepInfra; Claude CLI cá nhân chỉ QA nội bộ. **D36** consent rõ ràng + interest, email xác nhận giao dịch, `/admin/leads`, không bật lại drip.
+- Lane A commerce (typed-description checkout, review dialog 10–25 trang + ETA, success page → timeline, auto-refund) · Lane B nội dung (KPI targets, bảng đối thủ, `valuation.asOf`, sửa market research `no_facts`) · Lane C AI (admit model, ladder, reviewer, ledger, cảnh báo trần chi 70 %) · Lane D leads (migration 0480, contact/demo consent, sign-in opt-in, inbox).
+- Founder-only: nâng trần chi DeepInfra US$20/chu kỳ; (tuỳ chọn) `ANTHROPIC_API_KEY`; canary mua thật A$9.99.
+
 ## 13. Quality gates và định nghĩa ready for sale
 
 Các ngưỡng dưới đây là **đề xuất acceptance để founder review**, chưa phải kết quả đo hiện tại hoặc SLA công bố. Automated evaluator không được là bằng chứng duy nhất cho factual accuracy.
@@ -2279,6 +2287,7 @@ Founder có thể duyệt toàn bộ hoặc sửa từng D-ID. Khi duyệt, ghi 
 
 ## 17. Change log
 
+- **12/12/2026 — G37 STARTED** (founder: thay report miễn phí bằng Full report trả tiền một lần, Stripe thanh toán ngay, email + ETA, KPI/đối thủ/định giá, AI DeepInfra tiết kiệm + Claude review, email follow-up demo): plan [g37](g37-one-time-full-report-2026-12-12.md) `e67b65155`; D31–D36; 4 lane worktree. Sửa đổi G25-C (free 2 report) và G35 D25–D27 (giá Full/Snapshot/Money Finder).
 - **27/11/2026 — Report price policy gia hạn 1 năm → 2027-11-27 LIVE `b41f643b2`** (founder "duyệt gia hạn policy full 1 năm, các phần còn lại bỏ qua"; price feed 26/11: 4 model DeepInfra không đổi giá; policy id giữ nguyên; price sync hằng đêm vẫn cảnh báo khi giá đổi).
 - **27/11/2026 — G36 tick 5 LIVE `9d4647ab2`** (founder "review và fix lỗi link, payment, AI agent + kiểm tra full hr.blockid.au", "hoàn tất toàn bộ và go live"; 3 deploy `d837133d4` → `5550504bd` → `9d4647ab2`, qa:live cuối 307/0, unit 44.649/0): **P0 hr/eth** — chain dừng + 2 AI worker chết từ 05/11 sau disk đầy (HTTP vẫn 200, VM không gửi được cảnh báo) → snapshot + restart evmd, restart worker; `satellite-uptime.sh` giờ cảnh báo khi chain đứng / VM có check critical / probe hỏng (`5077aa6b0`, `4a4487dc7`); link 404 trên hr sửa (eth-blockid `7453ca3`). blockid.au: 6 link funding hỏng (capitalangels.com.au bị chiếm domain) — seed + `0479` áp dụng live; payment: duyệt reseller over-budget + refund claim-first, reconcile sweep, Stripe idempotency; evaluator sidebar first paint; h1 cho 9 trạng thái loading. Chi tiết: [g36-stability-report](../reviews/g36-stability-report.md).
 - **25/11/2026 — G36 tick 4 LIVE `af788d2ae`** (unit 44.566/0): credit CAS cho refund / svi modular / admin revoke / reseller + affiliate grant / legacy spend; subscription bị xoá muộn không hạ user về Free khi còn sub khác; nginx upstream `keepalive_timeout 4s` chống 502 hiếm khi PATCH (`31e58ee20`). qa:live 304/3 ngay sau deploy → 3 spec chạy lại 12/0. Chi tiết: [g36-stability-report](../reviews/g36-stability-report.md).
