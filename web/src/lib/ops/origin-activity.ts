@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 
-type Kind = "http" | "report_pipeline" | "ai_call" | "report_order_worker" | "audit_write" | "report_notification" | "report_email" | "http_upgrade" | "http_connect" | "first_analysis_job" | "report_v2_job" | "report_progress";
+type Kind = "http" | "report_pipeline" | "ai_call" | "report_order_worker" | "audit_write" | "report_notification" | "report_email" | "http_upgrade" | "http_connect" | "first_analysis_job" | "report_v2_job" | "report_progress" | "guest_analysis_runner";
 type Entry = { kind: Kind; startedAt: string; jobRefSha256?: string };
 const context = new AsyncLocalStorage<boolean>();
 

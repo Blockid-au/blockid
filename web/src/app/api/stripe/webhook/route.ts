@@ -17,6 +17,8 @@ import {
   verifyWebhookSignature,
   claimWebhookEvent,
   markWebhookEventProcessed,
+  releaseWebhookEvent,
+  RetryableWebhookError,
 } from "@/lib/stripe/verify";
 import { FOUNDING_PROMO_END } from "@/lib/founding-promo";
 import { emitEvent, emitEventSafe } from "@/lib/analytics/server";
@@ -109,6 +111,8 @@ export async function POST(request: Request) {
   // retry via its automatic retry mechanism.
 
   let handlerError: string | undefined;
+  // G37 F1-1: nothing durable happened — release the claim so the retry runs.
+  let retryable = false;
 
   try {
     switch (event.type) {
@@ -194,13 +198,25 @@ export async function POST(request: Request) {
     }
   } catch (err) {
     handlerError = err instanceof Error ? err.message : String(err);
+    retryable = err instanceof RetryableWebhookError;
     console.error(`[blockid:stripe] handler error for ${event.type}`, err);
+  }
+
+  if (retryable) {
+    // G37 F1-1: do NOT mark the event processed — a marked (or still
+    // claimed) row makes Stripe's retry a "duplicate" that is acked 200 and
+    // dropped. Release the claim so the retry is processed from scratch.
+    const released = await releaseWebhookEvent(event.id);
+    if (!released) await markWebhookEventProcessed(event.id, `retry_release_failed: ${handlerError}`);
+    return NextResponse.json({ error: handlerError, retry: true }, { status: 503 });
   }
 
   await markWebhookEventProcessed(event.id, handlerError);
 
   if (handlerError) {
-    // Ask Stripe to retry.
+    // Ask Stripe to retry. NOTE: the event row is marked processed, so the
+    // retry is deduped by claimWebhookEvent — only RetryableWebhookError
+    // (above) is genuinely re-run.
     return NextResponse.json({ error: handlerError }, { status: 500 });
   }
 
@@ -1488,8 +1504,11 @@ export async function POST(request: Request) {
   //   - Guarded UPDATE (WHERE status='pending') makes a second delivery a
   //     no-op even if the outer dedup missed.
   //
-  // Never throws — bookkeeping failure must not cause Stripe to retry and
-  // re-charge the guest. Console-warns and returns.
+  // G37 F1-1: a failed pending→paid update THROWS RetryableWebhookError —
+  // the route answers 5xx and releases the event claim so Stripe's retry
+  // runs this again (a retry never re-charges; it only re-delivers). Before
+  // this, the order stayed `pending` with the money taken and nothing ran.
+  // Everything after the flip is best-effort and never throws.
   async function handleGuestAnalysisCompleted(
     session: Stripe.Checkout.Session,
     event: Stripe.Event,
@@ -1529,11 +1548,11 @@ export async function POST(request: Request) {
       .select("id, email, user_id");
 
     if (updErr) {
-      console.warn(
-        "[blockid:stripe] guest_analyses paid update failed",
+      console.error(
+        "[blockid:stripe] guest_analyses paid update failed — asking Stripe to retry",
         { code: updErr.code, message: updErr.message, id: guestAnalysisId },
       );
-      return;
+      throw new RetryableWebhookError(`guest_analyses paid update failed: ${updErr.message ?? updErr.code ?? "unknown"}`);
     }
 
     console.info(
@@ -1552,17 +1571,14 @@ export async function POST(request: Request) {
         .catch((err) => console.warn("[blockid:stripe] follow-up consent skipped", String(err)));
     }
 
-    // Fire-and-forget: runner handles its own error logging + status flips.
-    import("@/lib/guest-analysis/runner").then(({ runGuestAnalysis }) => {
-      runGuestAnalysis(guestAnalysisId).catch((err) => {
-        console.error("[blockid:stripe] guest analysis runner failed", {
-          guestAnalysisId,
-          err: err instanceof Error ? err.message : String(err),
-        });
+    // Not awaited (Stripe wants a fast 2xx), but TRACKED (G37 F1-1): deploy
+    // retirement waits for the run; a run that never starts or dies leaves
+    // the row `paid`/`analyzing` for the paid-order sweep (report-order-drain).
+    void import("@/lib/guest-analysis/start-runner")
+      .then(({ startGuestAnalysisRunner }) => startGuestAnalysisRunner(guestAnalysisId, "stripe_webhook"))
+      .catch((err) => {
+        console.error("[blockid:stripe] runner start import failed", String(err));
       });
-    }).catch((err) => {
-      console.error("[blockid:stripe] runner dynamic import failed", String(err));
-    });
 
     // Revenue analytics — same shape as trust_report_5aud so the CFO
     // dashboard aggregates the guest funnel alongside other one-offs.

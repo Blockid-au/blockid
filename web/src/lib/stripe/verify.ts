@@ -85,3 +85,38 @@ export async function markWebhookEventProcessed(
     })
     .eq("id", eventId);
 }
+
+/**
+ * G37 F1-1. A handler throws this when it must be RE-RUN on Stripe's retry
+ * (nothing durable happened yet — e.g. the guest order's pending→paid update
+ * failed). The route then releases the claim instead of marking the event
+ * processed: otherwise the retry hits the stripe_webhook_events row in
+ * claimWebhookEvent (23505 → duplicate → 200) and is silently swallowed.
+ */
+export class RetryableWebhookError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RetryableWebhookError";
+  }
+}
+
+/**
+ * Drop an unprocessed claim so Stripe's next delivery of the same event is
+ * processed again. Only a row that was never marked processed is removed.
+ * Returns false when the release failed (the caller still answers 5xx; the
+ * guest paid-order sweep is the backstop).
+ */
+export async function releaseWebhookEvent(eventId: string): Promise<boolean> {
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return false;
+  const { error } = await supabase
+    .from("stripe_webhook_events")
+    .delete()
+    .eq("id", eventId)
+    .is("processed_at", null);
+  if (error) {
+    console.error("[blockid:stripe:verify] releaseWebhookEvent failed", { eventId, message: error.message });
+    return false;
+  }
+  return true;
+}
