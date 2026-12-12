@@ -11,13 +11,30 @@
 // paywall card that sent people here had been charging A$25 for weeks while
 // no page showed that amount. The webhook grant (`blockid_type:
 // "svi_analysis"` → svi_analysis_credits + 1) is unchanged.
+//
+// G37 (2026-12-12): with payg_enabled ON nothing sells A$3 any more — the
+// one public offer is the Full Business Report (A$9.99) bought through
+// /api/guest-analysis/create-order. This route answers 410 Gone then and
+// points the caller there; OFF keeps the legacy A$3 session.
 
 import { NextResponse } from "next/server";
 import { getStripe, isStripeConfigured, STRIPE_PRICE_MAP } from "@/lib/stripe";
 import { sessionIdempotencyKey } from "@/lib/stripe/idempotency";
 import { apiRoute } from "@/lib/audit/api-route";
+import { isPaygEnabled } from "@/lib/pricing/payg-flag";
 
 async function POST_handler(request: Request) {
+  if (await isPaygEnabled()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "retired",
+        message: "The A$3 report is no longer sold. Buy the Full Business Report (A$9.99 inc. GST) at /analyze.",
+        next: "/analyze?tier=paid",
+      },
+      { status: 410 },
+    );
+  }
   if (!isStripeConfigured()) {
     return NextResponse.json(
       { ok: false, reason: "Payments not configured" },
