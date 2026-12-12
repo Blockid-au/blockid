@@ -4,9 +4,10 @@
  * price may appear because it IS the checkout landing (the price is the
  * offer). React-free.
  *
- * Pricing v5 P5 (D26): with `platform_config.payg_enabled` on, the page is
- * the guest pay-as-you-go entry — the visitor picks Snapshot or Full (e-mail
- * required, claimable into an account later); Verified needs sign-in. Every
+ * Pricing v5 P5 (D26) / G37 D31–D33: with `platform_config.payg_enabled`
+ * on, the page is the guest entry for the ONE product on sale — the Full
+ * Business Report (e-mail required, review dialog before pay, claimable
+ * into an account later); Snapshot / Verified are not offered here. Every
  * builder takes the PaygView; the `ONE_CLICK_*` constants are the flag-OFF
  * copy (today's page). Amounts are read from the view, never typed.
  */
@@ -71,6 +72,12 @@ export const ONE_CLICK_TRUST: readonly string[] = [
   "Emailed in ~2 min",
   "No signup required",
 ];
+
+/** Flag ON (G37): the trust strip names the real wait, not the legacy "~2 min". */
+export function oneClickTrust(view: PaygView): readonly string[] {
+  if (!view.enabled) return ONE_CLICK_TRUST;
+  return ["GST tax invoice", `Usually ready in about ${FULL_REPORT_WAIT_MINUTES.typical} min`, "Automatic refund if it cannot be produced", "No signup required"];
+}
 
 export interface OneClickFaqCopy {
   refundQ: string;

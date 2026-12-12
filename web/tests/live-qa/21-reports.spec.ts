@@ -46,19 +46,20 @@ function tbrSnapshotForSeed(startupName: string) {
 }
 
 test.describe("Trust BizReport — price before checkout", () => {
-  test("/one-click-report states the price on the CTA; /pricing founder footnote prices the report (legacy A$3 OFF · v5 tiers ON)", async ({ page, visit, qa }, testInfo) => {
-    // G35 P5: one switch — OFF asserts today's legacy copy, ON the v5 tiers.
+  test("/one-click-report states the price on the CTA; /pricing founder footnote prices the report (legacy A$3 OFF · Full Business Report ON)", async ({ page, visit, qa }, testInfo) => {
+    // G35 P5 / G37 D33: one switch — OFF asserts today's legacy copy, ON the one product on sale.
     const anonCtx = await anonRequest(qa.baseURL);
     const on = await paygEnabled(anonCtx).finally(() => anonCtx.dispose());
     await visit("/one-click-report");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
-    const cta = page.getByRole("button", { name: on ? /Review and pay — (Snapshot|Full) A\$\d+/ : /Pay A\$3 & get my report/ }).first(); // G25-D: explicit Pay label; the form renders the CTA twice (hero + "Ready to see your report?")
+    const cta = page.getByRole("button", { name: on ? /Review your order — Full Business Report A\$\d+(\.\d{2})?/ : /Pay A\$3 & get my report/ }).first(); // G25-D: explicit Pay label; the form renders the CTA twice (hero + "Ready to see your report?")
     await expect(cta).toBeVisible();
     // G21 P0-C: the single-report line is a footnote under the Founder rungs.
     await visit("/pricing?segment=founder"); // /pricing defaults to Evaluator since 1e0d7e6d7
     const payg = page.getByTestId("founder-payg");
     await expect(payg).toBeVisible({ timeout: 30_000 });
-    await expect(payg).toContainText(on ? /Snapshot A\$\d+ · Full A\$\d+ · Verified A\$\d+/ : /A\$3/);
+    await expect(payg).toContainText(on ? /the Full Business Report, A\$\d+(\.\d{2})? one-off/ : /A\$3/);
+    if (on) await expect(payg).not.toContainText(/Snapshot|Verified/);
     await evidence(testInfo, "A$3 surfaces", { oneClickCta: await cta.innerText().catch(() => null), payg: await payg.innerText() });
   });
 
@@ -96,8 +97,9 @@ test.describe("Trust BizReport — price before checkout", () => {
     await credits.assertUnchanged(before, "reports access quote");
   });
 
-  test("/workspace/reports/business (seeded snapshot): the free cut shows locked chapters + ONE unlock rail quoting A$3; the confirm dialog opens with credits + A$ and is cancelled — no checkout request, no spend", async ({ page, visit, qa, credits, guard }, testInfo) => {
+  test("/workspace/reports/business (seeded snapshot): the free cut shows locked chapters + ONE unlock rail quoting the report (A$3 OFF · Full ON); the confirm dialog opens with credits + A$ and is cancelled — no checkout request, no spend", async ({ api, page, visit, qa, credits, guard }, testInfo) => {
     const before = await credits.snapshot();
+    const on = await paygEnabled(api);
     // Seed the analyser's localStorage snapshot before any page script runs
     // (same origin, same key the report page reads first) — no /api/svi call.
     await page.addInitScript((snap) => {
@@ -136,16 +138,30 @@ test.describe("Trust BizReport — price before checkout", () => {
       expect(await rail.count()).toBe(1);
       expect(await rail.getAttribute("data-tbr-unlock")).toBe("buy");
       expect(lockedCount).toBeGreaterThanOrEqual(1);
-      expect(railText).toMatch(/Unlock the full Trusted Business Report — A\$3 \(one-off\)/);
+      // G37 D33: with payg ON the rail sells the Full Business Report only (no tiers, no upgrade).
+      if (on) {
+        expect(railText).toMatch(/Get the Full Business Report — A\$\d+(\.\d{2})?, one-off/);
+        expect(railText).toMatch(/You review what is included and the price before you pay/);
+        expect(railText).not.toMatch(/Snapshot, Full or Verified|Move up to/);
+      } else {
+        expect(railText).toMatch(/Unlock the full Trusted Business Report — A\$3 \(one-off\)/);
+        expect(railText).toMatch(/before anything is charged/);
+      }
       expect(railText).toMatch(/PDF export/);
-      expect(railText).toMatch(/before anything is charged/);
       // The one click → the quote-then-pay dialog (credits + A$ shown, explicit confirm) — then cancel.
       await page.getByTestId("tbr-unlock-cta").click();
       const dialog = page.getByTestId("report-paywall-gate");
       await expect(dialog).toBeVisible({ timeout: 15_000 });
       const dialogText = await dialog.innerText();
       await evidence(testInfo, "paywall dialog", { text: dialogText.slice(0, 800) });
-      expect(dialogText).toMatch(/Confirm & Pay A\$3/);
+      if (on) {
+        expect(await dialog.getAttribute("data-payg")).toBe("on");
+        expect(dialogText).toMatch(/Confirm & Pay A\$\d+(\.\d{2})?/);
+        expect(dialogText).toMatch(/Full report/);
+        expect(dialogText).not.toMatch(/Snapshot report|Move up/);
+      } else {
+        expect(dialogText).toMatch(/Confirm & Pay A\$3/);
+      }
       expect(dialogText).toMatch(/\d+ credits/);
       expect(dialogText).toMatch(/inc\.? ?GST/i);
       await dialog.getByRole("button", { name: /^Cancel and return to report$/ }).click(); // label since 3073058a0

@@ -122,6 +122,10 @@ describe("/one-click-report — Pricing v5 P5 payg_enabled", () => {
     const faq = extractJsonLd(raw).find((b) => b["@type"] === "FAQPage") as { mainEntity: { acceptedAnswer: { text: string } }[] };
     expect(faq.mainEntity.map((q) => q.acceptedAnswer.text).join(" ")).toContain("non-refundable, except where the Australian Consumer Law requires");
     for (const s of oneClickSteps(PAYG_ON_VIEW)) expect(out).toContain(s.title);
+    // The real wait, never the legacy "~2 min" promise.
+    expect(out).toContain("Usually ready in about 5 min");
+    expect(out).toContain("Usually ready in about 5 minutes (at most 10) after payment");
+    expect(out).not.toMatch(/~2 min/);
   });
 
   it("flag ON: the request body only ADDS the Full tier; the form opens the review dialog instead of a radio choice", () => {

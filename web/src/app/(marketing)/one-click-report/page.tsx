@@ -27,7 +27,7 @@ import { ObfuscatedEmail } from "@/components/marketing/obfuscated-email";
 import { OneClickForm } from "./one-click-form";
 import {
   ONE_CLICK_SAMPLE,
-  ONE_CLICK_TRUST,
+  oneClickTrust,
   oneClickDeliverables,
   oneClickFaq,
   oneClickPageCopy,
@@ -123,7 +123,7 @@ export default async function OneClickReportPage({ searchParams }: PageProps) {
         }
         footnote={
           <span className="inline-flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            {ONE_CLICK_TRUST.map((t) => (
+            {oneClickTrust(payg).map((t) => (
               <span key={t} className="inline-flex items-center gap-2">
                 <Check aria-hidden="true" className="h-4 w-4 text-action" />
                 {t}

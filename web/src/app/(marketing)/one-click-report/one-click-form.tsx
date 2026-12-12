@@ -29,7 +29,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { LEGACY_REPORT_CENTS, audFromCents, type PaygView } from "@/lib/pricing/payg-copy";
 import { GuestPaidCheckout } from "@/components/analyze/guest-paid-checkout";
-import { FULL_REPORT_PRODUCT_NAME } from "@/lib/pricing/full-report-offer";
+import { FULL_REPORT_PRODUCT_NAME, FULL_REPORT_WAIT_MINUTES } from "@/lib/pricing/full-report-offer";
 
 type Mode = "pitch" | "url";
 
@@ -406,8 +406,9 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
       ) : null}
 
       <p className="text-center text-xs text-ink-500 leading-relaxed">
-        Not financial advice. GST tax invoice included. Report emailed in ~2 min
-        after payment.
+        {paygOn && payg
+          ? `Not financial advice. GST tax invoice included. Usually ready in about ${FULL_REPORT_WAIT_MINUTES.typical} minutes (at most ${FULL_REPORT_WAIT_MINUTES.max}) after payment, then e-mailed as a PDF.`
+          : "Not financial advice. GST tax invoice included. Report emailed in ~2 min after payment."}
       </p>
 
       {/* aria-live region — errors announced without stealing focus. */}

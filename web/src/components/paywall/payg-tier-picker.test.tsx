@@ -101,12 +101,17 @@ describe("<ReportPaywallGate> — flag on vs off", () => {
     expect(html).not.toContain("payg-tier-picker");
   });
 
-  it("flag on → 'Choose your report' with the tier picker", () => {
+  it("flag on (G37 Full only) → 'Review your report' with the picker; several tiers → 'Choose your report'", () => {
+    const many = renderToStaticMarkup(
+      <ReportPaywallGate businessId={BIZ} quote={QUOTE} creditBalance={0} hasSubscription={false} open onClose={() => {}} payg={offer([], 0, 5)} />,
+    );
+    expect(many).toContain("Choose your report");
     const html = renderToStaticMarkup(
       <ReportPaywallGate businessId={BIZ} quote={QUOTE} creditBalance={0} hasSubscription={false} open onClose={() => {}} payg={offer()} />,
     );
     expect(html).toContain('data-payg="on"');
-    expect(html).toContain("Choose your report");
+    expect(html).toContain("Review your report");
+    expect(html).not.toContain("Every tier");
     expect(html).toContain('data-testid="payg-tier-picker"');
     expect(html).not.toContain("Confirm &amp; Pay A$3");
   });
