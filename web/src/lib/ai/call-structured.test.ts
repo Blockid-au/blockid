@@ -320,13 +320,36 @@ describe("callStructured — injected modelCaller", () => {
     expect(inserted[0]!.cost_usd).toBeCloseTo(0.003, 8);
   });
 
-  it("W1: an injected transport that names no model costs 0 under the caller's label (no phantom Claude price)", async () => {
+  it("W1 / G37: an injected transport that names no model costs 0 and is 'unattributed' — never the caller's Claude label", async () => {
     await callStructured({
       ...baseArgs,
       modelCaller: async () => ({ ok: true as const, text: JSON.stringify({ answer: "42", score: 72 }), tokensIn: 1_000_000, tokensOut: 1_000_000 }),
     });
-    expect(inserted[0]!.model).toBe("claude-sonnet-5");
+    expect(inserted[0]!.model).toBe("unattributed");
     expect(inserted[0]!.cost_usd).toBe(0);
+  });
+
+  it("G37: a refused / failed dispatcher call is logged 'unserved' (not 'claude-opus-5#synthesis'); a known attempt is logged as provider:model", async () => {
+    await callStructured({
+      ...baseArgs,
+      model: "claude-opus-5#synthesis",
+      modelCaller: async () => ({ ok: false as const, status: "model_error" as const, reason: "report US$0.50 limit reached" }),
+    });
+    expect(inserted[0]!.model).toBe("unserved");
+    expect(inserted[0]!).toMatchObject({ status: "model_error", cost_usd: 0 });
+    await callStructured({
+      ...baseArgs,
+      model: "claude-opus-5#synthesis",
+      modelCaller: async () => ({ ok: false as const, status: "rate_limited" as const, reason: "429", provider: "deepinfra", model: "zai-org/GLM-5.3-Flash" }),
+    });
+    expect(inserted[1]!.model).toBe("deepinfra:zai-org/GLM-5.3-Flash");
+    await callStructured({
+      ...baseArgs,
+      model: "claude-opus-5#synthesis",
+      modelCaller: async () => ({ ok: true as const, text: "   ", provider: "deepinfra", model: "deepseek-ai/DeepSeek-V3.2" }),
+    });
+    expect(inserted[2]!.model).toBe("deepinfra:deepseek-ai/DeepSeek-V3.2");
+    for (const row of inserted) expect(String(row.model)).not.toMatch(/claude/);
   });
 
   it("W1: structuredMetaFields uses real usage when reported, the chars/4 estimate otherwise", () => {

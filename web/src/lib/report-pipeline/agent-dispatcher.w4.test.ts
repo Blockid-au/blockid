@@ -209,10 +209,11 @@ describe("dispatchDimensionChapters — happy path", () => {
       expect(c.renderAs).toBe("full");
       expect(c.modules.some((m) => m.id.includes("benchmarkFor"))).toBe(true);
     });
-    // ai_runs rows: one per owner call, model label = the owner tier (CEO / CFO → opus-class label).
+    // ai_runs rows: one per owner call. G37: the fake transport names no model,
+    // so no row borrows the nominal owner-tier (Claude) label.
     expect(inserted).toHaveLength(8);
     expect(inserted.every((r) => r.purpose === "customer_report")).toBe(true);
-    expect(inserted.filter((r) => r.model === "claude-opus-5")).toHaveLength(2);
+    expect(inserted.every((r) => r.model === "unattributed")).toBe(true);
   });
 
   it("clamps the owner score to ±10 of the deterministic score and records a scoreNote", async () => {
