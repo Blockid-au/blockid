@@ -1,0 +1,116 @@
+# G37 — Full Business Report trả tiền một lần (A$9.99) thay report miễn phí + AI routing tiết kiệm + email follow-up
+
+**Ngày:** 12/12/2026 · **Owner quyết định:** founder · **Trạng thái:** PLAN → đang triển khai (4 lane worktree song song)
+**Hợp nhất:** SOT §12.16 (G37), §1 goal-table, §17 change log; **sửa đổi** G35 [pricing-v5-plan.md](../pricing-v5-plan.md) (D25–D27: giá Full, Snapshot, Money Finder) và quy tắc "2 report đầu miễn phí" của G25-C (founder 21/09). Ràng buộc giữ nguyên: review-before-pay (G25-D), email marketing tạm dừng (25/09), không coupon/pilot (G25), report-scoped AI chỉ DeepInfra (G30), một ledger `report_orders` (G35).
+
+**Yêu cầu founder (12/12, nguyên văn rút gọn):** review biz model; đề xuất giá one-time full report để kiếm tiền nhanh mà không chờ đối tác cân nhắc subscription; **thay report miễn phí bằng report full trả tiền 1 lần** (ví dụ A$9.99, 10–25 trang tuỳ mức đầy đủ của mô tả); report đúng format BlockID: 8 dimension, rủi ro, next step, target, KPI, định giá cụ thể tại thời điểm xem, so sánh đối thủ; email report khi xong + báo thời gian chờ ước lượng; Stripe đồng bộ để thanh toán ngay; agent kiểm tra AI agents dùng API DeepInfra phù hợp + tiết kiệm nhất kết hợp Claude để tóm tắt + review; đăng ký phải có email để trao đổi/follow-up user muốn xem thêm hoặc demo; triển khai tự động, test, review UI/UX, unit test, go live.
+
+---
+
+## 1. Review biz model — bằng chứng 12/12/2026
+
+| Chỉ số | Giá trị | Nguồn |
+|---|---|---|
+| Doanh thu luỹ kế | **A$15** (A$9 credit pack 06/08, A$3 subscribe 06/08, A$3 guest report 05/10) | `revenue_events` |
+| Đơn report trả tiền | **0** (`report_orders` 0 dòng; `guest_analyses` 2 delivered / 2 abandoned) | DB |
+| Free report đã cấp | 12 lượt / **9 email** trong 21/09–11/12 (6 → 3 → 1 → 2 theo tháng) | `free_report_grants` |
+| Report run 30 ngày | 11 (6 là self-analysis BlockID hằng tuần), thành công 10/11 | `tbr-quality.jsonl` |
+| Chi phí AI / Full report | median **US$0,062**, max US$0,10 (≈ A$0,10–0,16) | `ai_runs` |
+| Thời gian sinh | p50 **256 s**, p95 ≈ 335 s, max 337 s | `tbr-quality.jsonl`, `tbr-stage-timings.jsonl` |
+| Độ dài Full | median 6.893 từ (3.912–7.408) ≈ 23 trang | idem |
+
+**Kết luận:** nút thắt không phải giá mà là **ma sát + niềm tin + lưu lượng**. Subscription (Scout A$79 … Fund A$999) đòi quyết định lớn; PAYG v5 (A$19/49/149) code-complete từ 21/10 nhưng **chưa từng bật** (`payg_enabled` OFF, chưa mint Price). Free report tạo 9 lead trong 3 tháng và 0 chuyển đổi. Một SKU duy nhất, giá impulse, thanh toán thẻ ngay, giao report đầy đủ bằng email là đường ngắn nhất tới khách trả tiền đầu tiên và testimonial.
+
+### 1.1 Đối thủ / neo giá
+
+| Sản phẩm | Giá | Ghi chú |
+|---|---|---|
+| DimeADozen.AI | free score → US$9 starter → **US$129** full | one-time |
+| BizChecker AI | US$39 one-time | idea analysis |
+| Equidam | ~US$150 one-time (12 tháng) | valuation engine; listing bên thứ ba |
+| Kế toán AU (Standard Ledger, ESS) | **từ A$1.200 + GST** | valuation report thủ công |
+
+BlockID Full = 16 section + định giá + 8 chiều + rủi ro + kế hoạch 90 ngày + KPI + đối thủ → giá trị nhận thức ≥ A$100; A$9.99 là **giá ra mắt** để hạ rào cản, không phải định vị dài hạn.
+
+### 1.2 Kinh tế đơn vị (A$9.99 GST incl.)
+
+| Dòng | A$ |
+|---|---|
+| Giá khách trả | 9,99 |
+| GST (1/11) | −0,91 |
+| Phí Stripe thẻ nội địa AU (~1,7 % + 0,30) | −0,47 (thẻ quốc tế ~3,5 % + 0,30 = −0,65) |
+| AI (DeepInfra + reviewer) | −0,10 … −0,20 |
+| Email/PDF/hạ tầng biên | ≈ 0 |
+| **Đóng góp / report** | **≈ A$8,40 (≈ 84 %)** |
+
+Rủi ro chính: tranh chấp thẻ (phí dispute Stripe ≈ A$25 = ~3 report) → giảm bằng mô tả nội dung rõ ở bước review, receipt + tax invoice, link xem lại vĩnh viễn, refund chủ động khi pipeline lỗi. Trần chi DeepInfra hiện **US$20/chu kỳ** (đã dùng ~55 %, ≈130 report) → founder nâng trần/bật auto top-up trước khi quảng bá.
+
+---
+
+## 2. Quyết định (D31–D36) — đề xuất của AI theo uỷ quyền "giá mà bạn đề xuất"
+
+| ID | Quyết định | Lý do |
+|---|---|---|
+| **D31** | **Full Business Report = A$9.99 (AUD, GST incl.), one-time, giá ra mắt.** Không hết hạn truy cập. Xem lại sau **50 đơn trả tiền hoặc 13/02/2027** (cái nào tới trước); ứng viên tiếp theo A$19. Đổi giá = mint Price mới + đổi env, không coupon. | Bằng chứng §1: ma sát là nút thắt; biên 84 %; A$9.99 thấp hơn mọi đối thủ có valuation |
+| **D32** | **Bỏ report miễn phí**: allowance free mặc định 0 (`FREE_REPORTS_DAILY_CAP` default 0, env vẫn bật lại được). Subscriber dùng quota included như cũ; admin bypass giữ. Report đã giao giữ nguyên. Email vẫn bắt buộc trước khi chạy. | Yêu cầu founder; thay G25-C |
+| **D33** | **Một offer công khai**: chỉ Full. Snapshot rút khỏi offer; Verified A$149 ẩn (`payg_verified_max_open=0`) tới khi có reviewer; Price upgrade không mint. Money Finder full report = **A$9.99** (một mức giá entry). Credits: Full = **10 credits**. Bật `payg_enabled` (D25–D27 đã duyệt 20/10) với giá mới. | Một con số dễ hiểu; tránh Snapshot A$19 > Full A$9.99 |
+| **D34** | **AI routing tiết kiệm nhất đạt chất lượng** (theo eval 12/12): chương có citation = DeepSeek-V3.2 primary (đủ thời gian, không để V4-Flash thắng vì tốc độ: grounding 0,85 vs 0,65); synthesis/tóm tắt = **GLM-5.3-Flash** (quality 0,983, p95 3,1 s) → V3.2; reviewer/judge khác family = **Llama-3.3-70B-Turbo**; extraction = V4-Flash-0731. Từ chối đề xuất Kimi-K2.6 (16/11). | Yêu cầu founder "API DeepInfra phù hợp và tiết kiệm nhất" |
+| **D35** | **Claude cho tóm tắt + review**: bước Claude trong report khách hàng chạy qua **Anthropic API key (commercial terms)** khi `ANTHROPIC_API_KEY` có (Haiku 5.5 ≈ US$0,008/report; Sonnet 5.5 ≈ US$0,16); khi không có key → reviewer DeepInfra khác family (D34). **Claude CLI (gói Max cá nhân) chỉ dùng cho QA nội bộ** (review report mẫu trước go-live, admin), không nằm trong đường sinh report trả tiền. Không bao giờ chặn giao report. | Gói consumer cá nhân không phải giấy phép sản phẩm (credential ghi rõ "personal CLI credential — not a product licence"); founder quyết định có cấp API key không |
+| **D36** | **Email + follow-up**: mọi đường tạo account đã bắt buộc email (xác nhận 12/12). Thêm: checkbox đồng ý nhận liên hệ (không tick sẵn) + lựa chọn quan tâm (demo / nội dung / report / đối tác) ở contact, magic link, Google, review-before-pay; danh sách **express consent** tách khỏi consent giả định trước 25/09; 1 email xác nhận giao dịch cho người vừa yêu cầu demo/liên hệ; hộp thư admin `/admin/leads` để follow-up thủ công. **Không** bật lại cron drip đang PAUSED. | Spam Act 2003 + quyết định tạm dừng email 25/09 |
+
+---
+
+## 3. Phạm vi triển khai (4 lane)
+
+### Lane A — Commerce: một SKU Full A$9.99 (agent A)
+
+1. Catalogue `web/src/lib/pricing/v5-payg.ts`: `report_full` 999¢, `report_funding` 999¢; `validatePaygConfig` bỏ ràng buộc Snapshot < Full khi Snapshot không bán; offer chỉ Full (`guestPaygTiers`, `buildPaygOffer`, `PaygTierPicker`); `FEATURE_COSTS.report_full=10`; mirror ở `scripts/stripe/mint-payg-v5.mjs` + test.
+2. Free allowance mặc định 0 (`free-grants-rules.ts`), gate trả quote Full; copy EN/VI mọi nơi hứa "2 report miễn phí" → "Full report A$9.99, one-time".
+3. **Mua bằng mô tả gõ tay**: guest create-order nhận `description` (cùng giới hạn như `/api/intake`) ngoài `website_url`/`pitch_file`; input đang nhập trên /analyze được giữ nguyên khi chuyển sang trả tiền (không bắt nhập lại). Người đã đăng nhập cũng mua bằng thẻ (email account; order tự gắn vào account khi đăng nhập).
+4. **Review-before-pay** (dialog đã allow-list): tên report, 16 section + danh sách nội dung, **ước lượng 10–25 trang theo độ đầy đủ đầu vào** (thang đo + gợi ý "thêm website/pitch deck để report sâu hơn"), thời gian chờ ước lượng (~5 phút, tối đa 10), email nhận report, giá A$9.99 inc. GST, one-off, điều khoản hoàn tiền; nút **Pay A$9.99** riêng.
+5. Trang success: poll trạng thái → chuyển sang timeline trực tiếp `/analyze/<id>?t=` với ETA; email receipt kèm ETA + link theo dõi; email giao report + PDF khi xong (đã có `deliverReportV2`).
+6. `/api/stripe/analysis` (A$3 cũ) bị khoá khi cờ bật; JSON-LD Offer A$9.99; `/pricing` block PAYG một card; homepage tiers; `/one-click-report`; `/solutions/*`; FAQ; terms (one-off report không hoàn sau khi giao trừ ACL; lỗi pipeline → hoàn tự động).
+7. Pipeline lỗi hết lượt retry ở guest Full → **hoàn tiền tự động** (hiện chỉ alert).
+8. Tests + guard + live-qa lanes 21/34/43 theo luật mới.
+
+### Lane B — Nội dung report đầy đủ (agent B)
+
+1. **KPI & targets**: bảng KPI (tên, giá trị hiện tại/“chưa có dữ liệu”, mục tiêu 30/60/90 ngày, chiều SVI liên quan, cách đo) sinh theo stage/sector + dữ liệu đầu vào; gắn với kế hoạch 90 ngày.
+2. **So sánh đối thủ**: bảng 3–6 đối thủ/thay thế (tên, định vị, giá nếu công khai, điểm mạnh, điểm yếu, nguồn) — chỉ tên có nguồn hoặc ghi rõ "AI-identified, unverified"; không bịa số.
+3. **Định giá tại thời điểm xem**: trường `valuation.asOf` + dòng "Valued as at <ngày> (AEST)" trên web/PDF/email.
+4. Sửa market research trả `no_facts` từ 27/09 (lỗi extraction bị nuốt ở `market-research.ts:235`) — đối thủ + định giá phụ thuộc mục này.
+5. Render ở web (ReportV2), PDF (`tbr-pdf.tsx`), tier projection; test schema + render.
+
+### Lane C — AI routing + reviewer (agent C)
+
+1. Admit GLM-5.3-Flash, Llama-3.3-70B-Turbo, V4-Flash-0731 vào `report-admitted-models.ts` / policy (D34); ladder synthesis GLM → V3.2 → V4-Flash; chương: V3.2 primary với cửa sổ thời gian đủ (`pipeline-timeouts.ts`, `model-throughput.ts`), báo cáo tỷ lệ section theo model.
+2. Bước **summary + reviewer** mới `report-pipeline/claude-review.ts`: Anthropic API key nếu có → nếu không, Llama-3.3-70B-Turbo; reviewer chỉ trả flag JSON (uncited / contradiction / number_mismatch) đã được code kiểm, chỉ đánh dấu "unverified" hoặc cắt, không viết lại; timeout → giữ audit DeepInfra; không chặn giao.
+3. `ai_runs` ghi provider:model thật; cảnh báo trần chi DeepInfra từ 70 %; từ chối proposal Kimi; `anthropic-tier.ts` → claude-haiku-5-5 / claude-sonnet-5-5; sync-prices bỏ alert model không được phép.
+
+### Lane D — Email, consent, follow-up (agent D)
+
+1. Migration `leads`: `status`, `notes`, `topic`, `interest`, `name`, `follow_up_at`, `consent_at`, `updated_at` (sửa lỗi P1: `/api/admin/leads` đọc/ghi `status`/`notes` không tồn tại → danh sách admin rỗng).
+2. Contact/demo form: checkbox consent + interest; email xác nhận giao dịch cho người gửi; admin alert link đúng.
+3. Magic link + Google: checkbox opt-in (không tick sẵn) + interest → `recordMarketingConsent` method `magic_link` / `google`, version wording mới.
+4. `/admin/leads`: inbox hợp nhất (leads + tbr_leads + contact_unlock_requests), lọc theo interest/status, follow-up date, nút trả lời (mailto template), CSV export express-consent.
+
+### Lane E — Phiên chính
+
+Mint live Stripe Price (`mint-payg-v5.mjs --mode live --confirm-live`, founder yêu cầu "tạo stripe đồng bộ để thanh toán ngay"), set env, bật `payg_enabled` + giá display, apply migration, merge tuần tự, full vitest + tsc + lint, deploy `deploy-auto.sh` (chờ peer), review → test → fix sau mỗi deploy, UI/UX review (ui-ux-pro-max, light template), `qa:live`, Checkout Session live smoke (tạo rồi expire, không charge), QA nội bộ report mẫu bằng Claude, cập nhật SOT/ROADMAP/pricing docs.
+
+---
+
+## 4. Acceptance (go-live)
+
+- Guest + signed-in mua Full A$9.99 bằng thẻ sau review dialog; webhook idempotent; report 16 section + KPI + đối thủ + "valued as at" giao qua web + email PDF; ETA hiển thị từ lúc thanh toán; receipt có tax invoice + ABN.
+- Không còn copy "2 report miễn phí" (EN/VI, email, JSON-LD); không A$3 bán ra; legacy route khoá.
+- Pipeline lỗi → refund tự động + email; `ai_runs` đúng model; reviewer không chặn giao; chi phí/report ≤ US$0,15.
+- `/admin/leads` hiển thị status/notes/topic/interest; contact gửi email xác nhận; consent ghi đúng method.
+- tsc 0, lint 0 error, full vitest 0 fail, build, `qa:live` pass, Checkout Session live tạo được.
+
+## 5. Việc chỉ founder làm được
+
+1. Nâng trần chi DeepInfra (US$20/chu kỳ) hoặc bật auto top-up — trước khi quảng bá.
+2. (Tuỳ chọn) cấp `ANTHROPIC_API_KEY` để bước tóm tắt/review dùng Claude trong report khách hàng (D35); quyết định có giữ Claude CLI web search hiện đang chạy trong market research của report khách hàng.
+3. Mua 1 report thật A$9.99 bằng thẻ (canary end-to-end) rồi refund trong Stripe Dashboard nếu muốn.
+4. Chốt D31 sau 50 đơn / 13/02/2027.
