@@ -249,9 +249,9 @@ describe("readFreeReportMetrics — bounded, fail-soft, with the converted-to-pa
 
   it("a failed ledger read → the empty block with the cap; no client → the same", async () => {
     db.tables.free_report_grants = { error: { message: "boom" } };
-    expect(await readFreeReportMetrics({ now })).toMatchObject({ submitted: 0, cap: 50 });
+    expect(await readFreeReportMetrics({ now })).toMatchObject({ submitted: 0, cap: 0 });
     db.tables = { __none: {} };
-    expect(await readFreeReportMetrics({ now })).toMatchObject({ submitted: 0, unique_emails: 0, cap: 50 });
+    expect(await readFreeReportMetrics({ now })).toMatchObject({ submitted: 0, unique_emails: 0, cap: 0 });
   });
 
   it("the cached reader reuses the last value for 60 s", async () => {

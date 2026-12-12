@@ -69,7 +69,9 @@ function deps(over: Partial<FreeReportGateDeps> = {}): FreeReportGateDeps & { ca
   };
 }
 
-const guest = { user: null, honeypot: "", clientIp: "203.0.113.9", env: {} as NodeJS.ProcessEnv };
+// G37: the default cap is 0 (free reports off). The G25-C allowance tests run
+// with it switched back on through the env override.
+const guest = { user: null, honeypot: "", clientIp: "203.0.113.9", env: { FREE_REPORTS_DAILY_CAP: "50" } as NodeJS.ProcessEnv };
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -225,8 +227,39 @@ describe("the quote", () => {
   it("is the A$3 Trusted Business Report SKU from lane A's constant, and the workspace pay href", () => {
     expect(freeReportPayQuote()).toEqual({ sku: "sku_trust_report_5aud", amount_cents: 300, label: "A$3 inc. GST" });
     // G35 P5: flag ON quotes the Full PAYG tier from the view.
-    expect(freeReportPayQuote(PAYG_ON_VIEW)).toEqual({ sku: "report_full", amount_cents: 4900, label: "Full A$49 inc. GST" });
+    expect(freeReportPayQuote(PAYG_ON_VIEW)).toEqual({ sku: "report_full", amount_cents: 999, label: "Full A$9.99 inc. GST" });
     expect(freeReportPayQuote(PAYG_OFF_VIEW)).toEqual(freeReportPayQuote());
     expect(FREE_REPORT_PAY_HREF).toBe("/workspace/reports/business");
+  });
+});
+
+describe("G37 D31 — free reports off by default", () => {
+  const off = { ...guest, env: {} as NodeJS.ProcessEnv };
+
+  it("an unset cap answers the first-ever guest run with the pay path, reserving nothing", async () => {
+    const d = deps();
+    const r = await runFreeReportGate({ ...off, bodyEmail: "founder@example.com" }, d);
+    expect(r).toEqual({ allow: false, status: 200, reason: "free_allowance_used", used: 0 });
+    expect(d.calls.record).toEqual([]);
+  });
+
+  it("the pay answer quotes the Full Business Report at A$9.99 when PAYG is on", () => {
+    const quote = freeReportPayQuote(PAYG_ON_VIEW);
+    expect(quote.sku).toBe("report_full");
+    expect(quote.amount_cents).toBe(999);
+    expect(quote.label).toContain("A$9.99");
+  });
+
+  it("a signed-in founder with no plan entitlement is quoted too; admin and plan quota still bypass", async () => {
+    const user = { id: "u1", email: "member@example.com", plan: "founder_free" };
+    expect(await runFreeReportGate({ ...off, user, bodyEmail: undefined }, deps())).toMatchObject({ allow: false, reason: "free_allowance_used" });
+    expect(await runFreeReportGate({ ...off, user: { ...user, role: "admin" }, bodyEmail: undefined }, deps())).toMatchObject({ allow: true, path: "entitled" });
+    const entitled = deps({ entitlements: async () => ["report.premium"] });
+    expect(await runFreeReportGate({ ...off, user, bodyEmail: undefined }, entitled)).toMatchObject({ allow: true, path: "entitled" });
+  });
+
+  it("cap 0 wins over the per-network limit — nothing is free, so the answer is the quote, never a 429", async () => {
+    const d = deps({ ipToday: async () => 99 });
+    expect(await runFreeReportGate({ ...off, bodyEmail: "founder@example.com" }, d)).toMatchObject({ allow: false, status: 200, reason: "free_allowance_used" });
   });
 });
