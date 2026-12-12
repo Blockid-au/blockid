@@ -29,6 +29,7 @@ const TEMPLATES = [
   "lib/pilots/emails.ts",
   "lib/reseller/email-footer.ts",
   "lib/privacy/erasure-emails.ts",
+  "lib/email/contact-confirmation.ts",
 ];
 
 /** Dark hex values the templates used before G26 — none may come back. */

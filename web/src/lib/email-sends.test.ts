@@ -50,6 +50,7 @@ import {
   COMMERCIAL_FREQUENCY_CAP,
   MARKETING_CONSENT_CUTOFF,
   checkCommercialFrequencyCap,
+  classifyCommercialConsent,
   commercialSendGate,
   emailSendRow,
   evaluateFrequencyCap,
@@ -265,5 +266,21 @@ describe("EM06 — one-click unsubscribe URL", () => {
     expect(toOneClickUnsubscribeUrl("https://blockid.au/unsubscribe?email=a%40b.co")).toBeNull();
     expect(toOneClickUnsubscribeUrl("https://blockid.au/account/unsubscribe?u=1")).toBeNull();
     expect(toOneClickUnsubscribeUrl("not a url")).toBeNull();
+  });
+});
+
+describe("G37 D36 — classifyCommercialConsent (express vs assumed, export only)", () => {
+  it("an express grant is express; an account before the cut-over is assumed; else none", () => {
+    expect(classifyCommercialConsent({ expressConsentAt: "2026-12-12T00:00:00Z" })).toBe("express");
+    expect(classifyCommercialConsent({ accountCreatedAt: "2026-09-24T23:59:59Z" })).toBe("assumed");
+    expect(classifyCommercialConsent({ accountCreatedAt: MARKETING_CONSENT_CUTOFF })).toBe("none");
+    expect(classifyCommercialConsent({})).toBe("none");
+    expect(classifyCommercialConsent({ expressConsentAt: "garbage" })).toBe("none");
+  });
+
+  it("express beats assumed; an opt-out beats both", () => {
+    expect(classifyCommercialConsent({ expressConsentAt: "2026-12-12T00:00:00Z", accountCreatedAt: "2026-01-01T00:00:00Z" })).toBe("express");
+    expect(classifyCommercialConsent({ expressConsentAt: "2026-12-12T00:00:00Z", optedOut: true })).toBe("none");
+    expect(classifyCommercialConsent({ accountCreatedAt: "2026-01-01T00:00:00Z", optedOut: true })).toBe("none");
   });
 });

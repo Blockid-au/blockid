@@ -19,6 +19,8 @@ import { commercialPreferenceDefaults, ensureEmailPreferences } from "./email-pr
 import {
   MARKETING_CONSENT_LABEL,
   MARKETING_CONSENT_VERSION,
+  MARKETING_CONSENT_WORDINGS,
+  isKnownConsentVersion,
   type MarketingConsentMethod,
 } from "./email/marketing-consent-copy";
 
@@ -121,6 +123,14 @@ export interface MarketingConsentParams {
   method: MarketingConsentMethod;
   ip?: string | null;
   ua?: string | null;
+  /**
+   * G37 D36 — the wording the person saw. Defaults to the v1 signup wording;
+   * the contact form / magic link / Google pass FOLLOW_UP_CONSENT_VERSION. An
+   * unknown version falls back to v1 so a stored version always resolves.
+   */
+  version?: string;
+  /** G37 D36 — extra context stored on the consent_events row (e.g. `{ interest: "demo" }`). */
+  detail?: Record<string, unknown>;
 }
 
 /**
@@ -141,6 +151,8 @@ export async function recordMarketingConsent(params: MarketingConsentParams): Pr
   if (!params.granted) return false;
   const email = params.email.trim().toLowerCase();
   if (!email.includes("@")) return false;
+  const version = isKnownConsentVersion(params.version) ? params.version : MARKETING_CONSENT_VERSION;
+  const label = MARKETING_CONSENT_WORDINGS[version] ?? MARKETING_CONSENT_LABEL;
   let updated = false;
   try {
     const admin = getSupabaseAdmin();
@@ -154,7 +166,7 @@ export async function recordMarketingConsent(params: MarketingConsentParams): Pr
         ...flags,
         marketing_consent_at: now,
         marketing_consent_method: params.method,
-        marketing_consent_version: MARKETING_CONSENT_VERSION,
+        marketing_consent_version: version,
       })
       .eq("email", email);
     if (full.error) {
@@ -172,13 +184,13 @@ export async function recordMarketingConsent(params: MarketingConsentParams): Pr
       await recordConsent({
         user_id: params.userId,
         kind: "marketing",
-        disclaimer_version: MARKETING_CONSENT_VERSION,
-        disclaimer_hash: hashDisclaimerBody(MARKETING_CONSENT_LABEL),
+        disclaimer_version: version,
+        disclaimer_hash: hashDisclaimerBody(label),
         ip: params.ip ?? "",
         ua: params.ua ?? "",
         jurisdiction: "AU",
         granted: true,
-        detail: { method: params.method },
+        detail: { ...(params.detail ?? {}), method: params.method },
       });
     } catch (e) {
       console.error("[consent] marketing consent_events write failed", e instanceof Error ? e.message : e);

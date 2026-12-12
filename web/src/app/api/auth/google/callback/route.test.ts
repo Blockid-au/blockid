@@ -79,6 +79,12 @@ vi.mock("@/lib/iphash", () => ({
   clientIpFromHeaders: (h: Headers) => h.get("x-forwarded-for") ?? "0.0.0.0",
 }));
 
+const followUp = vi.hoisted(() => ({ record: vi.fn<(a: Record<string, unknown>) => Promise<void>>() }));
+vi.mock("@/lib/auth/follow-up-consent", async (orig) => {
+  const real = await orig<typeof import("@/lib/auth/follow-up-consent")>();
+  return { ...real, recordSignInFollowUp: (a: Record<string, unknown>) => followUp.record(a) };
+});
+
 import { GET } from "./route";
 
 const ENV_KEYS = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "NEXT_PUBLIC_SITE_URL"] as const;
@@ -344,5 +350,40 @@ describe("GET /api/auth/google/callback — happy path", () => {
     const res = await run(`?code=c&state=${st.state}`);
     expect(loc(res).origin).toBe("https://blockid.au");
     expect(loc(res).pathname).toBe("/dashboard");
+  });
+});
+
+describe("GET /api/auth/google/callback — follow-up consent (G37 D36)", () => {
+  beforeEach(() => {
+    followUp.record.mockReset().mockResolvedValue(undefined);
+  });
+
+  function armWithFollowUp(interest: string | null): string {
+    const st = createGoogleOAuthState("/dashboard", Date.now(), interest ? { interest } : null);
+    jar.get.set("blockid_google_oauth", sealGoogleOAuthState(st));
+    return st.state;
+  }
+
+  it("the sealed choice is recorded after a successful sign-in (method google)", async () => {
+    const nonce = armWithFollowUp("demo");
+    const res = await run(`?code=abc&state=${nonce}`);
+    expect(res.status).toBe(302);
+    expect(followUp.record).toHaveBeenCalledTimes(1);
+    expect(followUp.record.mock.calls[0]![0]).toMatchObject({ user: { id: "u1" }, method: "google", choice: { interest: "demo" } });
+  });
+
+  it("no choice sealed → nothing recorded; a failed exchange → nothing recorded", async () => {
+    let nonce = armWithFollowUp(null);
+    await run(`?code=abc&state=${nonce}`);
+    nonce = armWithFollowUp("demo");
+    google.getToken.mockRejectedValueOnce(Object.assign(new Error("invalid_grant"), { response: { data: { error: "invalid_grant" } } }));
+    await run(`?code=abc&state=${nonce}`);
+    expect(followUp.record).not.toHaveBeenCalled();
+  });
+
+  it("an unknown interest in the sealed state falls back to demo (closed set)", async () => {
+    const nonce = armWithFollowUp("<script>");
+    await run(`?code=abc&state=${nonce}`);
+    expect(followUp.record.mock.calls[0]![0]).toMatchObject({ choice: { interest: "demo" } });
   });
 });

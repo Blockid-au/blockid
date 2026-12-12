@@ -203,6 +203,25 @@ describe("erasure map ↔ live-schema fixture", () => {
     expect(sql).toMatch(/NOT EXISTS \(SELECT 1 FROM information_schema\.columns/);
     expect(sql).toMatch(/'table_or_column_missing'/);
   });
+
+  it("G37 D36: lead / investor-interest rows lose name, message, notes and consent stamp, not only the address", () => {
+    const extra = (t: string, c: string) => NON_FK_EXTRAS.find((x) => x.table === t && x.column === c && x.by === "email");
+    const leads = extra("leads", "email");
+    expect(leads).toMatchObject({ mode: "anonymise" });
+    for (const frag of ["email = {anon_email}", "name = NULL", "notes = NULL", "payload = '{}'::jsonb", "consent_at = NULL", "consent_method = NULL"]) {
+      expect(leads!.scrub, frag).toContain(frag);
+    }
+    // aggregate funnel columns are kept on purpose
+    for (const kept of ["topic", "interest", "status", "source"]) expect(leads!.scrub).not.toMatch(new RegExp(`\\b${kept} =`));
+    const tbr = extra("tbr_leads", "investor_email");
+    expect(tbr).toMatchObject({ mode: "anonymise" });
+    for (const frag of ["investor_email = {anon_email}", "investor_name = NULL", "investor_firm = NULL", "investor_role = NULL", "message = NULL"]) {
+      expect(tbr!.scrub, frag).toContain(frag);
+    }
+    expect(extra("contact_unlock_requests", "founder_email")).toMatchObject({ mode: "anonymise", scrub: "founder_email = {anon_email}" });
+    // the re-emission refuses to run before 0480 created the scrubbed columns
+    expect(sql).toMatch(/0481 requires pending-authority\/0480_g37_leads_followup\.sql first/);
+  });
 });
 
 describe("erasure migration ↔ map parity", () => {

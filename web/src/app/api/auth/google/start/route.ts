@@ -14,6 +14,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { absoluteSiteUrl } from "@/lib/site-url";
 import { safeNextPath } from "@/lib/security/safe-redirect";
+import { normaliseInterest } from "@/lib/email/marketing-consent-copy";
 import {
   buildGoogleAuthorizeUrl,
   createGoogleOAuthState,
@@ -43,7 +44,13 @@ export async function GET(request: Request) {
     return backToLogin("not_configured", next);
   }
 
-  const state = createGoogleOAuthState(next);
+  // G37 D36 — `?follow_up=1&interest=demo` from the login page's unticked
+  // "Keep me posted" box. Sealed into the state; recorded after sign-in only.
+  const followUp =
+    searchParams.get("follow_up") === "1"
+      ? { interest: normaliseInterest(searchParams.get("interest")) ?? "demo" }
+      : null;
+  const state = createGoogleOAuthState(next, Date.now(), followUp);
   let sealed: string;
   try {
     sealed = sealGoogleOAuthState(state);
