@@ -27,6 +27,7 @@ import { AnalyzeCostModal, type CostRow } from "./analyze-cost-modal";
 import { SavedAnalysisPanel } from "./saved-analysis-panel";
 import { FreeSummaryPanel } from "./free-summary-panel";
 import { LEGACY_REPORT_CENTS, PAYG_OFF_VIEW, audFromCents, tierPriceLabel, type PaygView } from "@/lib/pricing/payg-copy";
+import { FULL_REPORT_PRODUCT_NAME } from "@/lib/pricing/full-report-offer";
 import { FreeReportEmailPanel, type FreeReportEmailError } from "./free-report-email-panel";
 import { FreeReportPayPanel, type FreeReportCreditQuote, type FreeReportPayQuote } from "./free-report-pay-panel";
 import { ArtefactGatePanel } from "./artefact-gate-panel";
@@ -117,11 +118,12 @@ export function fillFreeReportLine(template: string, tokens: Record<string, stri
 
 /**
  * Guest paid-report copy (G35 P5). Flag OFF → today's legacy one-off wording,
- * byte-identical; flag ON (D26) → the PAYG tier (Snapshot / Full, default
- * Full) at the view's display price. Copy only — the request / checkout path
- * is unchanged. Pure; pinned by analyze-root.test.tsx.
+ * byte-identical; flag ON → the one public offer, the Full Business Report
+ * at the view's display price (G37 D33: Snapshot is no longer sold, so a
+ * stale `?payg=snapshot` link reads as Full). Pure; pinned by
+ * analyze-root.test.tsx.
  */
-export function guestPaidCopy(view: PaygView, tier: "snapshot" | "full" = "full") {
+export function guestPaidCopy(view: PaygView, _tier: "snapshot" | "full" = "full") {
   if (!view.enabled) {
     const price = audFromCents(LEGACY_REPORT_CENTS);
     return {
@@ -135,16 +137,16 @@ export function guestPaidCopy(view: PaygView, tier: "snapshot" | "full" = "full"
       quoteLabel: null as string | null,
     };
   }
-  const tierName = tier === "snapshot" ? "Snapshot" : "Full";
-  const price = tierPriceLabel(view, tier);
+  const tierName = FULL_REPORT_PRODUCT_NAME;
+  const price = tierPriceLabel(view, "full");
   return {
-    banner: `Paid report · ${tierName} ${price} inc. GST · emailed as a PDF`,
-    cta: `Continue — ${tierName} report ${price}`,
-    title: `Your ${tierName} report — ${price}`,
-    oneOff: `One-off ${tierName} report ${price} inc. GST`,
+    banner: `${tierName} · ${price} inc. GST · e-mailed as a PDF`,
+    cta: `Continue — ${tierName} ${price}`,
+    title: `Your ${tierName} — ${price}`,
+    oneOff: `One-off ${tierName} ${price} inc. GST`,
     checkoutPrice: price,
     tierName: tierName as string | undefined,
-    tier: tier as "snapshot" | "full" | undefined,
+    tier: "full" as "snapshot" | "full" | undefined,
     quoteLabel: `${tierName} ${price} inc. GST` as string | null,
   };
 }
@@ -165,6 +167,10 @@ interface AnalyzeRootProps {
    * the 401 signal from /api/svi/report-estimate.
    */
   authenticated?: boolean;
+  /** G37: the signed-in account's address — the card checkout sends the report and receipt there. */
+  accountEmail?: string;
+  /** G37: review-dialog language. */
+  locale?: "en" | "vi";
   /**
    * `?q=` from the homepage hero — the text or URL the visitor already typed.
    * When present the analysis runs against it on mount so nobody is asked to
@@ -351,31 +357,46 @@ function xhrPost(url: string, body: FormData, onUpload: (loaded: number, total: 
 
 /**
  * Which guest SKU (if any) this submission can be sold as. The guest API
- * (`/api/guest-analysis/create-order`) only accepts `pitch_file` and
- * `website_url` — a typed idea has no A$3 SKU, so it stays on the free /
- * credits path.
+ * (`/api/guest-analysis/create-order`) accepts `pitch_file` and
+ * `website_url`; G37 adds `description` (a typed idea, sold as the Full
+ * Business Report) when payg_enabled is on — with the flag OFF a typed idea
+ * has no A$3 SKU and stays on the free / credits path.
  */
 export function guestInputTypeFor(
   intake: IntakeResult | null,
   sub: SmartIntakeSubmission | null,
+  opts: { payg?: boolean } = {},
 ): GuestInputType | null {
   if (!intake) return null;
   if (intake.inputKind === "pitch_deck" && sub?.file) return "pitch_file";
   if (intake.inputKind === "website" && guestUrlFor(intake, sub)) {
     return "website_url";
   }
+  if (opts.payg && guestDescriptionFor(intake, sub)) return "description";
   return null;
 }
 
 /**
- * G25-C: the guest SKU from the SUBMISSION alone — on the third run the
- * server never classified the input (`free_allowance_used` runs nothing),
- * so the pay panel decides from what the visitor handed over.
+ * G25-C: the guest SKU from the SUBMISSION alone — when the gate answers
+ * "pay" the server never classified the input (it runs nothing), so the pay
+ * panel decides from what the visitor handed over. G37: typed text is
+ * sellable as `description` when payg_enabled is on.
  */
-export function guestInputTypeForSubmission(sub: SmartIntakeSubmission | null): GuestInputType | null {
+export function guestInputTypeForSubmission(
+  sub: SmartIntakeSubmission | null,
+  opts: { payg?: boolean } = {},
+): GuestInputType | null {
   if (!sub) return null;
   if (sub.file) return "pitch_file";
-  return guestUrlFor(null, sub) ? "website_url" : null;
+  if (guestUrlFor(null, sub)) return "website_url";
+  return opts.payg && guestDescriptionFor(null, sub) ? "description" : null;
+}
+
+/** G37: the typed description to sell (never a bare URL; the server validates length). */
+export function guestDescriptionFor(intake: IntakeResult | null, sub: SmartIntakeSubmission | null): string {
+  const text = (sub?.text ?? intake?.rawText ?? "").trim();
+  if (!text || guestUrlFor(null, { variant: "idea", text } as SmartIntakeSubmission)) return "";
+  return text;
 }
 
 /** Best-effort recovery of the site URL the visitor supplied. */
@@ -399,6 +420,8 @@ export function AnalyzeRoot({
   paygTier = "full",
   freeReportCopy,
   authenticated,
+  accountEmail,
+  locale = "en",
   initialQuery,
   initialKind,
   resumedFromSignup = false,
@@ -804,7 +827,7 @@ export function AnalyzeRoot({
   const isAnonymous =
     authenticated === false ||
     (authenticated === undefined && estimate?.signInRequired === true);
-  const guestInputType = guestInputTypeFor(intake, submission);
+  const guestInputType = guestInputTypeFor(intake, submission, { payg: payg.enabled });
   const guestSellable = tier === "paid" && isAnonymous && !!guestInputType;
 
   /** Confirm modal → guest checkout, or advance to the live variant panel. */
@@ -888,7 +911,9 @@ export function AnalyzeRoot({
   if (phase === "pay") {
     // G25-C — the third run: the quote. The server ran nothing and charged
     // nothing; the price is on screen before any checkout exists.
-    const sellable = guestInputTypeForSubmission(submission);
+    const sellable = guestInputTypeForSubmission(submission, { payg: payg.enabled });
+    // G37: a signed-in founder may pay by card too (account address, locked).
+    const cardForAccount = authenticated === true && payg.enabled && Boolean(sellable);
     return (
       <div className="flex w-full flex-col items-center gap-3">
         <FreeReportPayPanel
@@ -918,18 +943,23 @@ export function AnalyzeRoot({
           authenticated={authenticated === true}
           guestSellable={Boolean(sellable)}
           onGuestCheckout={sellable ? () => setGuestCheckoutOpen(true) : undefined}
+          onCardCheckout={cardForAccount ? () => setGuestCheckoutOpen(true) : undefined}
           onEdit={handleReset}
         />
-        {sellable && (
+        {sellable && (authenticated !== true || cardForAccount) && (
           <GuestPaidCheckout
             open={guestCheckoutOpen}
             onClose={() => setGuestCheckoutOpen(false)}
             inputType={sellable}
             file={submission?.file ?? null}
             url={guestUrlFor(null, submission)}
-            initialEmail={reportEmail ?? undefined}
+            description={sellable === "description" ? guestDescriptionFor(null, submission) : undefined}
+            initialEmail={(authenticated === true ? accountEmail : reportEmail) ?? undefined}
+            emailLocked={authenticated === true && Boolean(accountEmail)}
             priceLabel={paidCopy.checkoutPrice}
             initialTier={paidCopy.tier}
+            locale={locale}
+            onEdit={handleReset}
           />
         )}
       </div>
@@ -1007,9 +1037,7 @@ export function AnalyzeRoot({
           </div>
         )}
         <p className="text-[11px] uppercase tracking-wider text-tertiary">
-          {tier === "paid"
-            ? paidCopy.banner
-            : "Your first two business reports are free · e-mailed as a PDF"}
+          {tier === "paid" ? paidCopy.banner : freeReportCopy.intakeBanner}
         </p>
       </div>
     );
@@ -1068,8 +1096,12 @@ export function AnalyzeRoot({
           inputType={guestInputType}
           file={submission?.file ?? null}
           url={guestUrlFor(intake, submission)}
+          description={guestInputType === "description" ? guestDescriptionFor(intake, submission) : undefined}
+          initialEmail={reportEmail ?? undefined}
           priceLabel={paidCopy.checkoutPrice}
           initialTier={paidCopy.tier}
+          locale={locale}
+          onEdit={handleReset}
         />
       )}
 

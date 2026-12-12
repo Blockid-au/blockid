@@ -132,7 +132,8 @@ function freeReportCopyBase(k: (key: string) => string, locale: "en" | "vi", cou
       creditsError: k("free_report.pay.credits_error"),
       topupCta: k("free_report.pay.topup_cta"),
       recheckCta: k("free_report.pay.recheck_cta"),
-      cardCta: fill(k("free_report.pay.card_cta"), { price }),
+      // The button carries the bare amount ("Pay A$9.99 by card"); GST is on the quote line.
+      cardCta: fill(k("free_report.pay.card_cta"), { price: price.replace(/ inc\. GST$/, "") }),
     },
     ipLimit: fill(k("free_report.ip_limit"), { limit: FREE_REPORTS_PER_IP_PER_DAY }),
     intakeBanner: k("free_report.intake_banner"),

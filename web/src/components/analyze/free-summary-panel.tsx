@@ -291,7 +291,7 @@ export function FreeSummaryPanel({
           data-testid="analyze-free-summary-upgrade"
         >
           {payg.enabled
-            ? `Later decks or sites: a single report is ${reportFromLabel(payg)}`
+            ? `Later decks or sites: a Full Business Report is ${reportFromLabel(payg)}`
             : `Later decks or sites: the Trusted Business Report is ${audFromCents(LEGACY_REPORT_CENTS)}`}
         </Link>
         .
