@@ -107,20 +107,23 @@
   },
   {
     "id": "guest-full-report-delivery",
-    "claim": "A guest Full report (all 16 sections) is usually ready in about ten minutes after payment (Pricing v5, payg_enabled only).",
+    "claim": "The Full Business Report (G37, payg_enabled only) is usually ready in about 5 minutes after payment, at most 10.",
     "class": "observed",
-    "value": "about 10 minutes",
-    "source": "src/lib/guest-analysis/full-report.ts → src/lib/analyses/first-analysis/report-v2-job.ts (background run budget src/lib/report-pipeline/pipeline-timeouts.ts: 420 s deadline + intake); stage-timeline ETAs",
+    "value": "about 5 minutes (at most 10)",
+    "source": "src/lib/pricing/full-report-offer.ts FULL_REPORT_WAIT_MINUTES {typical: 5, max: 10} -> src/lib/guest-analysis/full-report.ts -> src/lib/analyses/first-analysis/report-v2-job.ts (run budget src/lib/report-pipeline/pipeline-timeouts.ts: 420 s deadline + intake); stage-timeline ETAs",
     "surfaces": [
+      "/one-click-report",
       "/one-click-report/success",
-      "/analyze"
+      "/analyze",
+      "/"
     ],
-    "reviewed": "2026-10-20",
+    "reviewed": "2026-12-12",
     "patterns": [
-      "10 minutes",
-      "about 10 minutes"
+      "5 minutes",
+      "about 5 minutes",
+      "10 minutes"
     ],
-    "note": "Copy says \"usually\" / \"about\" — the run deadline plus intake, never a promise. Shown only while payg_enabled is ON."
+    "note": "Copy says \"usually\" / \"about\" and names the 10-minute ceiling — the run deadline plus intake, never a promise. Shown only while payg_enabled is ON. G37 removed the Snapshot row (not on sale)."
   },
   {
     "id": "report-length-pages",
@@ -152,22 +155,6 @@
     "reviewed": "2026-09-20",
     "patterns": [
       "within 14 days"
-    ]
-  },
-  {
-    "id": "snapshot-one-page",
-    "claim": "The Snapshot report (Pricing v5 PAYG, shown only with payg_enabled on) is a one-page PDF.",
-    "class": "proven",
-    "value": "1 page",
-    "source": "src/lib/pricing/v5-payg.ts PAYG_SKUS.report_snapshot.included (\"1-page PDF\"), docs/pricing-v5-plan.md §6.1",
-    "surfaces": [
-      "/",
-      "/one-click-report",
-      "/pricing"
-    ],
-    "reviewed": "2026-10-20",
-    "patterns": [
-      "1 page"
     ]
   },
   {

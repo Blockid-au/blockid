@@ -195,11 +195,11 @@ describe("PUT /api/admin/platform-config — G35 P1 Pricing v5 PAYG validation",
     expect(savedCfg).toEqual({ payg_enabled: true, payg_full_cents: 5900 });
   });
 
-  it("400s when a display price breaks Snapshot < Full < Verified against the CURRENT config (partial patch)", async () => {
-    const res = await PUT(putReq({ payg_snapshot_cents: 4900 }));
+  it("400s when a display price breaks Full < Verified against the CURRENT config (partial patch; G37 D33 — Snapshot is not sold, so it is not ordered)", async () => {
+    const res = await PUT(putReq({ payg_full_cents: 14900 }));
     expect(res.status).toBe(400);
     const body = await json(res);
-    expect(body.error).toMatch(/Snapshot < Full < Verified/);
+    expect(body.error).toMatch(/Full < Verified/);
     expect(mocks.savePlatformConfig).not.toHaveBeenCalled();
   });
 

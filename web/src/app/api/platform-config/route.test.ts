@@ -115,7 +115,7 @@ describe("GET /api/platform-config", () => {
     const { body } = await callGet();
     expect(body.payg_enabled).toBe(false);
     expect(body.payg_snapshot_cents).toBe(1900);
-    expect(body.payg_full_cents).toBe(4900);
+    expect(body.payg_full_cents).toBe(999); // G37 D31
     expect(body.payg_verified_cents).toBe(14900);
     expect(body.verified_sla_business_days).toBe(2);
   });

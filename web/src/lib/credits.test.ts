@@ -106,9 +106,9 @@ describe("FEATURE_COSTS", () => {
     expect(FEATURE_COSTS.listing_readiness_pdf).toBe(1);
   });
 
-  it("G35 P1 (D27): pins the Pricing v5 PAYG credit costs — Snapshot 19, Full 49, no Verified key (card-only)", () => {
+  it("G35 P1 (D27) / G37 D31: pins the PAYG credit costs — Snapshot 19 (not sold), Full 10, no Verified key (card-only)", () => {
     expect(FEATURE_COSTS.report_snapshot).toBe(19);
-    expect(FEATURE_COSTS.report_full).toBe(49);
+    expect(FEATURE_COSTS.report_full).toBe(10);
     expect(FEATURE_COSTS.report_verified).toBeUndefined();
   });
 

@@ -79,10 +79,10 @@ export interface PlatformConfig {
   // the founder flips it in wave P5). Validated by `validatePaygConfig()`.
   payg_enabled: boolean;               // false = PAYG hidden, checkout refused
   payg_snapshot_cents: number;         // 1900 = A$19 Snapshot
-  payg_full_cents: number;             // 4900 = A$49 Full
+  payg_full_cents: number;             // 999 = A$9.99 Full Business Report (G37 D31)
   payg_verified_cents: number;         // 14900 = A$149 Verified
   verified_sla_business_days: number;  // 2 = Verified delivered within 2 Sydney business days (D29)
-  payg_verified_max_open: number;      // 5 = Verified hidden while ≥ 5 orders are in review (D29)
+  payg_verified_max_open: number;      // 0 = Verified not sold (G37 D33 default); N > 0 = hidden while ≥ N orders are in review (D29)
 
   // ── Referral ────────────────────────────────────────────────────────────────
   referral_credits: number;         // credits granted per referral
