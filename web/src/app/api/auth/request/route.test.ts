@@ -330,3 +330,41 @@ describe("POST /api/auth/request — email side-effect", () => {
     expect(call?.to).toBe("a@b.co");
   });
 });
+
+// -----------------------------------------------------------------------------
+// G37 D36 — optional "Keep me posted" box on the magic-link form
+// -----------------------------------------------------------------------------
+
+describe("POST /api/auth/request — follow-up consent (G37 D36)", () => {
+  it("a ticked box is stored in pendingPayload with the v2 wording + a nonce, and the nonce cookie binds this browser", async () => {
+    const res = await POST(req({ email: "jo@acme.io", intent: "login", followUp: { consent: true, interest: "report" } }));
+    expect(res.status).toBe(200);
+    const pp = mocks.requestMagicLinkMock.mock.calls[0]![0].pendingPayload as Record<string, unknown>;
+    const fu = pp.followUpConsent as { interest: string; version: string; nonce: string };
+    expect(fu).toMatchObject({ interest: "report", version: "2026-12-12.v2" });
+    expect(fu.nonce.length).toBeGreaterThanOrEqual(20);
+    const cookie = res.headers.get("set-cookie") ?? "";
+    expect(cookie).toContain(`blockid_followup=${fu.nonce}`);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Path=\/auth\/verify/);
+  });
+
+  it("an unticked box (or a non-boolean consent) stores nothing and sets no cookie", async () => {
+    const res = await POST(req({ email: "jo@acme.io", intent: "login", followUp: { consent: "true", interest: "demo" } }));
+    const pp = mocks.requestMagicLinkMock.mock.calls[0]![0].pendingPayload as Record<string, unknown>;
+    expect(pp).not.toHaveProperty("followUpConsent");
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("a client cannot smuggle followUpConsent through pendingPayload", async () => {
+    await POST(
+      req({
+        email: "jo@acme.io",
+        intent: "login",
+        pendingPayload: { referralCode: "R1", followUpConsent: { interest: "demo", version: "x", nonce: "attacker" } },
+      }),
+    );
+    const pp = mocks.requestMagicLinkMock.mock.calls[0]![0].pendingPayload as Record<string, unknown>;
+    expect(pp).toEqual({ referralCode: "R1" });
+  });
+});

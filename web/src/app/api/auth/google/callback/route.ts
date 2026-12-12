@@ -37,6 +37,7 @@ import {
   logGoogleAuthFailure,
   verifyGoogleIdToken,
 } from "@/lib/auth/google-login";
+import { parseFollowUp, recordSignInFollowUp } from "@/lib/auth/follow-up-consent";
 
 export const dynamic = "force-dynamic";
 
@@ -134,6 +135,13 @@ export async function GET(request: Request) {
 
   const done = await completeGoogleLogin(verified.profile, request, "redirect");
   if (!done.ok) return backToLogin(done.code, next);
+
+  // G37 D36 — the sealed "Keep me posted" choice, recorded now that the
+  // sign-in succeeded (never before, never for anything else).
+  const followUp = opened.state.followUp ? parseFollowUp({ consent: true, interest: opened.state.followUp.interest }) : null;
+  if (followUp) {
+    await recordSignInFollowUp({ user: done.user, method: "google", choice: followUp, request });
+  }
 
   const target = new URL(absoluteSiteUrl(next ?? done.redirect));
   target.searchParams.set("logged_in", "true");

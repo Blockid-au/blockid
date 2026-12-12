@@ -139,7 +139,8 @@ async function POST_handler(
     lead: { id: leadId, name, email, firm, role, interest, message, country },
   });
 
-  // Wave 31c — investor-facing drip Step 1 (T+0 acknowledgement).
+  // Wave 31c — investor-facing drip Step 1 (T+0 acknowledgement). G37 D36:
+  // paused by default with the rest of the drip (investorDripEnabled()).
   // Fire-and-forget; sendStep1 is fail-soft and gates on investor_unsubscribes.
   void sendStep1({
     leadId,

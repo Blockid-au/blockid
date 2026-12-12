@@ -38,6 +38,12 @@ export interface GoogleOAuthState {
   next: string | null;
   /** Issued-at, unix seconds. */
   iat: number;
+  /**
+   * G37 D36 — the optional "Keep me posted" box (interest), sealed with the
+   * state so it is bound to this CSRF-checked round trip. Absent / null = no
+   * consent. Recorded by the callback only after the sign-in succeeded.
+   */
+  followUp?: { interest: string } | null;
 }
 
 type StateEnv = Record<string, string | undefined>;
@@ -69,12 +75,14 @@ export function pkceChallenge(verifier: string): string {
 export function createGoogleOAuthState(
   next: string | null | undefined,
   now: number = Date.now(),
+  followUp: { interest: string } | null = null,
 ): GoogleOAuthState {
   return {
     state: b64url(randomBytes(24)),
     codeVerifier: b64url(randomBytes(48)), // 64 chars — inside the 43–128 window
     next: safeNextPath(next, "") || null,
     iat: Math.floor(now / 1000),
+    ...(followUp ? { followUp: { interest: followUp.interest } } : {}),
   };
 }
 
@@ -130,6 +138,8 @@ export function openGoogleOAuthState(
   const nowSec = Math.floor((opts.now ?? Date.now()) / 1000);
   const ttl = opts.ttlSec ?? GOOGLE_OAUTH_STATE_TTL_SEC;
   if (p.iat > nowSec + 60 || nowSec - p.iat > ttl) return { ok: false, reason: "expired" };
+  const fu = p.followUp as { interest?: unknown } | null | undefined;
+  const followUp = fu && typeof fu === "object" && typeof fu.interest === "string" ? { interest: fu.interest } : null;
   return {
     ok: true,
     state: {
@@ -137,6 +147,7 @@ export function openGoogleOAuthState(
       codeVerifier: p.codeVerifier,
       next: safeNextPath(p.next, "") || null,
       iat: p.iat,
+      ...(followUp ? { followUp } : {}),
     },
   };
 }

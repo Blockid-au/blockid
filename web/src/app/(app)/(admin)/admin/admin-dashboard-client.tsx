@@ -325,9 +325,9 @@ export function AdminDashboardClient({
               highlight: true,
             },
             {
-              href: "/admin/sales",
-              label: "Sales Pipeline",
-              desc: "CRO lead tracking — view, update status, and export CSV",
+              href: "/admin/leads",
+              label: "Leads inbox",
+              desc: "Contact / demo requests + follow-up — status, notes, express-consent CSV",
               highlight: true,
             },
             {

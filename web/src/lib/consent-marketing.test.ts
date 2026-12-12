@@ -37,7 +37,13 @@ vi.mock("./email-preferences", () => ({
 }));
 
 import { hashDisclaimerBody, recordMarketingConsent } from "./consent";
-import { MARKETING_CONSENT_LABEL, MARKETING_CONSENT_VERSION } from "./email/marketing-consent-copy";
+import {
+  FOLLOW_UP_CONSENT_LABEL,
+  FOLLOW_UP_CONSENT_VERSION,
+  MARKETING_CONSENT_LABEL,
+  MARKETING_CONSENT_VERSION,
+  MARKETING_CONSENT_WORDINGS,
+} from "./email/marketing-consent-copy";
 
 beforeEach(() => {
   updates.length = 0;
@@ -96,5 +102,30 @@ describe("recordMarketingConsent", () => {
   it("never throws when the database is unavailable", async () => {
     configured = false;
     await expect(recordMarketingConsent({ email: "a@b.co", userId: "u", granted: true, method: "signup_card" })).resolves.toBe(false);
+  });
+
+  it("G37 D36: the follow-up wording v2 stamps its own version + hash, with the interest in detail", async () => {
+    await recordMarketingConsent({
+      email: "a@b.co",
+      userId: "u-2",
+      granted: true,
+      method: "magic_link",
+      version: FOLLOW_UP_CONSENT_VERSION,
+      detail: { interest: "demo" },
+    });
+    expect(updates[0].payload).toMatchObject({ marketing_consent_method: "magic_link", marketing_consent_version: FOLLOW_UP_CONSENT_VERSION });
+    const row = inserts.find((i) => i.table === "consent_events")!.payload;
+    expect(row).toMatchObject({
+      disclaimer_version: FOLLOW_UP_CONSENT_VERSION,
+      disclaimer_hash: hashDisclaimerBody(FOLLOW_UP_CONSENT_LABEL),
+      detail: { interest: "demo", method: "magic_link" },
+    });
+  });
+
+  it("G37 D36: an unknown version falls back to v1 (a stored version always resolves to a wording)", async () => {
+    await recordMarketingConsent({ email: "a@b.co", granted: true, method: "google", version: "made-up" });
+    expect(updates[0].payload.marketing_consent_version).toBe(MARKETING_CONSENT_VERSION);
+    // both wordings stay registered — v1 is still in use on signup / register / /analyze
+    expect(Object.keys(MARKETING_CONSENT_WORDINGS)).toEqual([MARKETING_CONSENT_VERSION, FOLLOW_UP_CONSENT_VERSION]);
   });
 });
