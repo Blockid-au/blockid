@@ -267,6 +267,9 @@ export interface CommercialConsentFacts {
   accountCreatedAt?: string | null;
   /** email_preferences.unsubscribed_all, or a suppression (hard bounce / complaint). */
   optedOut?: boolean;
+  /** email_preferences.marketing_consent_method / _version — display only. */
+  expressMethod?: string | null;
+  expressVersion?: string | null;
 }
 
 export function classifyCommercialConsent(facts: CommercialConsentFacts): CommercialConsentKind {
@@ -296,18 +299,22 @@ export async function commercialConsentFacts(
       const chunk = norm.slice(i, i + 200);
       const prefs = await sb
         .from("email_preferences")
-        .select("email, marketing_consent_at, unsubscribed_all, suppressed_reason")
+        .select("email, marketing_consent_at, marketing_consent_method, marketing_consent_version, unsubscribed_all, suppressed_reason")
         .in("email", chunk);
       if (!prefs.error) {
         for (const r of (prefs.data ?? []) as Array<{
           email: string;
           marketing_consent_at?: string | null;
+          marketing_consent_method?: string | null;
+          marketing_consent_version?: string | null;
           unsubscribed_all?: boolean | null;
           suppressed_reason?: string | null;
         }>) {
           const f = out.get(r.email.toLowerCase());
           if (!f) continue;
           f.expressConsentAt = r.marketing_consent_at ?? null;
+          f.expressMethod = r.marketing_consent_method ?? null;
+          f.expressVersion = r.marketing_consent_version ?? null;
           f.optedOut = Boolean(r.unsubscribed_all) || Boolean(r.suppressed_reason);
         }
       } else {
