@@ -204,14 +204,14 @@ describe("/workspace/funding (T0244)", { timeout: 20_000 }, () => {
     expect(out).toContain('data-surface="funding_directory"');
   });
 
-  it("free founder with payg_enabled ON (G35 P5, D25): hint + intake line quote A$19 / 19 credits", async () => {
+  it("free founder with payg_enabled ON (G35 P5, D25): hint + intake line quote A$9.99 / 10 credits (G37)", async () => {
     const { PAYG_ON_VIEW } = await import("@/lib/pricing/payg-copy");
     payg.view = PAYG_ON_VIEW;
     canMock.mockResolvedValue(false);
     const out = await html();
-    expect(out).toContain("<strong>A$19</strong>");
-    expect(out).toContain("(19 credits) per run");
-    expect(out).toContain("The preview is free — the full report is A$19 (19 credits) or included in Starter.");
+    expect(out).toContain("<strong>A$9.99</strong>");
+    expect(out).toContain("(10 credits) per run");
+    expect(out).toContain("The preview is free — the full report is A$9.99 (10 credits) or included in Starter.");
     expect(out).not.toContain("<strong>A$3</strong>");
     expect(out).not.toContain("(3 credits)");
   });

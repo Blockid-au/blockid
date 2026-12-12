@@ -106,12 +106,12 @@ describe("MoneyRadarTile — five states (D-2)", () => {
     expect(out).toContain('href="/signup?plan=founder_starter&amp;trial=1&amp;from=tile"');
   });
 
-  it("free_previewed with payg_enabled ON (G35 P5, D25): Unlock full report A$19 (EN + VI)", async () => {
+  it("free_previewed with payg_enabled ON (G35 P5, D25): Unlock full report A$9.99 (EN + VI)", async () => {
     const out = await html(base({ state: "free_previewed", top3: TOP3, next_deadlines: DEADLINES.slice(1) }), { view: PAYG_ON_VIEW });
-    expect(out).toContain("Unlock full report A$19");
+    expect(out).toContain("Unlock full report A$9.99");
     expect(out).not.toContain("Unlock full report A$3");
     const outVi = await html(base({ state: "free_previewed", top3: TOP3 }), { view: PAYG_ON_VIEW, messages: vi as Record<string, string> });
-    expect(outVi).toContain("Mở khóa báo cáo đầy đủ A$19");
+    expect(outVi).toContain("Mở khóa báo cáo đầy đủ A$9.99");
     expect(outVi).not.toContain("{fundingPrice}");
   });
 

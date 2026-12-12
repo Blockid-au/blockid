@@ -255,7 +255,7 @@ describe("/workspace/evaluations", () => {
     paygState.enabled = true;
     try {
       out = await html();
-      expect(out).toContain("Full A$49 report · re-score 1 credit");
+      expect(out).toContain("Full A$9.99 report · re-score 1 credit");
       expect(out).not.toContain("re-score A$1");
     } finally {
       paygState.enabled = false;
