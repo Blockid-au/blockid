@@ -97,6 +97,7 @@ import { primeComparables } from "@/lib/valuation/comparables-repo.server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { supabaseChapterCache, type ChapterCache, type ChapterCacheDb } from "./chapter-cache";
 import { applyConsistencyGates } from "./consistency-gates";
+import { reviewReport, type ReviewerCall } from "./report-reviewer";
 import { executiveFromChapters, fromAssembledReport, inferPhase, type MoneyOnTableInput } from "@/lib/report-v2/adapter";
 import { structureExecutive, ensureExecutiveStructured, withoutUnavailableValuationProse } from "@/lib/report-v2/executive-structure";
 import { dispatchExecutiveSummary, executiveOutputContract } from "./executive-summary";
@@ -506,6 +507,8 @@ export interface OrchestratorInput {
    * fully-degraded path (no `fully_degraded` alert for a deleted owner).
    */
   cancellation?: RunCancellation;
+  /** G37 D35: cross-family reviewer transport (DeepInfra Llama-3.3-70B-Turbo) — absent → no review pass. */
+  reviewCall?: ReviewerCall | null;
 }
 
 function w4Enabled(): boolean {
@@ -833,6 +836,11 @@ async function orchestrateReportBudgeted(input: OrchestratorInput, reportId: str
     context.executiveSummary = audit.executiveSummary;
     context.auditFindings = audit.findings;
     context.sectionAudits = audit.records;
+    // G37 D35: cross-family reviewer — marks / trims code-validated flags only; never blocks delivery.
+    if (input.reviewCall && !deadline.expired() && !partialDims && monthlyOk()) {
+      const review = await reviewReport(context, audit.sections, input.reviewCall, { remainingMs: deadline.remainingMs(), acquire: () => budget.tryAcquire(), onResult: (r) => meter.record(r) });
+      context.auditFindings = [...context.auditFindings, ...review.findings];
+    }
     emit({ type: "audit_complete", groundedShare: audit.groundedShare, revised: audit.records.filter((r) => r.revised).length, dump: audit.dump });
 
     // ── §C.9 gate 3: deterministic consistency checks ───────────────────
@@ -1130,7 +1138,7 @@ async function auditAllSections(
   tierV2: ReportTierV2,
   callAI: (systemPrompt: string, userPrompt: string, maxTokens: number) => Promise<string>,
   opts: { budgetOk?: () => boolean } = {},
-): Promise<{ executiveSummary: string; findings: string[]; records: SectionAuditRecord[]; groundedShare: number; dump: AuditDump }> {
+): Promise<{ executiveSummary: string; findings: string[]; records: SectionAuditRecord[]; groundedShare: number; dump: AuditDump; sections: AuditableSection[] }> {
   // G23-A fix (a): the CEO thesis quotes chapter numbers that sit in the
   // evidence register — give those sentences the id before the citation
   // gate reads them, and let the gate resolve ids against the whole register.
@@ -1242,7 +1250,7 @@ async function auditAllSections(
     register: (context.evidenceRows ?? []).map((e) => ({ id: e.evidence_id, label: e.label, source: e.source, status: e.status })),
     criticEvidenceChars: evidence.length,
   };
-  return { executiveSummary, findings: findings.slice(0, 24), records, groundedShare, dump };
+  return { executiveSummary, findings: findings.slice(0, 24), records, groundedShare, dump, sections };
 }
 
 // ── G24-D: audit diagnostics ────────────────────────────────────────────────

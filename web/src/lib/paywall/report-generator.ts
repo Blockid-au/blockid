@@ -51,6 +51,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { callAI, isAIConfigured } from "@/lib/ai-client";
 import { orchestrateReport } from "@/lib/report-pipeline/orchestrator";
+import { deepInfraReviewerCall } from "@/lib/report-pipeline/report-reviewer";
 import { pipelineCallTimeouts, type PipelineCallHint } from "@/lib/report-pipeline/pipeline-timeouts";
 import { createRunStrikeLedger } from "@/lib/ai/run-strikes";
 import type { ReportTier, CriterionData } from "@/lib/report-pipeline/types";
@@ -461,6 +462,8 @@ async function generateTrustReportForOrderScoped(input: GenerateInput, deps: Gen
       tier,
       locale,
       callAI: aiCaller,
+      // G37 D35: cross-family reviewer (DeepInfra Llama-3.3-70B-Turbo) — skipped when an orchestrator is injected.
+      reviewCall: deps.orchestrate ? null : deepInfraReviewerCall({ agentId: paywallAgentId, runStrikes }),
       // G19-S46 follow-up: a paid order runs in the background drain, not
       // behind an HTTP timeout, so it gets the full budget the report needs
       // (24–48 calls / ~6–7 min at DeepSeek latency) instead of the

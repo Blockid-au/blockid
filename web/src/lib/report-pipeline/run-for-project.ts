@@ -36,6 +36,7 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { insertSviSnapshot, updateSviSnapshot } from "@/lib/svi/snapshot-evidence-confidence";
 import type { AnalysisLike } from "@/lib/svi/evidence-confidence";
 import { callAI } from "@/lib/ai-client";
+import { deepInfraReviewerCall } from "@/lib/report-pipeline/report-reviewer";
 import { newSlug } from "@/lib/slug";
 import { assertReportUsable, orchestrateReport, type AICallerResult, type PipelineEvent, type PipelineEventHandler } from "@/lib/report-pipeline/orchestrator";
 import { backgroundRunBudget, pipelineCallTimeouts, type PipelineCallHint } from "@/lib/report-pipeline/pipeline-timeouts";
@@ -522,6 +523,8 @@ export async function generateAndPersistReport(input: GenerateReportInput): Prom
       // interactive 120 s default — with the W4 reserve that left W1 30 s.
       ...backgroundRunBudget(),
       callAI: aiCaller,
+      // G37 D35: the reviewer is pinned to DeepInfra Llama-3.3-70B-Turbo (report scope stays DeepInfra-only).
+      reviewCall: deepInfraReviewerCall({ agentId: svAgentId, runStrikes, beforeCall: cancellation ? () => cancellation.throwIfCancelled() : undefined }),
       onEvent,
       ...(cancellation ? { cancellation } : {}),
     });
