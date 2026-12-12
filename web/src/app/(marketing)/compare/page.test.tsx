@@ -317,19 +317,19 @@ describe("/compare — Pricing v5 P5 payg_enabled", () => {
     expect(compareMeta(EN, "valuers", PAYG_OFF_VIEW)).toEqual(compareMeta(EN, "valuers"));
   });
 
-  it("flag ON: the report price reads 'from A$19' (VI 'từ A$19'), no A$3 report price, no stray token", () => {
+  it("flag ON: the report price reads 'A$9.99' (VI 'A$9.99'), no A$3 report price, no stray token", () => {
     const on = buildCompareProps(EN, "all", "en", PAYG_ON_VIEW);
-    expect(on.cta.report).toBe("Run a Trusted Business Report — from A$19");
+    expect(on.cta.report).toBe("Run a Trusted Business Report — A$9.99");
     const price = on.table.rows.find((r) => r.key === "price")!;
-    expect(price.blockid).toContain("from A$19 per Trusted Business Report");
+    expect(price.blockid).toContain("A$9.99 per Trusted Business Report");
     const text = JSON.stringify(on);
     expect(text).not.toMatch(/A\$3(?![\d,.])/);
     expect(text).not.toMatch(/\{[a-zA-Z]+\}/);
     const vi = buildCompareProps(VI, "all", "vi", PAYG_ON_VIEW);
-    expect(vi.cta.report).toBe("Chạy một Trusted Business Report — từ A$19");
+    expect(vi.cta.report).toBe("Chạy một Trusted Business Report — A$9.99");
     expect(JSON.stringify(vi)).not.toMatch(/A\$3(?![\d,.])/);
     const meta = compareMeta(EN, "valuers", PAYG_ON_VIEW);
-    expect(meta.description).toContain("from A$19");
+    expect(meta.description).toContain("A$9.99");
     expect(meta.description.length).toBeLessThanOrEqual(165);
   });
 });

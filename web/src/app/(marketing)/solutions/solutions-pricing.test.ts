@@ -163,21 +163,21 @@ describe("fillPrices(text, view, lang) — Pricing v5 P5", () => {
     }
   });
 
-  it("flag ON: {reportPrice} = 'from A$19' (EN) / 'từ A$19' (VI)", () => {
-    expect(fillPrices("{reportPrice} a report", PAYG_ON_VIEW)).toBe("from A$19 a report");
-    expect(fillPrices("{reportPrice} mỗi báo cáo", PAYG_ON_VIEW, "vi")).toBe("từ A$19 mỗi báo cáo");
-    expect(solutionPriceTokens(PAYG_ON_VIEW).fullReportPrice).toBe("A$49");
+  it("flag ON (G37): {reportPrice} = the Full Business Report price, no 'from' (EN / VI)", () => {
+    expect(fillPrices("{reportPrice} a report", PAYG_ON_VIEW)).toBe("A$9.99 a report");
+    expect(fillPrices("{reportPrice} mỗi báo cáo", PAYG_ON_VIEW, "vi")).toBe("A$9.99 mỗi báo cáo");
+    expect(solutionPriceTokens(PAYG_ON_VIEW).fullReportPrice).toBe("A$9.99");
   });
 
   it("flag ON: reads as English and never quotes the full report at the Snapshot price", () => {
-    expect(fillPrices("a guest checkout at {reportPrice} per report", PAYG_ON_VIEW)).toBe("a guest checkout from A$19 per report");
-    expect(fillPrices("What do I get for {reportPrice}?", PAYG_ON_VIEW)).toBe("What do I get for A$49?");
+    expect(fillPrices("a guest checkout at {reportPrice} per report", PAYG_ON_VIEW)).toBe("a guest checkout at A$9.99 per report");
+    expect(fillPrices("What do I get for {reportPrice}?", PAYG_ON_VIEW)).toBe("What do I get for A$9.99?");
     expect(fillPrices("The first run is free; the full report is {reportPrice}.", PAYG_ON_VIEW)).toBe(
-      "The first run is free; the full report is A$49.",
+      "The first run is free; the full report is A$9.99.",
     );
-    expect(fillPrices("{reportPrice} for a full Trusted Business Report", PAYG_ON_VIEW)).toBe("A$49 for a full Trusted Business Report");
-    expect(fillPrices("Tôi nhận được gì với {reportPrice}?", PAYG_ON_VIEW, "vi")).toBe("Tôi nhận được gì với A$49?");
-    expect(fillPrices("là thanh toán khách với {reportPrice} mỗi báo cáo", PAYG_ON_VIEW, "vi")).toBe("là thanh toán khách từ A$19 mỗi báo cáo");
+    expect(fillPrices("{reportPrice} for a full Trusted Business Report", PAYG_ON_VIEW)).toBe("A$9.99 for a full Trusted Business Report");
+    expect(fillPrices("Tôi nhận được gì với {reportPrice}?", PAYG_ON_VIEW, "vi")).toBe("Tôi nhận được gì với A$9.99?");
+    expect(fillPrices("là thanh toán khách với {reportPrice} mỗi báo cáo", PAYG_ON_VIEW, "vi")).toBe("là thanh toán khách với A$9.99 mỗi báo cáo");
   });
 
   it("flag ON: no catalogue string keeps a {reportPrice}, an 'at from' / 'for from', or an A$3 report price", () => {

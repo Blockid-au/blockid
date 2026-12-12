@@ -243,6 +243,6 @@ describe("Pricing v5 P5 — payg view forwarded to <PricingMatrix>", () => {
     expect(off).toMatch(/A\$3(<!-- -->)? per report, pay-as-you-go/);
     expect(renderToStaticMarkup(<PricingSegmentSwitch initialSegment="founder" readTabFromUrl={false} payg={PAYG_OFF_VIEW} />)).toBe(off);
     const on = renderToStaticMarkup(<PricingSegmentSwitch initialSegment="founder" readTabFromUrl={false} payg={PAYG_ON_VIEW} />);
-    expect(on).toContain("Single reports: Snapshot A$19 · Full A$49 · Verified A$149 — pay as you go, no subscription needed.");
+    expect(on).toContain("Single report: the Full Business Report, A$9.99 one-off — pay as you go, no subscription needed.");
   });
 });

@@ -33,12 +33,12 @@ describe("evaluatorTrialHeadlines(view) — Pricing v5 P5", () => {
     expect(evaluatorTrialHeadlines(PAYG_OFF_VIEW).subheadline).toContain("from A$3 a report");
   });
 
-  it("flag ON prices the single report from the Snapshot display price", () => {
+  it("flag ON (G37) prices the single report at the Full Business Report display price", () => {
     const on = evaluatorTrialHeadlines(PAYG_ON_VIEW);
-    expect(on.headline).toBe("Evaluate any Australian startup from A$19. Track it from A$79 a month.");
-    expect(on.subheadline).toContain("from A$19 a report.");
+    expect(on.headline).toBe("Evaluate any Australian startup for A$9.99. Track it from A$79 a month.");
+    expect(on.subheadline).toContain("A$9.99 a report.");
     expect(`${on.headline} ${on.subheadline}`).not.toMatch(/A\$3(?![\d,.])/);
-    expect(evaluatorTrialHeadlines(paygView({ payg_enabled: true, payg_snapshot_cents: 2400 })).headline).toContain("from A$24.");
+    expect(evaluatorTrialHeadlines(paygView({ payg_enabled: true, payg_full_cents: 1299 })).headline).toContain("for A$12.99.");
   });
 });
 

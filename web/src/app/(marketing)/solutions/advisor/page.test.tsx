@@ -188,19 +188,19 @@ describe("/solutions/advisor — rendered page", () => {
 });
 
 describe("/solutions/advisor — Pricing v5 P5 payg_enabled", () => {
-  it("flag ON: headline + {reportPrice} copy read 'from A$19' (EN) / 'từ A$19' (VI); the full report is quoted at A$49; no A$3 report price", async () => {
+  it("flag ON: headline + {reportPrice} copy read 'A$9.99' (EN) / 'A$9.99' (VI); the full report is quoted at A$9.99; no A$3 report price", async () => {
     paygState.enabled = true;
     try {
       const html = await render(await SolutionsAdvisorPage());
-      expect(html).toContain("white-labelled, from A$19 a report.");
-      expect(html).toContain("from A$19 a report, pay as you go.");
-      expect(html).toContain("A$49 for a full Trusted Business Report");
+      expect(html).toContain("white-labelled, A$9.99 a report.");
+      expect(html).toContain("A$9.99 a report, pay as you go.");
+      expect(html).toContain("A$9.99 for a full Trusted Business Report");
       expect(html).not.toMatch(/A\$3(?![\d,.])/);
       expect(html).not.toMatch(/\{[a-zA-Z]+\}/);
       const faq = extractJsonLd(html).find((b) => b["@type"] === "FAQPage");
       expect(validateJsonLd(faq!)).toEqual({ ok: true, errors: [] });
       const vi = await render(await ViSolutionsAdvisorPage());
-      expect(vi).toContain("gắn thương hiệu của bạn, từ A$19 mỗi báo cáo.");
+      expect(vi).toContain("gắn thương hiệu của bạn, A$9.99 mỗi báo cáo.");
       expect(vi).not.toMatch(/A\$3(?![\d,.])/);
     } finally {
       paygState.enabled = false;

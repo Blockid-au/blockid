@@ -427,7 +427,7 @@ ${WEBHOOK_VERIFY_EXPRESS_EXAMPLE}`}
               that founders use to see where they stand. Evaluators pay for the
               workspace, the reports and the API; founders score for free and
               {payg.enabled
-                ? ` can buy a single Trusted Business Report from ${payg.snapshot} (Snapshot, Full or Verified).`
+                ? ` can buy a single Full Business Report for ${payg.full}, one-off.`
                 : ` can unlock the full Trusted Business Report for ${payg.reportEntry}.`} The founder
               journey — Idea → Validation → MVP / Early Revenue → Seed → Series A
               → Series B/C → Late-stage → Public / Exit — is the same 8-stage
@@ -577,15 +577,13 @@ ${WEBHOOK_VERIFY_EXPRESS_EXAMPLE}`}
             </h2>
             {payg.enabled ? (
               <p className="text-sm text-ink-600 mb-4" data-testid="docs-payg-ladder">
-                The same single-report prices for everyone, founder or
-                evaluator: <strong>Snapshot {payg.snapshot}</strong> (SVI
-                score, 8-dimension radar, top strengths and risks, 1-page
-                PDF), <strong>Full {payg.full}</strong> (all 16 sections,
-                Australian comparables, evidence register) or{" "}
-                <strong>Verified {payg.verified}</strong> (the Full report with
-                the evidence reviewed by the BlockID team, within{" "}
-                {payg.slaDays} business days; sign-in required). Re-scoring a
-                report you already hold costs {rescoreLabel(payg)}.
+                One single-report price for everyone, founder or evaluator: the{" "}
+                <strong>Full Business Report {payg.full}</strong>, one-off inc. GST
+                (all 16 sections — the 8 SVI dimensions, valuation as at today,
+                risk matrix, competitor comparison, KPI targets, a 90-day plan,
+                Australian comparables and the evidence register), usually ready
+                in about 5 minutes and e-mailed as a PDF. Re-scoring a report you
+                already hold costs {rescoreLabel(payg)}.
                 Subscriptions sell the workspace that keeps the score, not
                 access to the report.
               </p>
@@ -606,7 +604,7 @@ ${WEBHOOK_VERIFY_EXPRESS_EXAMPLE}`}
               <ul className="text-sm text-ink-600 space-y-1 list-disc list-inside mb-4">
                 <li>Free — first SVI analysis, no signup</li>
                 {payg.enabled ? (
-                  <li>Single reports — Snapshot {payg.snapshot} · Full {payg.full} · Verified {payg.verified}, pay as you go</li>
+                  <li>Full Business Report {payg.full} — one-off, pay as you go</li>
                 ) : (
                   <li>{payg.reportEntry} — full Trusted Business Report</li>
                 )}
@@ -619,7 +617,7 @@ ${WEBHOOK_VERIFY_EXPRESS_EXAMPLE}`}
               </p>
               <ul className="text-sm text-ink-600 space-y-1 list-disc list-inside">
                 {payg.enabled ? (
-                  <li>Single reports on any startup you enter — Snapshot {payg.snapshot}, Full {payg.full}, Verified {payg.verified}; re-score {rescoreLabel(payg)}</li>
+                  <li>Full Business Report on any startup you enter — {payg.full} one-off; re-score {rescoreLabel(payg)}</li>
                 ) : (
                   <li>{payg.reportEntry} per Trusted Business Report on any startup you enter, pay as you go</li>
                 )}

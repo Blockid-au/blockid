@@ -39,16 +39,15 @@ describe("/docs — Pricing v5 P5 payg_enabled", () => {
     expect(out).not.toContain("Snapshot A$19");
   });
 
-  it("flag ON: Snapshot / Full / Verified from the view and the 1-credit re-score; history entries untouched", async () => {
+  it("flag ON (G37): the Full Business Report A$9.99 from the view and the 1-credit re-score; history entries untouched", async () => {
     cfgState.payg = true;
     try {
       const raw = await html(await DocsPage());
       const out = text(raw);
       expect(raw).toContain('data-testid="docs-payg-ladder"');
-      expect(out).toContain("can buy a single Trusted Business Report from A$19 (Snapshot, Full or Verified). The founder");
-      expect(out).toContain("Snapshot A$19");
-      expect(out).toContain("Full A$49");
-      expect(out).toContain("Verified A$149");
+      expect(out).toContain("can buy a single Full Business Report for A$9.99, one-off. The founder");
+      expect(out).toContain("Full Business Report A$9.99");
+      expect(out).not.toMatch(/Snapshot A\$|Verified A\$149/);
       expect(out).toContain("costs 1 credit.");
       expect(out).toContain("re-score 1 credit");
       expect(out).not.toContain("One report price for everyone");

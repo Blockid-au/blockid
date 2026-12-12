@@ -640,19 +640,20 @@ export function formatAud(amount: number | null): string {
  *
  * The catalogue row keeps today's Free-plan pay-as-you-go bullet (the static
  * row is what the flag-OFF site renders). With the flag ON that bullet
- * becomes the three-tier v5 line, priced from the view (platform_config
+ * becomes the v5 Full Business Report line (G37), priced from the view (platform_config
  * display cents). Every other bullet, and every other plan, is returned
  * as-is. Pure — safe in "use client" renderers.
  */
 const LEGACY_PAYG_FEATURE = /^Trusted Business Report A\$[\d.,]+ pay-as-you-go$/;
 
-export function paygFeatureLine(view: { snapshot: string }): string {
-  return `Single reports from ${view.snapshot} (Snapshot, Full, Verified) — pay as you go`;
+export function paygFeatureLine(view: { full: string }): string {
+  // G37 D33: one public single report — the Full Business Report.
+  return `Full Business Report ${view.full} one-off — pay as you go`;
 }
 
 export function planFeaturesForView(
   plan: Pick<Plan, "features">,
-  view: { enabled: boolean; snapshot: string },
+  view: { enabled: boolean; full: string },
 ): string[] {
   if (!view.enabled) return plan.features;
   return plan.features.map((f) => (LEGACY_PAYG_FEATURE.test(f) ? paygFeatureLine(view) : f));

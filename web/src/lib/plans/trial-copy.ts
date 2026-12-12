@@ -131,10 +131,10 @@ export const EVALUATOR_TRIAL_COPY = {
 /**
  * Pricing v5 P5 — the evaluator signup headline + subheadline for the
  * `platform_config.payg_enabled` view. OFF returns `EVALUATOR_TRIAL_COPY`'s
- * strings unchanged; ON prices the single report from the Snapshot entry
- * ("from A$19"), read from the view rather than typed.
+ * strings unchanged; ON prices the single report at the Full Business Report
+ * (G37 D33 — the one public offer), read from the view rather than typed.
  */
-export function evaluatorTrialHeadlines(view: { enabled: boolean; snapshot: string }): {
+export function evaluatorTrialHeadlines(view: { enabled: boolean; full: string }): {
   headline: string;
   subheadline: string;
 } {
@@ -142,8 +142,8 @@ export function evaluatorTrialHeadlines(view: { enabled: boolean; snapshot: stri
     return { headline: EVALUATOR_TRIAL_COPY.headline, subheadline: EVALUATOR_TRIAL_COPY.subheadline };
   }
   return {
-    headline: `Evaluate any Australian startup from ${view.snapshot}. Track it from A$79 a month.`,
-    subheadline: `One rubric, a whole C-suite, the startup's own evidence — Australian context, from ${view.snapshot} a report.`,
+    headline: `Evaluate any Australian startup for ${view.full}. Track it from A$79 a month.`,
+    subheadline: `One rubric, a whole C-suite, the startup's own evidence — Australian context, ${view.full} a report.`,
   };
 }
 
