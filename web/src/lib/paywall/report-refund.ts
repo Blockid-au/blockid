@@ -223,7 +223,7 @@ export type CompleteOutcome =
       disposition: "released" | "kept" | "operator";
     };
 
-type StripeStep =
+export type StripeStep =
   | { kind: "refunded"; id: string; status: string | null }
   | { kind: "rejected"; error: string }
   | { kind: "ambiguous"; error: string }
@@ -232,20 +232,35 @@ type StripeStep =
 /** Refund statuses that count as money going back (pending settles on Stripe's side). */
 const LIVE_REFUND_STATUSES = new Set(["succeeded", "pending", "requires_action"]);
 
-async function stripeRefundStep(stripe: RefundCapableStripe, order: ClaimedOrder): Promise<StripeStep> {
+/**
+ * ONE Stripe refund attempt for an order, classified (G36 rules) — shared by
+ * the report_orders auto-refund below and the guest Full order auto-refund
+ * (G37, lib/guest-analysis/full-settle.ts). The params are FIXED per order
+ * (no failure reason, no timestamp), so a retry under the same idempotency
+ * key is always the identical request:
+ *
+ *   refunded  — Stripe created (or already holds, covering the amount) the refund;
+ *   rejected  — a definite 4xx: nothing moved, the claim may be released;
+ *   ambiguous — network / 5xx / lookup failure: Stripe MAY have refunded;
+ *   operator  — idempotency conflict or an under-covering prior refund.
+ */
+export async function stripeRefundOnce(
+  stripe: RefundCapableStripe,
+  order: { id: string; paymentIntentId: string; amountCents: number },
+  opts: { scope?: string; idempotencyKey?: string } = {},
+): Promise<StripeStep> {
+  const scope = opts.scope ?? "report_order";
   try {
-    // The params are FIXED per order (no failure reason, no timestamp), so a
-    // retry under the same idempotency key is always the identical request.
     const refund = await stripe.refunds.create(
       {
         payment_intent: order.paymentIntentId,
         reason: "requested_by_customer",
         metadata: {
-          bid_scope: "report_order",
+          bid_scope: scope,
           bid_order_id: order.id,
         },
       },
-      { idempotencyKey: stripeRefundIdempotencyKey(order.id) },
+      { idempotencyKey: opts.idempotencyKey ?? stripeRefundIdempotencyKey(order.id) },
     );
     return { kind: "refunded", id: refund.id, status: refund.status ?? null };
   } catch (err) {
@@ -277,6 +292,10 @@ async function stripeRefundStep(stripe: RefundCapableStripe, order: ClaimedOrder
       ? { kind: "rejected", error: msg(err) }
       : { kind: "ambiguous", error: msg(err) };
   }
+}
+
+async function stripeRefundStep(stripe: RefundCapableStripe, order: ClaimedOrder): Promise<StripeStep> {
+  return stripeRefundOnce(stripe, order);
 }
 
 /** Guarded metadata write on the claimed order. Returns matched-row count (-1 on error). */

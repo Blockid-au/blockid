@@ -71,6 +71,8 @@ const TEMPLATES: Array<{ file: string; fn: string; kind: Kind }> = [
   { file: "lib/email/report-order-emails.ts", fn: "sendReportOrderInReview", kind: "report" },
   // G35 D26 — guest Full order: receipt + tax-invoice line + signed report link.
   { file: "lib/email/report-order-emails.ts", fn: "sendGuestFullReportPaid", kind: "receipt" },
+  // G37 — the automatic refund notice for a guest Full report that failed for good.
+  { file: "lib/email/report-order-emails.ts", fn: "sendGuestFullReportRefunded", kind: "receipt" },
   // G35 Pricing v5 P4 — Verified report reviewed (report link + Investor Pack attached).
   { file: "lib/verified-review/email.ts", fn: "sendVerifiedReviewedEmail", kind: "report" },
   // G34-BT4 EM12 — "score updated" on the drip engine (the only T-class lifecycle flow).

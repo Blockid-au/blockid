@@ -10,7 +10,8 @@ vi.mock("@/lib/email", () => ({
   complianceFooter: async () => ({ unsubscribeUrl: "https://blockid.au/u", preferencesUrl: "https://blockid.au/p", footerHtml: "<footer/>", footerText: "" }),
 }));
 
-import { nextStepsText, sendGuestFullReportPaid, sendReportOrderInReview, sendReportOrderPaid, sendReportOrderReady, sydneyDueLabel } from "./report-order-emails";
+import { nextStepsText, sendGuestFullReportPaid,
+  sendGuestFullReportRefunded, sendReportOrderInReview, sendReportOrderPaid, sendReportOrderReady, sydneyDueLabel } from "./report-order-emails";
 import { verifiedSlaDueAt } from "@/lib/time/au-business-days";
 
 beforeEach(() => {
@@ -74,24 +75,39 @@ describe("report order e-mails", () => {
   });
 });
 
-describe("guest Full receipt (G35 D26)", () => {
-  it("receipt: amount inc. GST, tax-invoice line, signed report link, claim sentence", async () => {
-    await sendGuestFullReportPaid({ to: "g@x.au", guestOrderId: "11111111-2222-4333-8444-555555555555", amountCents: 4900, reportUrl: "https://blockid.au/analyze/a1?t=sig" });
+describe("guest Full receipt (G35 D26, G37 ETA)", () => {
+  it("receipt: amount inc. GST, tax-invoice line, ETA, signed live-progress link, claim sentence", async () => {
+    await sendGuestFullReportPaid({ to: "g@x.au", guestOrderId: "11111111-2222-4333-8444-555555555555", amountCents: 999, reportUrl: "https://blockid.au/analyze/a1?t=sig" });
     const a = sendEmailMock.mock.calls[0][0];
-    expect(a.subject).toBe("Payment received — your BlockID Full report");
-    expect(a.html).toContain("A$49.00 inc. GST");
+    expect(a.subject).toBe("Payment received — your Full Business Report is being written (about 5 minutes)");
+    expect(a.html).toContain("A$9.99 inc. GST");
     expect(a.html).toContain("all 16 sections");
-    expect(a.html).toMatch(/Tax invoice · .+ · ABN [\d ]+ · Full report · A\$49\.00 inc\. GST · Order 11111111/);
+    expect(a.html).toContain("Estimated wait: about 5 minutes, at most 10.");
+    expect(a.html).toMatch(/Tax invoice · .+ · ABN [\d ]+ · Full Business Report · A\$9\.99 inc\. GST · Order 11111111/);
     expect(a.html).toContain('href="https://blockid.au/analyze/a1?t=sig"');
+    expect(a.html).toContain("Watch your report being written");
     expect(a.html).toContain("sign in with this e-mail address");
     expect(a.html).not.toMatch(/\bupgrad|\bbuy\b|\/pricing/i);
     expect(a.template).toBe("guest_full_report_paid");
   });
 
   it("no link secret → no button, still a receipt", async () => {
-    await sendGuestFullReportPaid({ to: "g@x.au", guestOrderId: "o", amountCents: 4900, reportUrl: null });
+    await sendGuestFullReportPaid({ to: "g@x.au", guestOrderId: "o", amountCents: 999, reportUrl: null });
     const a = sendEmailMock.mock.calls[0][0];
-    expect(a.html).not.toContain("Open your report");
+    expect(a.html).not.toContain("Watch your report being written");
     expect(a.html).toContain("We will e-mail you the report with its PDF");
+  });
+});
+
+describe("guest Full refund notice (G37)", () => {
+  it("states the refund, the amount inc. GST and the bank timing — no offer", async () => {
+    await sendGuestFullReportRefunded({ to: "g@x.au", guestOrderId: "11111111-2222-4333-8444-555555555555", amountCents: 999 });
+    const a = sendEmailMock.mock.calls[0][0];
+    expect(a.subject).toContain("Refund issued");
+    expect(a.html).toContain("refunded the full A$9.99 (inc. GST)");
+    expect(a.html).toContain("5 to 10 business days");
+    expect(a.html).toContain("Order 11111111");
+    expect(a.html).not.toMatch(/\bupgrad|\bbuy\b|\/pricing/i);
+    expect(a.template).toBe("guest_full_report_refunded");
   });
 });

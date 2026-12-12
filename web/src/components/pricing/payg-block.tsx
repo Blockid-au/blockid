@@ -1,6 +1,8 @@
 // PaygBlock — the "Pay as you go" block on /pricing and /vi/pricing (Pricing
-// v5 wave P5, docs/pricing-v5-plan.md §6.7). Three cards — Snapshot / Full /
-// Verified — under the plan switcher, plus the Scout break-even line.
+// v5 wave P5, docs/pricing-v5-plan.md §6.7). G37 (D33, founder 12/12/2026):
+// ONE card — the Full Business Report, A$9.99 one-off — plus a Verified card
+// only while Verified is on sale (`payg_verified_max_open` > 0), and the
+// Scout break-even line (derived from the Full price).
 //
 // Rendered ONLY when `platform_config.payg_enabled` is on: the page reads the
 // flag server-side (`getPaygView()`) and passes the view down; with the flag
@@ -18,13 +20,14 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { PageViewTracker } from "@/components/site/page-view-tracker";
-import { PAYG_SKUS, PAYG_TIERS, reportSkuForTier, type PaygTier } from "@/lib/pricing/v5-payg";
+import { PAYG_SKUS, reportSkuForTier, type PaygTier } from "@/lib/pricing/v5-payg";
 import {
-  PAYG_SCOUT_BREAKEVEN_LINE,
-  PAYG_SCOUT_BREAKEVEN_LINE_VI,
+  paygScoutBreakevenLine,
+  paygScoutBreakevenLineVi,
   tierPriceLabel,
   type PaygView,
 } from "@/lib/pricing/payg-copy";
+import { fullReportContents } from "@/lib/pricing/full-report-offer";
 
 export type PaygBlockLocale = "en" | "vi";
 
@@ -34,40 +37,43 @@ export function paygTierHref(tier: PaygTier): string {
   return tier === "verified" ? `/auth/login?next=${encodeURIComponent(entry)}` : entry;
 }
 
-const TIER_NAME: Readonly<Record<PaygTier, string>> = { snapshot: "Snapshot", full: "Full", verified: "Verified" };
+const TIER_NAME: Readonly<Record<PaygTier, string>> = { snapshot: "Snapshot", full: "Full Business Report", verified: "Verified" };
+
+/** G37 D33: the cards /pricing shows — Full always, Verified only while it is on sale. */
+export function paygBlockTiers(view: Pick<PaygView, "verifiedOnSale">): PaygTier[] {
+  return view.verifiedOnSale ? ["full", "verified"] : ["full"];
+}
 
 const COPY = {
   en: {
     eyebrow: "No subscription",
     title: "Pay as you go",
-    lede: "Buy a single report on any Australian startup. You see the price and confirm before anything is charged.",
+    lede: "Buy one Full Business Report on any Australian startup — from a description, a website or a pitch deck. You review the order and confirm before anything is charged.",
     suffix: "one-off · inc. GST",
     blurb: {
       snapshot: "The score, the radar and the top risks on one page.",
-      full: "The whole Trusted Business Report, with the evidence behind it.",
+      full: "All 16 sections, on the web and as a PDF — usually ready in about 5 minutes.",
       verified: "The Full report, with the evidence reviewed by the BlockID team.",
     },
     plus: "Everything in Full, plus:",
     signIn: "Sign-in required — the review is tied to your account.",
     sla: (days: number) => `Delivered within ${days} business ${days === 1 ? "day" : "days"}`,
     cta: { snapshot: "Get a Snapshot", full: "Get the Full report", verified: "Sign in for Verified" },
-    breakeven: PAYG_SCOUT_BREAKEVEN_LINE,
   },
   vi: {
     eyebrow: "Không cần gói thuê bao",
     title: "Trả theo lần dùng",
-    lede: "Mua một báo cáo lẻ cho bất kỳ startup Úc nào. Bạn thấy giá và xác nhận trước khi bị tính phí.",
+    lede: "Mua một Full Business Report cho bất kỳ startup Úc nào — từ mô tả, website hoặc pitch deck. Bạn xem lại đơn và xác nhận trước khi bị tính phí.",
     suffix: "một lần · đã gồm GST",
     blurb: {
       snapshot: "Điểm số, biểu đồ radar và các rủi ro chính trên một trang.",
-      full: "Toàn bộ Trusted Business Report, kèm bằng chứng phía sau.",
+      full: "Đủ 16 phần, trên web và bản PDF — thường xong trong khoảng 5 phút.",
       verified: "Báo cáo Full, với bằng chứng được đội ngũ BlockID xem xét.",
     },
     plus: "Mọi thứ trong Full, cộng thêm:",
     signIn: "Cần đăng nhập — việc xem xét gắn với tài khoản của bạn.",
     sla: (days: number) => `Giao trong vòng ${days} ngày làm việc`,
     cta: { snapshot: "Mua Snapshot", full: "Mua báo cáo Full", verified: "Đăng nhập để mua Verified" },
-    breakeven: PAYG_SCOUT_BREAKEVEN_LINE_VI,
   },
 } as const;
 
@@ -95,6 +101,8 @@ const SLA_BULLET = /^Delivered within \d+ business days?$/;
  * the view so a `verified_sla_business_days` change reaches the page.
  */
 export function paygCardBullets(view: PaygView, tier: PaygTier, locale: PaygBlockLocale = "en"): string[] {
+  // G37: the Full card lists what is inside the report (same list as the review step).
+  if (tier === "full") return [...fullReportContents(locale)];
   const included = PAYG_SKUS[reportSkuForTier(tier)].included;
   let lines: string[] = [...included];
   if (tier === "verified") {
@@ -115,6 +123,8 @@ export interface PaygBlockProps {
 export function PaygBlock({ view, locale = "en" }: PaygBlockProps) {
   if (!view.enabled) return null;
   const c = COPY[locale];
+  const tiers = paygBlockTiers(view);
+  const breakeven = locale === "vi" ? paygScoutBreakevenLineVi(view) : paygScoutBreakevenLine(view);
   return (
     <div
       id="pay-as-you-go"
@@ -128,8 +138,8 @@ export function PaygBlock({ view, locale = "en" }: PaygBlockProps) {
         <h2 className="mt-2 text-2xl font-semibold text-primary sm:text-3xl">{c.title}</h2>
         <p className="mx-auto mt-2 max-w-2xl text-sm text-secondary">{c.lede}</p>
       </div>
-      <ul role="list" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {PAYG_TIERS.map((tier) => (
+      <ul role="list" className={`mx-auto grid gap-4 ${tiers.length > 1 ? "max-w-4xl sm:grid-cols-2" : "max-w-md"}`}>
+        {tiers.map((tier) => (
           <li
             key={tier}
             id={`payg-${tier}`}
@@ -169,7 +179,7 @@ export function PaygBlock({ view, locale = "en" }: PaygBlockProps) {
         ))}
       </ul>
       <p data-testid="payg-scout-breakeven" className="mt-6 text-center text-sm text-secondary">
-        {c.breakeven}
+        {breakeven}
       </p>
     </div>
   );

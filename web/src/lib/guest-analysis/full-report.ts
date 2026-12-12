@@ -1,4 +1,4 @@
-// G35 D26 — guest "Full" PAYG order (A$49, sku `report_full`) → the real
+// G35 D26 — guest "Full" PAYG order (A$9.99 since G37, sku `report_full`) → the real
 // 16-section Trusted Business Report (TBR v2), not the SVI summary PDF.
 //
 // The guest has no account and no project, so the signed-in pipeline
@@ -14,8 +14,9 @@
 // claim come with it (5-minute first-analysis cron). This module hands a
 // paid guest Full order to that job:
 //
-//   1. intake — the same `analyzeInput` /api/intake runs (website corpus, or
-//      the uploaded PDF / DOCX), under its own AI spend scope;
+//   1. intake — the same `analyzeInput` /api/intake runs (website corpus,
+//      the uploaded PDF / DOCX, or — G37 — the typed description), under its
+//      own AI spend scope;
 //   2. save one `analyses` row: no user, a fresh random anon key (never set
 //      as a cookie — the guest reaches the row through the signed link),
 //      `full_report_email` = the purchase e-mail, so the row is born
@@ -49,10 +50,12 @@ import { mintDownloadToken } from "@/lib/analyses/first-analysis/download-token"
 export interface GuestFullOrderInput {
   guestAnalysisId: string;
   email: string;
-  inputType: "pitch_file" | "website_url";
-  /** The website URL, or the upload path /api/guest-analysis/upload-pitch returned. */
+  inputType: "pitch_file" | "website_url" | "description";
+  /** The website URL, the upload path /api/guest-analysis/upload-pitch returned, or (G37) the typed description. */
   inputValue: string;
   inputFilename: string | null;
+  /** G37: a signed-in buyer — the analyses row is born on the account. */
+  userId?: string | null;
 }
 
 export interface GuestFullHandoff {
@@ -69,7 +72,7 @@ export interface GuestFullDeps {
   compactSvi: (result: IntakeResult) => CompactSvi | null;
   save: (input: SaveAnalysisInput) => Promise<string | null>;
   newAnonKey: () => string;
-  start: (analysisId: string) => void;
+  start: (analysisId: string, userId?: string | null) => void;
   readFile: (absPath: string) => Promise<Buffer>;
   /** The signed page link for the e-mail (null without a link secret). */
   reportUrl: (analysisId: string) => string | null;
@@ -96,6 +99,12 @@ export async function intakeInputFor(
     const filename = order.inputFilename || path.basename(abs);
     return { input: { file: { filename, buffer } }, url: null, filename, bytes: buffer.length, uploadedTmpPath: abs };
   }
+  if (order.inputType === "description") {
+    // G37: the typed idea — exactly what /api/intake passes as `text`.
+    const text = order.inputValue.trim();
+    if (!text) throw new Error("empty_description");
+    return { input: { text }, url: null, filename: null, bytes: null, uploadedTmpPath: null };
+  }
   throw new Error(`unknown input_type: ${String(order.inputType)}`);
 }
 
@@ -116,7 +125,7 @@ export async function handOffGuestFullReport(order: GuestFullOrderInput, deps: G
 
   const analysisId = await deps.save({
     anonKey: deps.newAnonKey(),
-    userId: null,
+    userId: order.userId ?? null,
     result,
     svi: deps.compactSvi(result),
     url: prepared.url,
@@ -126,7 +135,7 @@ export async function handOffGuestFullReport(order: GuestFullOrderInput, deps: G
   });
   if (!analysisId) throw new Error("analysis_row_not_saved");
 
-  deps.start(analysisId);
+  deps.start(analysisId, order.userId ?? null);
   return { analysisId, reportUrl: deps.reportUrl(analysisId), uploadedTmpPath: prepared.uploadedTmpPath };
 }
 
@@ -146,9 +155,9 @@ export function defaultGuestFullDeps(): GuestFullDeps {
     compactSvi: deriveCompactSvi,
     save: async (input) => (await import("@/lib/analyses/store")).saveAnalysis(input),
     newAnonKey,
-    start: (analysisId) => {
+    start: (analysisId, userId) => {
       void import("@/lib/analyses/first-analysis/report-v2-job")
-        .then(({ startReportV2Job }) => startReportV2Job(analysisId, { userId: null }))
+        .then(({ startReportV2Job }) => startReportV2Job(analysisId, { userId: userId ?? null }))
         .catch((err) => console.error("[blockid:guest-analysis] could not start the report job — the cron will", err instanceof Error ? err.message : String(err), { analysisId }));
     },
     readFile: async (abs) => (await import("node:fs")).promises.readFile(abs),

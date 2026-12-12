@@ -12,9 +12,12 @@
 //   sendReportOrderInReview  IN_REVIEW  Verified: "within N business days",
 //                                       due date in Sydney time
 //   sendGuestFullReportPaid  guest Full (D26, no account): receipt + tax-
-//                                       invoice line + the signed report link;
-//                                       the report itself (page link + PDF)
-//                                       follows from the ReportV2 job
+//                                       invoice line + ETA + the signed live
+//                                       progress link (G37); the report itself
+//                                       (page link + PDF) follows from the
+//                                       ReportV2 job
+//   sendGuestFullReportRefunded  G37: the report failed for good and the
+//                                       payment was refunded automatically
 // (reviewed / delivered for Verified is wave W4's admin flow.)
 
 import "server-only";
@@ -24,8 +27,13 @@ import { EMAIL_BUTTON_STYLE, EMAIL_CARD_STYLE, EMAIL_THEME } from "./theme";
 import type { PaygTier } from "@/lib/pricing/v5-payg";
 import { legacyReportOrderPath, reportOrderPath } from "@/lib/paywall/report-delivery";
 import { LEGAL_ENTITY_ABN_LABEL, tradingAsLine } from "@/lib/site/legal-entity";
+import { FULL_REPORT_PRODUCT_NAME, FULL_REPORT_WAIT_MINUTES } from "@/lib/pricing/full-report-offer";
 
 const TIER_NAME: Record<PaygTier, string> = { snapshot: "Snapshot", full: "Full", verified: "Verified" };
+
+/** G37: the one-off product name (lib/pricing/full-report-offer.ts FULL_REPORT_PRODUCT_NAME). */
+const FULL_BUSINESS_REPORT_NAME = FULL_REPORT_PRODUCT_NAME;
+const GUEST_FULL_WAIT = FULL_REPORT_WAIT_MINUTES;
 
 function siteUrl(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL || "https://blockid.au").replace(/\/$/, "");
@@ -180,26 +188,59 @@ export async function sendGuestFullReportPaid(args: {
   reportUrl: string | null;
 }): Promise<SendResult> {
   const { unsubscribeUrl, footerHtml } = await complianceFooter(args.to, { theme: "light" });
-  const name = `${TIER_NAME.full} report`;
+  const name = FULL_BUSINESS_REPORT_NAME;
   const html = card(
     "BlockID — Payment received",
     `Thank you — your ${name} is paid`,
     para(`We received ${esc(audCents(args.amountCents))} inc. GST for your ${esc(name)}. Stripe e-mails your tax invoice separately.`) +
+      // G37 item 5: the estimated wait + the live progress link.
+      para(`<strong>Estimated wait: about ${GUEST_FULL_WAIT.typical} minutes, at most ${GUEST_FULL_WAIT.max}.</strong>`) +
       para(
         args.reportUrl
-          ? "We are writing your Trusted Business Report now — all 16 sections. The link below shows its progress and opens the report as soon as it is done. We will also e-mail you the report with its PDF."
-          : "We are writing your Trusted Business Report now — all 16 sections. We will e-mail you the report with its PDF as soon as it is done.",
+          ? "We are writing your report now — all 16 sections. The link below shows its progress live and opens the report the moment it is done. We will also e-mail you the report with its PDF."
+          : "We are writing your report now — all 16 sections. We will e-mail you the report with its PDF as soon as it is done.",
       ) +
       para("To keep the report in a BlockID account, sign in with this e-mail address (magic link or Google) — the report moves into the account automatically.") +
       `<p style="margin:16px 0 0 0;color:${EMAIL_THEME.inkTertiary};font-size:12px;line-height:1.5;">Tax invoice · ${esc(tradingAsLine())} · ${esc(LEGAL_ENTITY_ABN_LABEL)} · ${esc(name)} · ${esc(audCents(args.amountCents))} inc. GST · Order ${esc(args.guestOrderId.slice(0, 8))}</p>`,
-    args.reportUrl ? { href: args.reportUrl, label: "Open your report" } : null,
+    args.reportUrl ? { href: args.reportUrl, label: "Watch your report being written" } : null,
     footerHtml,
   );
   return sendEmail({
     to: args.to,
-    subject: `Payment received — your BlockID ${name}`,
+    subject: `Payment received — your ${name} is being written (about ${GUEST_FULL_WAIT.typical} minutes)`,
     html,
     unsubscribeUrl,
     template: "guest_full_report_paid",
+  });
+}
+
+/**
+ * G37 Lane A item 6 — the paid Full report could not be generated after
+ * every attempt, so the payment was refunded automatically. Transactional
+ * (it completes the purchase): no offer, no price ladder, no links to
+ * /pricing — just what happened, the amount, and how long the bank takes.
+ */
+export async function sendGuestFullReportRefunded(args: {
+  to: string;
+  guestOrderId: string;
+  amountCents: number;
+}): Promise<SendResult> {
+  const { unsubscribeUrl, footerHtml } = await complianceFooter(args.to, { theme: "light" });
+  const html = card(
+    "BlockID — Refund issued",
+    "We could not finish your report — you have been refunded",
+    para(`Your ${esc(FULL_BUSINESS_REPORT_NAME)} could not be generated after several attempts, so we have refunded the full ${esc(audCents(args.amountCents))} (inc. GST) to your original payment method.`) +
+      para("Refunds usually reach your account within 5 to 10 business days, depending on your bank. You do not need to do anything.") +
+      para("We are sorry about this. If you would like to know what went wrong, reply to this e-mail or write to support@blockid.au and quote your order number.") +
+      `<p style="margin:16px 0 0 0;color:${EMAIL_THEME.inkTertiary};font-size:12px;line-height:1.5;">Refund · ${esc(tradingAsLine())} · ${esc(LEGAL_ENTITY_ABN_LABEL)} · ${esc(FULL_BUSINESS_REPORT_NAME)} · ${esc(audCents(args.amountCents))} inc. GST · Order ${esc(args.guestOrderId.slice(0, 8))}</p>`,
+    null,
+    footerHtml,
+  );
+  return sendEmail({
+    to: args.to,
+    subject: `Refund issued — your BlockID ${FULL_BUSINESS_REPORT_NAME} could not be generated`,
+    html,
+    unsubscribeUrl,
+    template: "guest_full_report_refunded",
   });
 }

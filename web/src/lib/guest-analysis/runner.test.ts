@@ -112,6 +112,10 @@ const handOff = vi.fn(async (_o: Record<string, unknown>) => ({
 }));
 vi.mock("./full-report", () => ({ handOffGuestFullReport: (o: Record<string, unknown>) => handOff(o) }));
 
+// G37 item 6: the automatic refund of a Full order whose hand-off failed.
+const refundGuest = vi.fn(async (_id: string, _a: Record<string, unknown>): Promise<string> => "refunded");
+vi.mock("./full-settle", () => ({ refundGuestFullOrder: (id: string, a: Record<string, unknown>) => refundGuest(id, a) }));
+
 const sendGuestFullReportPaid = vi.fn(async (_a: Record<string, unknown>) => ({ ok: true as const, id: "m1" }));
 vi.mock("@/lib/email/report-order-emails", () => ({
   sendGuestFullReportPaid: (a: Record<string, unknown>) => sendGuestFullReportPaid(a),
@@ -222,7 +226,7 @@ describe("runGuestAnalysis — guest Full (payg tier full)", () => {
   const FULL = { payg: { tier: "full", sku: "report_full", pricing_version: "v5" } };
 
   it("hands the order to the TBR v2 job: no SVI PDF, no SVI e-mail, receipt with the signed link", async () => {
-    db.row = baseRow({ report_data: FULL, paid_amount_aud_cents: 4900 });
+    db.row = baseRow({ report_data: FULL, paid_amount_aud_cents: 999 });
     const out = await runGuestAnalysis(ID);
     expect(out).toEqual({ success: true });
 
@@ -233,6 +237,7 @@ describe("runGuestAnalysis — guest Full (payg tier full)", () => {
       inputType: "website_url",
       inputValue: "https://acme.com.au",
       inputFilename: null,
+      userId: null,
     });
 
     expect(pdfCalls).toHaveLength(0);
@@ -259,18 +264,36 @@ describe("runGuestAnalysis — guest Full (payg tier full)", () => {
     expect(sendGuestFullReportPaid).toHaveBeenCalledWith({
       to: "founder@acme.com.au",
       guestOrderId: ID,
-      amountCents: 4900,
+      amountCents: 999,
       reportUrl: "https://blockid.au/analyze/a1b2c3d4-0000-4000-8000-000000000001?t=signed",
     });
   });
 
-  it("a failed hand-off marks the order failed (as the A$3 path does)", async () => {
-    db.row = baseRow({ report_data: FULL, paid_amount_aud_cents: 4900 });
+  it("G37: a failed hand-off is refunded automatically (no plain failed write when the refund path settled it)", async () => {
+    db.row = baseRow({ report_data: FULL, paid_amount_aud_cents: 999 });
     handOff.mockRejectedValueOnce(new Error("empty_input_after_extraction"));
+    refundGuest.mockClear();
     const out = await runGuestAnalysis(ID);
     expect(out).toEqual({ success: false, error: "empty_input_after_extraction" });
-    expect(finalPatch()).toEqual({ status: "failed", error_message: "empty_input_after_extraction" });
+    expect(refundGuest).toHaveBeenCalledWith(ID, { analysisId: null, error: "handoff_failed: empty_input_after_extraction" });
+    expect(db.updates.some((u) => u.patch.status === "failed")).toBe(false);
     expect(sendGuestFullReportPaid).not.toHaveBeenCalled();
+  });
+
+  it("G37: when the refund path errors, the order is marked failed — guarded on analyzing", async () => {
+    db.row = baseRow({ report_data: FULL, paid_amount_aud_cents: 999 });
+    handOff.mockRejectedValueOnce(new Error("boom"));
+    refundGuest.mockResolvedValueOnce("error");
+    await runGuestAnalysis(ID);
+    const last = db.updates[db.updates.length - 1];
+    expect(last.patch).toEqual({ status: "failed", error_message: "boom" });
+    expect(last.filters).toContainEqual(["status", "analyzing"]);
+  });
+
+  it("G37: a signed-in buyer's user_id rides into the hand-off", async () => {
+    db.row = baseRow({ report_data: FULL, user_id: "u-1", input_type: "description", input_value: "A marketplace for Australian farmers to sell surplus produce directly" });
+    await runGuestAnalysis(ID);
+    expect(handOff.mock.calls[0][0]).toMatchObject({ inputType: "description", userId: "u-1" });
   });
 
   it("a receipt that fails to send does not fail the order", async () => {
@@ -278,7 +301,7 @@ describe("runGuestAnalysis — guest Full (payg tier full)", () => {
     sendGuestFullReportPaid.mockRejectedValueOnce(new Error("smtp down"));
     expect(await runGuestAnalysis(ID)).toEqual({ success: true });
     // No amount on the row → the Full catalogue amount on the receipt.
-    expect(sendGuestFullReportPaid.mock.calls[0][0].amountCents).toBe(4900);
+    expect(sendGuestFullReportPaid.mock.calls[0][0].amountCents).toBe(999);
   });
 
   it("G35 P2-3: a failed link write after the hand-off never marks the order failed (the job holds it); ops alerted", async () => {

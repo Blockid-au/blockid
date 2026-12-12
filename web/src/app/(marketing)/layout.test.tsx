@@ -50,24 +50,17 @@ describe("marketingProductJsonLd()", () => {
     expect(JSON.stringify(marketingProductJsonLd(PAYG_OFF_VIEW))).toBe(JSON.stringify(PRE_V5_PRODUCT));
   });
 
-  it("flag ON: AggregateOffer, AUD, low = Snapshot, high = Verified, 3 offers", () => {
-    const ld = marketingProductJsonLd(PAYG_ON_VIEW) as { offers: Record<string, unknown> };
-    expect(ld.offers).toMatchObject({
-      "@type": "AggregateOffer",
-      priceCurrency: "AUD",
-      lowPrice: "19.00",
-      highPrice: "149.00",
-      offerCount: 3,
-    });
+  it("G37 D33 flag ON: ONE Offer — the Full Business Report at A$9.99 AUD", () => {
+    const ld = marketingProductJsonLd(PAYG_ON_VIEW) as { name: string; offers: Record<string, unknown> };
+    expect(ld.offers).toMatchObject({ "@type": "Offer", price: "9.99", priceCurrency: "AUD" });
+    expect(ld.name).toContain("Full Business Report");
     expect(JSON.stringify(ld)).not.toContain('"3.00"');
+    expect(JSON.stringify(ld)).not.toContain("Snapshot");
   });
 
-  it("flag ON: low/high follow platform_config display cents", () => {
-    const ld = marketingProductJsonLd(paygView({ payg_enabled: true, payg_snapshot_cents: 2150, payg_verified_cents: 16900 })) as {
-      offers: Record<string, unknown>;
-    };
-    expect(ld.offers.lowPrice).toBe("21.50");
-    expect(ld.offers.highPrice).toBe("169.00");
+  it("flag ON: the Offer price follows the platform_config Full display cents", () => {
+    const ld = marketingProductJsonLd(paygView({ payg_enabled: true, payg_full_cents: 1450 })) as { offers: Record<string, unknown> };
+    expect(ld.offers.price).toBe("14.50");
   });
 });
 
@@ -80,16 +73,15 @@ describe("(marketing) layout — rendered Product JSON-LD", () => {
     expect(out).toContain("<p>child</p>");
   });
 
-  it("flag ON: one valid Product block (JSON.parse) with an AggregateOffer", async () => {
+  it("flag ON: one valid Product block (JSON.parse) with the single Full Offer", async () => {
     paygState.enabled = true;
     try {
       const out = await html(await MarketingLayout({ children: <p>child</p> }));
       const blocks = extractJsonLd(out);
       expect(blocks.filter((b) => b["@type"] === "PARSE_ERROR")).toEqual([]);
       const product = blocks.find((b) => b["@type"] === "Product") as { offers: Record<string, unknown> } | undefined;
-      expect(product?.offers["@type"]).toBe("AggregateOffer");
-      expect(product?.offers.lowPrice).toBe("19.00");
-      expect(product?.offers.highPrice).toBe("149.00");
+      expect(product?.offers["@type"]).toBe("Offer");
+      expect(product?.offers.price).toBe("9.99");
     } finally {
       paygState.enabled = false;
     }
