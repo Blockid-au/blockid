@@ -41,11 +41,11 @@ describe("directoryFaq", () => {
     expect(updated.answer).toContain("Sunday");
     // G35 P5 (D25): payg_enabled ON prices both report answers (EN + VI) from the v5 catalogue.
     const on = directoryFaq("grants", null, PAYG_ON_VIEW);
-    expect(on[0].answer).toContain("A$19 buys the eligibility analysis");
-    expect(on[1].answer.startsWith("For A$19:")).toBe(true);
+    expect(on[0].answer).toContain("A$9.99 buys the eligibility analysis");
+    expect(on[1].answer.startsWith("For A$9.99:")).toBe(true);
     expect(on.map((i) => i.answer).join(" ")).not.toMatch(/A\$3\b/);
     const onVi = directoryFaq("grants", VI, PAYG_ON_VIEW);
-    expect(onVi[0].answer).toContain("A$19");
+    expect(onVi[0].answer).toContain("A$9.99");
     expect(onVi.map((i) => i.answer).join(" ")).not.toMatch(/\{fundingPrice\}|A\$3\b/);
     expect(updated.answer).toContain("review queue");
   });

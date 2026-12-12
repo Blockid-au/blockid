@@ -4,7 +4,7 @@
 // parity for every `funding.copy.*` key (same tokens, non-empty, ≤ 2
 // sentences in VI too). G35 P5 (D25): the Money Finder price is a token,
 // resolved per payg_enabled view — flag OFF = today's strings, flag ON =
-// the v5 catalogue (A$19 / 19 credits).
+// the v5 catalogue (A$9.99 / 10 credits).
 
 import { describe, expect, it } from "vitest";
 import en from "@/lib/i18n/messages/en.json";
@@ -139,7 +139,7 @@ describe("speakability + number guards", () => {
   it("never says PhD, A$5.50 or A$99 (G11-9: Free / report / A$29 only) — in either flag state", () => {
     for (const [view, price] of [
       [PAYG_OFF_VIEW, "A$3"],
-      [PAYG_ON_VIEW, "A$19"],
+      [PAYG_ON_VIEW, "A$9.99"],
     ] as const) {
       const text = Object.values(flattenFundingCopy(view)).join("\n");
       expect(text).not.toMatch(/PhD/);
@@ -171,19 +171,19 @@ describe("payg_enabled views (G35 P5, D25)", () => {
     );
   });
 
-  it("flag ON is D25: report_funding catalogue price + credits, 'Free scan · A$19 full'", () => {
+  it("flag ON is D25: report_funding catalogue price + credits, 'Free scan · A$9.99 full'", () => {
     expect(PAYG_ON_VIEW.fundingCents).toBe(PAYG_SKUS.report_funding.amountCents);
     expect(PAYG_ON_VIEW.fundingCredits).toBe(PAYG_SKUS.report_funding.creditCost);
     const on = fundingCopyFor(PAYG_ON_VIEW);
-    expect(on.cta.unlockReport).toBe("Unlock full report A$19");
-    expect(on.hero.subPrice).toBe("The list is free. The eligibility check, ranking and 12-month plan are A$19.");
+    expect(on.cta.unlockReport).toBe("Unlock full report A$9.99");
+    expect(on.hero.subPrice).toBe("The list is free. The eligibility check, ranking and 12-month plan are A$9.99.");
     expect(on.paywall.card).toBe(
-      "Unlock the full ranked list, eligibility checklist, A$ estimate and 12-month timeline — A$19, or free with Founder Radar (7-day trial).",
+      "Unlock the full ranked list, eligibility checklist, A$ estimate and 12-month timeline — A$9.99, or free with Founder Radar (7-day trial).",
     );
-    expect(on.pricing.reportPrice).toBe("A$19 · or 19 credits");
-    expect(on.pricing.scanLine).toBe("Free scan · A$19 full");
-    expect(on.faq.grantsFreeA).toContain("A$19 buys the eligibility analysis");
-    expect(on.faq.reportA.startsWith("For A$19:")).toBe(true);
+    expect(on.pricing.reportPrice).toBe("A$9.99 · or 10 credits");
+    expect(on.pricing.scanLine).toBe("Free scan · A$9.99 full");
+    expect(on.faq.grantsFreeA).toContain("A$9.99 buys the eligibility analysis");
+    expect(on.faq.reportA.startsWith("For A$9.99:")).toBe(true);
     // Unpriced strings are identical in both states.
     expect(on.hero.h1).toBe(FUNDING_COPY.hero.h1);
     expect(fundingCopyFor(PAYG_ON_VIEW)).toBe(on);
@@ -191,9 +191,9 @@ describe("payg_enabled views (G35 P5, D25)", () => {
 
   it("fundingCopy() fills the price from the view (EN + VI), explicit tokens win", () => {
     expect(fundingCopy("pricing", "reportPrice")).toBe("A$3 · or 3 credits");
-    expect(fundingCopy("pricing", "reportPrice", {}, null, PAYG_ON_VIEW)).toBe("A$19 · or 19 credits");
+    expect(fundingCopy("pricing", "reportPrice", {}, null, PAYG_ON_VIEW)).toBe("A$9.99 · or 10 credits");
     expect(fundingCopy("pricing", "reportPrice", {}, VI)).toBe("A$3 · hoặc 3 credit");
-    expect(fundingCopy("pricing", "reportPrice", {}, VI, PAYG_ON_VIEW)).toBe("A$19 · hoặc 19 credit");
+    expect(fundingCopy("pricing", "reportPrice", {}, VI, PAYG_ON_VIEW)).toBe("A$9.99 · hoặc 10 credit");
     expect(fundingCopy("cta", "unlockReport", { fundingPrice: "X" }, null, PAYG_ON_VIEW)).toBe("Unlock full report X");
   });
 
@@ -201,7 +201,7 @@ describe("payg_enabled views (G35 P5, D25)", () => {
     const k = "funding.copy.cta.unlockReport";
     expect(fundingSeedPairs(EN[k]!, VI[k]!)).toEqual([
       ["Unlock full report A$3", "Mở khóa báo cáo đầy đủ A$3"],
-      ["Unlock full report A$19", "Mở khóa báo cáo đầy đủ A$19"],
+      ["Unlock full report A$9.99", "Mở khóa báo cáo đầy đủ A$9.99"],
     ]);
     expect(fundingSeedPairs(EN["funding.copy.cta.needMoney"]!, VI["funding.copy.cta.needMoney"]!)).toEqual([]);
   });

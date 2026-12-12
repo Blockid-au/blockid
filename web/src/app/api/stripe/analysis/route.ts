@@ -29,7 +29,7 @@ async function POST_handler(request: Request) {
       {
         ok: false,
         reason: "retired",
-        message: "The A$3 report is no longer sold. Buy the Full Business Report (A$9.99 inc. GST) at /analyze.",
+        message: "This one-off report is no longer sold. Buy the Full Business Report (A$9.99 inc. GST) at /analyze.",
         next: "/analyze?tier=paid",
       },
       { status: 410 },
