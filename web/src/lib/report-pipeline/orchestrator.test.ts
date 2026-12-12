@@ -2050,3 +2050,36 @@ describe("orchestrateReport() — G36 tick 3 owner-liveness gate", () => {
     expect(budget.used).toBe(0);
   });
 });
+
+// ─── G37 D35: cross-family reviewer stage ────────────────────────────────
+
+describe("orchestrateReport() — G37 reviewer stage", () => {
+  it("runs the injected reviewer once after the audit, marks a verbatim flag and keeps delivery", async () => {
+    const callAI = vi.fn(async () => "Acme has signed 120 enterprise customers across Asia this year.");
+    const reviewCall = vi.fn(async () => ({
+      text: JSON.stringify({ flags: [{ sectionId: "executive", quote: "signed 120 enterprise customers", kind: "uncited", evidenceIds: [] }] }),
+      provider: "deepinfra",
+      model: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+      costUsd: 0.001,
+    }));
+    await orchestrateReport(baseInput({ callAI, reviewCall }));
+    expect(reviewCall).toHaveBeenCalledTimes(1);
+    expect(reviewCall.mock.calls[0]![3]).toMatchObject({ model: "meta-llama/Llama-3.3-70B-Instruct-Turbo" });
+    const ctx = assembleSpy.mock.calls[0][0] as ReportContext;
+    expect(ctx.executiveSummary).toContain("across Asia this year [unevidenced].");
+    expect(ctx.auditFindings?.some((f) => f.startsWith("[executive] reviewer uncited"))).toBe(true);
+  });
+
+  it("a failing reviewer never blocks the report", async () => {
+    const reviewCall = vi.fn(async () => {
+      throw new Error("deepinfra 503");
+    });
+    await orchestrateReport(baseInput({ reviewCall }));
+    expect(assembleSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("no transport → no review call (tests / legacy callers)", async () => {
+    await orchestrateReport(baseInput());
+    expect(assembleSpy).toHaveBeenCalledTimes(1);
+  });
+});
