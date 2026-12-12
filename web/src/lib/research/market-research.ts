@@ -1,14 +1,22 @@
 import "server-only";
-// Market research for valuation (founder request 2026-09-26).
+// Market research for valuation (founder request 2026-09-26; G37-B 12/12/2026).
 //
 //   researchMarketForValuation({ company, website, sector, country, stage }, deps)
 //
 // For the company being analysed: plan ≤ 5 public queries (name / website
-// host / sector / country ONLY — never deck text) → search (Brave, budgeted;
-// on quota_exhausted / unavailable → one Claude CLI WebSearch call; else skip)
-// → rank and fetch the best ≤ 5 pages with the bounded R01 fetcher → ONE
-// DeepInfra extraction call → keep only facts whose quote is verbatim in the
-// fetched page and whose numbers are written in the quote → cache 7 days.
+// host / sector / country ONLY — never deck text), then
+//   A. Brave (budgeted) has quota → rank and fetch the best ≤ 5 pages with
+//      the bounded R01 fetcher → ONE DeepInfra extraction call → keep only
+//      facts whose quote is verbatim in the fetched page and whose numbers
+//      are written in the quote;
+//   B. otherwise (quota 0 / unavailable) → ONE DeepInfra knowledge call
+//      proposes 3–6 competitors with their official homepage domain (+ any
+//      market-size figure it knows) → code fetches each homepage itself and
+//      marks a competitor verified only when its name is written in the
+//      page's <title> / og:site_name / <h1>. Model market sizes stay
+//      "model knowledge, unverified" and never become facts.
+// The personal Claude CLI is never used on this (customer report) path —
+// founder decision D35 revised, 12/12/2026. Cached 7 days.
 //
 // It SUPPORTS the CFO valuation as public reference ranges; it never replaces
 // the company's own numbers and never throws into the report pipeline.
@@ -19,14 +27,15 @@ import {
   type MarketResearchResult, type MarketResearchRetrieval, type MarketResearchSource,
 } from "./market-research-contract";
 import {
-  EXTRACTION_SYSTEM, estimateExtractionCostUsd, extractionUserPrompt, fetchableCandidate, parseJsonObject, planMarketQueries, publicScopeFor, rankSources, selectPassages,
-  verifyExtraction, type MarketResearchInput, type PlannedQuery, type PublicScope, type SearchHit,
+  EXTRACTION_SYSTEM, KNOWLEDGE_SYSTEM, brandMatch, estimateExtractionCostUsd, extractionUserPrompt, fetchableCandidate, homepageIdentity, knowledgeUserPrompt, parseJsonObject, parseKnowledge,
+  planMarketQueries, publicScopeFor, rankSources, selectPassages, verifyExtraction, type MarketResearchInput, type PlannedQuery, type PublicScope, type SearchHit,
 } from "./market-research-core";
+import type { KnowledgeCompetitor } from "./market-research-contract";
 
 export type { MarketResearchInput } from "./market-research-core";
 
-/** Hard caps (per analysis). 75 s = CLI search (~36 s) + fetch (6 s) + extraction (≥ 20 s) + slack. */
-export const MARKET_RESEARCH_WALL_MS = 75_000;
+/** Hard caps (per analysis): Brave (≤ 15 s) + fetch (6 s) + extraction (≥ 20 s), or knowledge (≥ 20 s) + homepage fetch (6 s). */
+export const MARKET_RESEARCH_WALL_MS = 60_000;
 export const MARKET_RESEARCH_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** An "unavailable" outcome is cached briefly so a burst of analyses does not re-probe dead providers. */
 export const MARKET_RESEARCH_NEGATIVE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -41,18 +50,17 @@ const FETCH_MS = 6_000;
  * before any model is dialled. From 27/09 to 12/12/2026 this reserve was
  * 12 s, so every extraction failed instantly ("extract_failed", error
  * swallowed) and every market research run ended `no_facts`. The call now
- * receives all the wall clock that is left (≥ this reserve).
+ * receives all the wall clock that is left (≥ this reserve). Same reserve
+ * for the knowledge call.
  */
 export const EXTRACT_MIN_MS = 20_000;
-/** Minimum search budget left before the Claude CLI fallback is spawned (it needs ~36 s). */
-const CLI_MIN_MS = 35_000;
 
 export type SearchStatus = "ok" | "quota_exhausted" | "unavailable" | "timeout" | "budget_denied" | "not_configured";
 
 export interface SearchOutcome {
   status: SearchStatus;
   hits: SearchHit[];
-  /** Provider requests actually dispatched (Brave: one per query; Claude CLI: one per run). */
+  /** Provider requests actually dispatched (Brave: one per query). */
   calls: number;
   reasons: string[];
 }
@@ -80,13 +88,12 @@ export interface MarketResearchDeps {
   now?: () => number;
   cache?: MarketResearchCache | null;
   brave?: MarketSearchProvider | null;
-  claudeCli?: MarketSearchProvider | null;
   fetchPage?: (url: string, opts: { signal: AbortSignal; timeoutMs: number }) => Promise<FetchedPage>;
-  /** ONE extraction call; returns the model's text. */
+  /** ONE DeepInfra call (extraction over Brave pages, or the knowledge proposal); returns the model's text. */
   extract?: (args: { system: string; user: string; maxTokens: number; timeoutMs: number }) => Promise<string>;
   /** Plain text + <title> from a fetched body (R01 plain-text helper). */
   toText?: (body: string) => { text: string; title: string };
-  /** Wall-clock cap (≤ 75 s — the Claude CLI search alone takes ~36 s). */
+  /** Wall-clock cap (≤ 60 s). */
   wallMs?: number;
   /** false → cache-only (free tier / partial re-run): no search, fetch or AI call. */
   allowNetwork?: boolean;
@@ -111,10 +118,12 @@ function defaultToText(body: string): { text: string; title: string } {
 }
 
 /**
- * Never throws. Returns `status: "found"` with ≥ 1 verified fact, "no_facts"
- * when sources were read but nothing verifiable was quoted, "unavailable"
- * when no search provider could run, "skipped" when there is nothing public
- * to search for (or cache-only mode missed).
+ * Never throws. Returns `status: "found"` with ≥ 1 verified fact (or, on the
+ * knowledge path, ≥ 1 competitor whose homepage was fetched and matched),
+ * "no_facts" when sources were read but nothing verifiable was found,
+ * "unavailable" when neither Brave nor the knowledge call could run,
+ * "skipped" when there is nothing public to search for (or cache-only mode
+ * missed).
  */
 export async function researchMarketForValuation(input: MarketResearchInput, deps: MarketResearchDeps = {}): Promise<MarketResearchResult> {
   const now = deps.now ?? Date.now;
@@ -165,7 +174,7 @@ async function run(
   let hits: SearchHit[] = [];
   let retrieval: MarketResearchRetrieval | null = null;
 
-  // 1. Brave (budgeted + ledger). quota_exhausted / unavailable → Claude CLI.
+  // 1. Brave (budgeted + ledger). quota_exhausted / unavailable → the DeepInfra knowledge path.
   if (deps.brave) {
     const out = await safeSearch(deps.brave, queries, { signal: t.signal, timeoutMs: Math.min(15_000, remaining(searchBudgetEnd, t.now)), jobId, maxCalls: MAX_SEARCH_CALLS });
     searchCalls += Math.min(out.calls, MAX_SEARCH_CALLS);
@@ -173,25 +182,8 @@ async function run(
     if (out.status === "ok" && out.hits.length) { hits = out.hits; retrieval = "brave"; }
   } else reasons.push("brave_not_configured");
 
-  // 2. Claude CLI web search — at most one call, only while the search budget lasts.
-  if (!retrieval) {
-    const left = remaining(searchBudgetEnd, t.now);
-    if (!deps.claudeCli) reasons.push("claude_cli_not_configured");
-    else if (searchCalls >= MAX_SEARCH_CALLS) reasons.push("search_call_cap");
-    // A CLI web search takes ~36 s; one that cannot finish is never spawned.
-    else if (left < CLI_MIN_MS || t.signal.aborted) reasons.push("claude_cli_no_time");
-    else {
-      const out = await safeSearch(deps.claudeCli, queries, { signal: t.signal, timeoutMs: Math.min(60_000, left), jobId, maxCalls: 1 });
-      searchCalls += Math.min(out.calls, 1);
-      reasons.push(`claude_cli_${out.status}`, ...out.reasons.map((r) => `claude_cli:${r}`));
-      if (out.status === "ok" && out.hits.length) { hits = out.hits; retrieval = "claude_cli_websearch"; }
-    }
-  }
-  if (!retrieval) {
-    const result = { ...base(), limits: { ...base().limits, searchCalls, wallMs: Math.round(t.now() - t.started) } };
-    await deps.cache?.set(key, result, t.now(), MARKET_RESEARCH_NEGATIVE_TTL_MS).catch(() => undefined);
-    return result;
-  }
+  // 2. No search engine → ONE DeepInfra knowledge call + homepage verification.
+  if (!retrieval) return knowledgePath(scope, queries, key, deps, t, reasons, searchCalls);
 
   // 3. Rank → fetch the best ≤ 5 with the bounded R01 fetcher (parallel, one deadline).
   const ranked = rankSources(hits, { websiteHost: scope.websiteHost, max: MAX_FETCHES });
@@ -274,6 +266,73 @@ async function run(
   if (!safe.success) return { ...base(), reasons: [...new Set([...reasons, "result_schema_invalid"])] };
   // A failed / unparseable extraction is a transient outcome: short cache only.
   const ttl = used.size || (extractionCalls && parsed !== null) ? MARKET_RESEARCH_CACHE_TTL_MS : MARKET_RESEARCH_NEGATIVE_TTL_MS;
+  await deps.cache?.set(key, result, t.now(), ttl).catch(() => undefined);
+  return result;
+}
+
+/** G37-B: knowledge proposal → fetch each proposed homepage → verified only when the brand is written in title / og:site_name / h1. */
+async function knowledgePath(
+  scope: PublicScope, queries: PlannedQuery[], key: string, deps: MarketResearchDeps,
+  t: { now: () => number; deadline: number; started: number; at: string; wallMs: number; signal: AbortSignal },
+  reasons: string[], searchCalls: number,
+): Promise<MarketResearchResult> {
+  const base = (status: MarketResearchResult["status"]): MarketResearchResult => ({
+    ...emptyMarketResearch({ status, reasons, researchedAt: t.at, scope, queries: queries.map((q) => q.query) }),
+    limits: { searchCalls, fetches: 0, extractionCalls: 0, maxSearchCalls: 5, maxFetches: 5, maxExtractionCalls: 1, wallMs: Math.round(t.now() - t.started) },
+  });
+  const left = remaining(t.deadline, t.now);
+  if (!deps.extract) reasons.push("knowledge_not_configured");
+  else if (left < EXTRACT_MIN_MS + FETCH_MS - 1_000 || t.signal.aborted) reasons.push("knowledge_no_time");
+  if (!deps.extract || reasons.includes("knowledge_no_time")) {
+    const result = base("unavailable");
+    await deps.cache?.set(key, result, t.now(), MARKET_RESEARCH_NEGATIVE_TTL_MS).catch(() => undefined);
+    return result;
+  }
+  const user = knowledgeUserPrompt(scope);
+  let parsed: unknown = null;
+  let costUsd = 0;
+  try {
+    const text = await deps.extract({ system: KNOWLEDGE_SYSTEM, user, maxTokens: 1_200, timeoutMs: left - FETCH_MS - 500 });
+    costUsd = estimateExtractionCostUsd(KNOWLEDGE_SYSTEM.length + user.length, text.length);
+    parsed = parseJsonObject(text);
+    if (parsed === null) reasons.push("knowledge_unparseable");
+  } catch (err) {
+    const kind = extractionErrorKind(err);
+    reasons.push("knowledge_failed", `knowledge_error:${kind}`);
+    console.warn(`[market-research] knowledge call failed (${kind}): ${safeErrorMessage(err)}`);
+  }
+  const proposal = parseKnowledge(parsed, scope.websiteHost);
+  // Fetch ≤ 5 proposed homepages in parallel (bounded R01 fetcher: SSRF-guarded, 2 MB cap, ≤ 2 checked redirects).
+  let fetches = 0;
+  const competitors: KnowledgeCompetitor[] = await Promise.all(proposal.competitors.map(async (c): Promise<KnowledgeCompetitor> => {
+    const unverified: KnowledgeCompetitor = { name: c.name, homepage: null, verified: false, matchedOn: null, positioning: c.positioning, strengths: c.strengths, weaknesses: c.weaknesses };
+    if (!c.homepage || !deps.fetchPage || fetches >= MAX_FETCHES) return unverified;
+    fetches++;
+    try {
+      const fetchTimeout = Math.max(1_000, Math.min(FETCH_MS, remaining(t.deadline, t.now) - 500));
+      const page = await deps.fetchPage(c.homepage, { signal: t.signal, timeoutMs: fetchTimeout });
+      if (!page.ok || (page.contentType && !/html/i.test(page.contentType))) return unverified;
+      // Cite exactly the page that was read (a redirect only to another fetchable public page).
+      const url = page.finalUrl && page.finalUrl !== c.homepage ? fetchableCandidate(page.finalUrl) : c.homepage;
+      if (!url) return unverified;
+      const matchedOn = brandMatch(c.name, homepageIdentity(page.body));
+      return matchedOn ? { ...unverified, homepage: url, verified: true, matchedOn } : unverified;
+    } catch { return unverified; }
+  }));
+  const verified = competitors.filter((c) => c.verified).length;
+  reasons.push(`knowledge_competitors_${competitors.length}`, `knowledge_verified_${verified}`);
+  if (!deps.fetchPage) reasons.push("fetch_not_configured");
+  const result: MarketResearchResult = {
+    ...base(verified ? "found" : competitors.length || proposal.marketSize.length ? "no_facts" : parsed === null ? "unavailable" : "no_facts"),
+    retrieval: "deepinfra_knowledge",
+    reasons: [...new Set(reasons)].slice(0, 24),
+    knowledge: { competitors, marketSize: proposal.marketSize },
+    limits: { searchCalls, fetches, extractionCalls: 1, maxSearchCalls: 5, maxFetches: 5, maxExtractionCalls: 1, wallMs: Math.round(t.now() - t.started) },
+    costUsd: Math.min(0.05, costUsd),
+  };
+  const safe = marketResearchSchema.safeParse(result);
+  if (!safe.success) return { ...base("unavailable"), reasons: [...new Set([...reasons, "result_schema_invalid"])] };
+  const ttl = verified ? MARKET_RESEARCH_CACHE_TTL_MS : MARKET_RESEARCH_NEGATIVE_TTL_MS;
   await deps.cache?.set(key, result, t.now(), ttl).catch(() => undefined);
   return result;
 }

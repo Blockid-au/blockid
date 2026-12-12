@@ -1,0 +1,11 @@
+{
+ "_note": "Recorded 2026-12-12 (G37-B): one real DeepInfra call, deepseek-ai/DeepSeek-V4-Flash, temperature 0, thinking off, KNOWLEDGE_SYSTEM + knowledgeUserPrompt for the fictional 'Acme Pay' (acmepay.com.au, Fintech, Australia, seed). 261 prompt / 270 completion tokens, 1.6 s, US$0.00007. `homepages` = the <title> / og:site_name lines each proposed homepage served to curl on 12/12/2026 (squareup.com returned no title → treated as a failed fetch in the test).",
+ "model": "deepseek-ai/DeepSeek-V4-Flash",
+ "recordedAt": "2026-12-12",
+ "answer": "{\"competitors\":[{\"name\":\"Afterpay\",\"domain\":\"afterpay.com\",\"positioning\":\"Direct competitor in buy-now-pay-later space\",\"strengths\":[\"Strong brand recognition in Australia\",\"Large existing user base\"],\"weaknesses\":[\"Limited to BNPL model\",\"Regulatory scrutiny on deferred payments\"]},{\"name\":\"Zip Co\",\"domain\":\"zip.co\",\"positioning\":\"Alternative BNPL provider with broader product range\",\"strengths\":[\"Offers both BNPL and installment loans\",\"Partnerships with major retailers\"],\"weaknesses\":[\"Higher default rates\",\"Competitive pressure from Afterpay\"]},{\"name\":\"PayPal\",\"domain\":\"paypal.com\",\"positioning\":\"Alternative digital payment platform with global reach\",\"strengths\":[\"Widespread acceptance worldwide\",\"Trusted brand with security features\"],\"weaknesses\":[\"Higher transaction fees for merchants\",\"Less tailored to Australian market\"]},{\"name\":\"Square (Block)\",\"domain\":\"squareup.com\",\"positioning\":\"Alternative payment processing and POS solutions\",\"strengths\":[\"Integrated hardware and software\",\"Strong small business focus\"],\"weaknesses\":[\"Complex fee structure\",\"Limited BNPL features in Australia\"]}],\"marketSize\":[{\"value\":30,\"unit\":\"billion\",\"currency\":\"AUD\",\"year\":2023,\"geography\":\"Australia\"}]}",
+ "homepages": {
+  "https://afterpay.com/": "<html><head><title data-next-head=\"\">Buy Now Pay Later with Afterpay</title></head><body><h1>Shop now. Enjoy now. Pay later.</h1></body></html>",
+  "https://zip.co/": "<html><head><meta property=\"og:site_name\" content=\"Zip\" /><title>Where to Pay Later with Zip</title></head><body></body></html>",
+  "https://paypal.com/": "<html><head><title>paypal.com</title></head><body></body></html>"
+ }
+}

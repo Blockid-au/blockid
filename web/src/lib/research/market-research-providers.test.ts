@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EventEmitter } from "node:events";
 import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  braveMonthlyFigure, claudeCliSearchArgs, createBraveMarketSearch, createClaudeCliMarketSearch, createFileMarketResearchCache, parseClaudeCliSearch, resetClaudeCliState,
+  braveMonthlyFigure, createBraveMarketSearch, createFileMarketResearchCache,
 } from "./market-research-providers";
 import { emptyMarketResearch } from "./market-research-contract";
 import type { PlannedQuery } from "./market-research-core";
@@ -28,7 +27,7 @@ async function stateDir(): Promise<string> {
   return dir;
 }
 const dirs: string[] = [];
-afterEach(async () => { resetClaudeCliState(); await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true }))); });
+afterEach(async () => { await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true }))); });
 const ctx = () => ({ signal: new AbortController().signal, timeoutMs: 10_000, jobId: "job-abc", maxCalls: 5 });
 
 function braveResponse(web: unknown, headers: Record<string, string>): Response {
@@ -93,57 +92,6 @@ describe("Brave (budgeted)", () => {
     expect(braveMonthlyFigure("2, 0")).toBe(0);
     expect(braveMonthlyFigure("20, 2000")).toBe(2000);
     expect(braveMonthlyFigure(null)).toBeNull();
-  });
-});
-
-function fakeChild(stdout: string, code = 0, delayMs = 0) {
-  const child = new EventEmitter() as EventEmitter & { stdout: EventEmitter; kill: ReturnType<typeof vi.fn> };
-  child.stdout = new EventEmitter();
-  child.kill = vi.fn(() => true);
-  setTimeout(() => { child.stdout.emit("data", Buffer.from(stdout)); child.emit("close", code); }, delayMs);
-  return child;
-}
-
-describe("Claude CLI WebSearch fallback", () => {
-  const envelope = JSON.stringify({ type: "result", is_error: false, structured_output: { results: [
-    { url: "https://www.startupdaily.net/acme", title: "Acme raises", snippet: "raised A$12 million" },
-    { url: "https://www.abs.gov.au/x", title: "ABS", snippet: "industry" },
-  ] } });
-
-  it("runs claude -p with WebSearch as the only tool, a minimal env and the public queries only", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "cli-cwd-")); dirs.push(dir);
-    await chmod(dir, 0o700);
-    process.env.DEEPINFRA_API_KEY_TEST_SENTINEL = "must-not-leak";
-    const spawn = vi.fn(() => fakeChild(envelope));
-    const cli = createClaudeCliMarketSearch({ bin: "/usr/bin/claude", cwd: dir, spawn: spawn as never });
-    const out = await cli.search(QUERIES, ctx());
-    delete process.env.DEEPINFRA_API_KEY_TEST_SENTINEL;
-    expect(out).toMatchObject({ status: "ok", calls: 1 });
-    expect(out.hits.map((h) => h.url)).toEqual(["https://www.startupdaily.net/acme", "https://www.abs.gov.au/x"]);
-    const [bin, args, opts] = spawn.mock.calls[0] as unknown as [string, string[], { env: Record<string, string>; cwd: string }];
-    expect(bin).toBe("/usr/bin/claude");
-    expect(args).toEqual(expect.arrayContaining(["-p", "--output-format", "json", "--tools", "WebSearch", "--allowedTools", "--no-session-persistence", "--strict-mcp-config"]));
-    expect(args[args.indexOf("--tools") + 1]).toBe("WebSearch");
-    expect(Object.keys(opts.env).sort()).toEqual(["HOME", "LANG", "PATH"]);
-    expect(opts.cwd).toBe(dir);
-    expect(args[1]).toContain("Fintech market size Australia 2026");
-  });
-
-  it("a hung CLI is killed at its timeout → status timeout", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "cli-cwd-")); dirs.push(dir);
-    await chmod(dir, 0o700);
-    const child = fakeChild(envelope, 0, 60_000);
-    const cli = createClaudeCliMarketSearch({ cwd: dir, spawn: (() => child) as never });
-    const out = await cli.search(QUERIES, { ...ctx(), timeoutMs: 1_000 });
-    expect(out.status).toBe("timeout");
-    expect(child.kill).toHaveBeenCalledWith("SIGKILL");
-  });
-
-  it("parses an error / non-JSON envelope as unavailable", () => {
-    expect(parseClaudeCliSearch("not json").ok).toBe(false);
-    expect(parseClaudeCliSearch(JSON.stringify({ is_error: true })).ok).toBe(false);
-    expect(parseClaudeCliSearch(JSON.stringify({ is_error: false, result: 'Here: {"results":[{"url":"https://a.com.au/x","title":"t","snippet":"s"}]}' })).hits).toHaveLength(1);
-    expect(claudeCliSearchArgs("p")).toContain("--json-schema");
   });
 });
 

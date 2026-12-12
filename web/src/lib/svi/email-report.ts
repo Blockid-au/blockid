@@ -214,6 +214,7 @@ function tileCell(tile: V4Tile, colspan = 1): string {
       <p style="margin:6px 0 0 0;font-size:13px;line-height:1.4;color:${INK};">${escapeHtml(tile.sub)}</p>
       ${tile.note ? `<p style="margin:2px 0 0 0;font-size:12px;line-height:1.4;color:${MUTED};">${escapeHtml(tile.note)}</p>` : ""}
       ${"unlockHint" in tile && typeof tile.unlockHint === "string" ? `<p style="margin:2px 0 0 0;font-size:12px;line-height:1.4;color:${MUTED};">${escapeHtml(tile.unlockHint)}</p>` : ""}
+      ${"asOfLine" in tile && typeof tile.asOfLine === "string" ? `<p data-tbr-email-valued-as-at style="margin:2px 0 0 0;font-size:12px;line-height:1.4;color:${MUTED};">${escapeHtml(tile.asOfLine)}</p>` : ""}
     </td>`;
 }
 
@@ -365,7 +366,7 @@ export function reportEmailSummary(reportIn: ReportV2, localeIn?: string, input:
   lines.push(report.cover.startupName, t.emailIntro(report.cover.startupName), "");
   // G34 BT3: page 1 from the same projection as the web / PDF (tiles · label · metrics · scorecard · top flag · questions).
   const s4 = v4.strings;
-  for (const tile of v4.tiles) lines.push(`${tile.label}: ${tile.value}${tile.sub ? ` · ${tile.sub}` : ""}${tile.note ? ` · ${tile.note}` : ""}${"unlockHint" in tile && tile.unlockHint ? ` · ${tile.unlockHint}` : ""}`);
+  for (const tile of v4.tiles) lines.push(`${tile.label}: ${tile.value}${tile.sub ? ` · ${tile.sub}` : ""}${tile.note ? ` · ${tile.note}` : ""}${"unlockHint" in tile && tile.unlockHint ? ` · ${tile.unlockHint}` : ""}${"asOfLine" in tile && tile.asOfLine ? ` · ${tile.asOfLine}` : ""}`);
   lines.push("", `${v4.meeting.label} · ${v4.meeting.rule}`);
   if (v4.meeting.thesis) lines.push(v4.meeting.thesis);
   lines.push("", s4.metricsTitle);

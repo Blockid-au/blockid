@@ -28,6 +28,7 @@
 // citation or evidence label enters the lists (the screening gate plus the
 // locked-dimension filter below). Pure, client-safe, adds no new score.
 
+import { reportValuedAsAtLine } from "./valuation-as-of";
 import type { SviBacktestHeadline } from "@/lib/backtest/latest";
 import { benchmarkBand, mayShowPercentile } from "@/lib/benchmarks/publication-rules";
 import { getTbrStrings } from "@/lib/i18n/tbr-strings";
@@ -73,6 +74,8 @@ export interface V4ValuationTile extends V4Tile {
   unlockHint: string | null;
   /** "n public market references" when appendix.marketResearch backs ≥ 1 figure (count only, both states). */
   marketRefsHint: string | null;
+  /** G37-B: "Valued as at 12 Dec 2026 (AEDT)" — published range only. */
+  asOfLine: string | null;
 }
 
 export interface V4EvidenceTile extends V4Tile {
@@ -458,6 +461,7 @@ export function buildDashboardV4(report: ReportV2, card: AssessmentCardData, vie
     range: !valuationPending && isValuationAvailable(v) ? { lowAud: v.consensus.lowAud, midAud: v.consensus.midAud, highAud: v.consensus.highAud } : null,
     unlockHint,
     marketRefsHint: marketRefCount > 0 ? s.marketRefs(marketRefCount) : null,
+    asOfLine: valuationPending ? null : reportValuedAsAtLine(report, locale),
   };
   const percentile = c.svi.cohortPercentile !== null && typeof c.svi.cohortN === "number" && mayShowPercentile(c.svi.cohortN) ? `${t3.benchPercentile(c.svi.cohortPercentile)} (n = ${c.svi.cohortN})` : "";
   const sviTile: V4Tile = {

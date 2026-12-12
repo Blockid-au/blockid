@@ -1,4 +1,7 @@
 import { investorScreeningStrings } from "@/lib/report-v2/investor-screening";
+import { formatKpiValue, kpiStrings } from "@/lib/report-v2/kpi-targets";
+import { competitorOriginLabel, competitorStrings, marketEstimateText } from "@/lib/report-v2/competitor-comparison";
+import { reportValuedAsAtLine } from "@/lib/report-v2/valuation-as-of";
 import { buildCriteriaSummary, criteriaSummaryStrings } from "@/lib/report-v2/criteria-summary";
 import { criterionDetailExport } from "@/lib/pdf/criterion-detail-export";
 // Trusted Business Report v3 — the DOCX surface (G27, investor-grade twin).
@@ -431,6 +434,7 @@ function tileCell(tile: V4Tile, width: number): TableCell {
   if (tile.sub) children.push(new Paragraph({ spacing: { after: 10 }, children: [new TextRun({ text: tile.sub, font: FONT, size: 16, color: INK })] }));
   if (tile.note) children.push(new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: tile.note, font: FONT, size: 14, color: MUTED })] }));
   if ("unlockHint" in tile && typeof tile.unlockHint === "string") children.push(new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: tile.unlockHint, font: FONT, size: 14, color: MUTED })] }));
+  if ("asOfLine" in tile && typeof tile.asOfLine === "string") children.push(new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: tile.asOfLine, font: FONT, size: 14, color: MUTED })] }));
   return new TableCell({
     width: { size: width, type: WidthType.DXA },
     borders: cellBorders,
@@ -592,6 +596,9 @@ function valuation(ctx: Ctx): Block[] {
     return out;
   }
   out.push(small(`CFO · ${vs.confidence(vv.confidencePct)}`));
+  // G37-B: point-in-time valuation.
+  const asOfLine = reportValuedAsAtLine(r, locale);
+  if (asOfLine) out.push(p(asOfLine, { size: 18, bold: true, after: 60 }));
   // Range line: low · mid · high (+ ask).
   const range = [`${t.rangeLow} ${aud(v.consensus.lowAud)}`, `${t.rangeMid} ${aud(v.consensus.midAud)}`, `${t.rangeHigh} ${aud(v.consensus.highAud)}`];
   if (v.ask) range.push(`${t.rangeAsk} ${aud(v.ask.preMoneyAud)} (${t.askChip[v.ask.verdict]})`);
@@ -806,6 +813,8 @@ function chapter(ctx: Ctx, ch: DimensionChapter, index: number): Block[] {
   out.push(...criteriaTable(ctx, ch));
   // 7 What to improve
   out.push(...whatToImprove(ctx, ch));
+  // G37-B: competitor comparison (MPC)
+  if (!free && ch.competitorComparison) out.push(...competitorTable(ctx, ch));
   // 8 Investor takeaway
   out.push(...takeaway(ctx, ch));
   // Primary visual kept (the ledger moves to the appendix).
@@ -866,6 +875,59 @@ function improvementPlan(ctx: Ctx): Block[] {
   // G19-S43: the engine's P0 / P1 evidence gaps as CTA lines (kept from the v2 plan).
   const planEvidence = planEvidenceRows(r, locale);
   if (planEvidence.rows.length) out.push(kicker(planEvidence.title), ...planEvidence.rows.map((row) => small(`▸ ${ctaText(row)}`, INK)));
+  // G37-B: KPI & 30/60/90-day targets (Full report only).
+  if (!free) out.push(...kpiTable(ctx));
+  return out;
+}
+
+function kpiTable(ctx: Ctx): Block[] {
+  const { r, locale } = ctx;
+  const kpis = r.actionPlan.kpiTargets ?? [];
+  if (!kpis.length) return [];
+  const ks = kpiStrings(locale);
+  return [
+    spacer(120),
+    h3(ks.title),
+    small(ks.caption),
+    table(
+      [ks.thKpi, ks.thCurrent, ks.th30, ks.th60, ks.th90, ks.thHow],
+      kpis.map((k) => [
+        `${k.kpi} (${dimName(k.dimension, locale)} · ${ks.basis[k.basis]})`,
+        k.current ? `${formatKpiValue(k.current.value, k.current.unit, locale)} · ${k.current.source}` : ks.noData(k.collectVia),
+        formatKpiValue(k.target30, k.unit, locale),
+        formatKpiValue(k.target60, k.unit, locale),
+        formatKpiValue(k.target90, k.unit, locale),
+        `${k.howToMeasure} ${k.rationale}${k.linkedStep ? ` ${ks.tracks(k.linkedStep)}` : ""}`,
+      ]),
+      { widths: [22, 18, 9, 9, 9, 33], numeric: [2, 3, 4] },
+    ),
+  ];
+}
+
+function competitorTable(ctx: Ctx, ch: DimensionChapter): Block[] {
+  const tbl = ch.competitorComparison;
+  if (!tbl) return [];
+  const cs = competitorStrings(ctx.locale);
+  const out: Block[] = [h3(cs.title)];
+  if (tbl.rows.length) {
+    out.push(
+      small(cs.caption),
+      table(
+        [cs.thName, cs.thPositioning, cs.thPricing, cs.thStrengths, cs.thWeaknesses, cs.thSource],
+        tbl.rows.map((row) => [
+          `${row.name} (${competitorOriginLabel(row.origin, ctx.locale)})`,
+          row.positioning ?? cs.none,
+          `${row.pricing ?? cs.notPublic}${row.funding ? ` · ${row.funding}` : ""}`,
+          row.strengths.length ? row.strengths.join("; ") : cs.none,
+          row.weaknesses.length ? row.weaknesses.join("; ") : cs.none,
+          row.sourceUrl ?? cs.none,
+        ]),
+        { widths: [18, 20, 12, 16, 16, 18] },
+      ),
+    );
+  } else out.push(p(cs.empty, { size: 18 }));
+  if (tbl.marketEstimates?.length) out.push(small(`${cs.marketEstimateLabel}: ${tbl.marketEstimates.map(marketEstimateText).join("; ")}`));
+  if (tbl.nextAction) out.push(small(`${cs.nextAction}: ${tbl.nextAction}`, INK));
   return out;
 }
 

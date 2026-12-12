@@ -38,7 +38,7 @@
 //     CMO section can render undefined.note or crash on non-array payloads
 //   * the parsePositioningJson bail — malformed JSON returns null (never
 //     throws) so a mangled model reply doesn't crash the whole gather phase
-//   * the maxTokens budgets (500 trends, 600 positioning) — sized against the
+//   * the maxTokens budgets (500 trends, 900 positioning (G37-B: + strengths / weaknesses per competitor)) — sized against the
 //     $0 free-provider ceiling; a silent bump to 2048 pushes the pair over
 //     the per-tick free-provider quota
 //   * the sector-hint elision — an undefined sector must NOT emit an empty
@@ -571,14 +571,14 @@ describe("researchMarket — sequential agent wiring", () => {
     expect(descBlock).toHaveLength(4000);
   });
 
-  it("uses maxTokens 500 for the trends agent and 600 for the positioning agent", async () => {
+  it("uses maxTokens 500 for the trends agent and 900 for the positioning agent", async () => {
     const { model, calls } = recordingRouter({
       trends: TRENDS_OK,
       positioning: POSITIONING_OK,
     });
     await researchMarket(INPUT_OK, model);
     expect(calls[0].maxTokens).toBe(500);
-    expect(calls[1].maxTokens).toBe(600);
+    expect(calls[1].maxTokens).toBe(900);
   });
 
   it("returns null if the positioning call throws (whole SequentialAgent fails fail-safe)", async () => {

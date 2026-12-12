@@ -14,7 +14,13 @@ export const MARKET_RESEARCH_VERSION = "market-research-v1" as const;
 export const MARKET_RESEARCH_MAX_SOURCES = 5;
 export const MARKET_RESEARCH_MAX_QUERIES = 5;
 
-export type MarketResearchRetrieval = "brave" | "claude_cli_websearch";
+/**
+ * "claude_cli_websearch" survives only on rows stored before G37-B (the
+ * personal Claude CLI is no longer used on the report path);
+ * "deepinfra_knowledge" = the DeepInfra knowledge proposal whose competitor
+ * homepages code fetched and checked (no search engine ran).
+ */
+export type MarketResearchRetrieval = "brave" | "claude_cli_websearch" | "deepinfra_knowledge";
 export type MarketResearchStatus = "found" | "no_facts" | "unavailable" | "skipped";
 export type MarketPublisherClass = "official_company" | "government_or_regulator" | "statistics" | "business_press" | "other";
 
@@ -46,6 +52,8 @@ export interface CompetitorFact {
   stage: string | null;
   funding: string | null;
   valuation: string | null;
+  /** G37-B: a public price exactly as written in the quote (verbatim), else null/absent. */
+  pricing?: string | null;
   quote: string;
   url: string;
   sourceId: string;
@@ -64,6 +72,33 @@ export interface ComparableFact {
   quote: string;
   url: string;
   sourceId: string;
+}
+
+/**
+ * G37-B — a competitor the DeepInfra knowledge call proposed. `verified` only
+ * when BlockID fetched `homepage` itself and the name / brand is written in
+ * its <title>, og:site_name or <h1> (`matchedOn`). Unverified rows carry no
+ * URL (a page that was not fetched — or did not match — is never cited).
+ * Positioning / strengths / weaknesses are model analysis, never figures.
+ */
+export interface KnowledgeCompetitor {
+  name: string;
+  homepage: string | null;
+  verified: boolean;
+  matchedOn: "title" | "og_site_name" | "h1" | null;
+  positioning: string | null;
+  strengths: string[];
+  weaknesses: string[];
+}
+
+/** G37-B — a market-size figure from model knowledge: an UNVERIFIED estimate, never a sourced fact, never a valuation input. */
+export interface KnowledgeMarketSize {
+  value: number;
+  unit: string | null;
+  currency: string | null;
+  year: number | null;
+  geography: string | null;
+  basis: "model_knowledge_unverified";
 }
 
 export interface MarketResearchResult {
@@ -87,6 +122,8 @@ export interface MarketResearchResult {
     maxSearchCalls: 5; maxFetches: 5; maxExtractionCalls: 1;
     wallMs: number;
   };
+  /** G37-B: the DeepInfra knowledge path (only when no search engine ran). Never part of `facts`. */
+  knowledge?: { competitors: KnowledgeCompetitor[]; marketSize: KnowledgeMarketSize[] };
   /** Estimated AI spend of the extraction call (USD); 0 on a cache hit. */
   costUsd: number;
   evidenceTier: "public_unverified";
@@ -134,26 +171,36 @@ export const marketResearchSchema = z.object({
   version: z.literal(MARKET_RESEARCH_VERSION),
   status: z.enum(["found", "no_facts", "unavailable", "skipped"]),
   reasons: z.array(str(80)).max(24),
-  retrieval: z.enum(["brave", "claude_cli_websearch", "none"]),
+  retrieval: z.enum(["brave", "claude_cli_websearch", "deepinfra_knowledge", "none"]),
   cached: z.boolean(),
   researchedAt: z.string(),
   scope: z.object({ company: str(80).nullable(), websiteHost: str(253).nullable(), sector: str(60).nullable(), country: str(40), stage: str(40).nullable() }),
   queries: z.array(str(180)).max(MARKET_RESEARCH_MAX_QUERIES),
   sources: z.array(z.object({
     id: sourceId, url: httpsUrl, title: str(200), fetchedAt: z.string(),
-    retrieval: z.enum(["brave", "claude_cli_websearch"]),
+    retrieval: z.enum(["brave", "claude_cli_websearch", "deepinfra_knowledge"]),
     publisherClass: z.enum(["official_company", "government_or_regulator", "statistics", "business_press", "other"]),
     evidenceTier: z.literal("public_unverified"),
   })).max(MARKET_RESEARCH_MAX_SOURCES),
   facts: z.object({
     marketSize: z.array(z.object({ value: z.number().finite(), unit: str(20).nullable(), currency: str(8).nullable(), year: z.number().int().nullable(), geography: str(80).nullable(), quote, url: httpsUrl, sourceId })).max(5),
-    competitors: z.array(z.object({ name: str(80), website: str(253).nullable(), stage: str(40).nullable(), funding: str(80).nullable(), valuation: str(80).nullable(), quote, url: httpsUrl, sourceId })).max(8),
+    competitors: z.array(z.object({ name: str(80), website: str(253).nullable(), stage: str(40).nullable(), funding: str(80).nullable(), valuation: str(80).nullable(), pricing: str(80).nullable().optional(), quote, url: httpsUrl, sourceId })).max(8),
     comparables: z.array(z.object({ company: str(80), metric: z.enum(["valuation", "revenue_multiple", "round"]), value: z.number().finite(), unit: str(20).nullable(), currency: str(8).nullable(), date: str(20).nullable(), quote, url: httpsUrl, sourceId })).max(8),
   }),
   limits: z.object({
     searchCalls: z.number().int().min(0).max(5), fetches: z.number().int().min(0).max(5), extractionCalls: z.number().int().min(0).max(1),
     maxSearchCalls: z.literal(5), maxFetches: z.literal(5), maxExtractionCalls: z.literal(1), wallMs: z.number().int().nonnegative(),
   }),
+  knowledge: z.object({
+    competitors: z.array(z.object({
+      name: str(80), homepage: httpsUrl.nullable(), verified: z.boolean(), matchedOn: z.enum(["title", "og_site_name", "h1"]).nullable(),
+      positioning: str(240).nullable(), strengths: z.array(str(160)).max(3), weaknesses: z.array(str(160)).max(3),
+    }).refine((c) => c.verified === (c.homepage !== null && c.matchedOn !== null), { message: "a verified competitor needs its fetched homepage and the field that matched" })).max(6),
+    marketSize: z.array(z.object({
+      value: z.number().finite().positive(), unit: str(20).nullable(), currency: str(8).nullable(), year: z.number().int().nullable(), geography: str(80).nullable(),
+      basis: z.literal("model_knowledge_unverified"),
+    })).max(3),
+  }).optional(),
   costUsd: z.number().min(0).max(0.05),
   evidenceTier: z.literal("public_unverified"),
   instruction: z.string().max(600),

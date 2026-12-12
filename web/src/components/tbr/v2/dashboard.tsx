@@ -129,6 +129,11 @@ function V4Tiles({ v4 }: { v4: DashboardV4 }) {
             <TileValue value={valuation.value} large />
             {valuation.range ? <RangeBar range={valuation.range} label={valuation.value} /> : null}
             <TileLines tile={valuation} />
+            {valuation.asOfLine ? (
+              <p data-tbr-valued-as-at-tile className="text-xs text-muted">
+                {valuation.asOfLine}
+              </p>
+            ) : null}
           </>
         )}
         {valuation.marketRefsHint ? (

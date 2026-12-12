@@ -100,6 +100,7 @@ import { applyConsistencyGates } from "./consistency-gates";
 import { executiveFromChapters, fromAssembledReport, inferPhase, type MoneyOnTableInput } from "@/lib/report-v2/adapter";
 import { structureExecutive, ensureExecutiveStructured, withoutUnavailableValuationProse } from "@/lib/report-v2/executive-structure";
 import { dispatchExecutiveSummary, executiveOutputContract } from "./executive-summary";
+import { withReportExtras } from "@/lib/report-v2/report-extras";
 import { isReportV2, type CriterionCard, type DimensionChapter, type ExecutiveStructured, type ReportTierV2, type ReportV2 } from "@/lib/report-v2/schema";
 import { FULLY_DEGRADED_MIN_CHAPTERS, recordFullyDegraded, type DegradedEventWriter, type FullyDegradedReason } from "./pipeline-health";
 import type { RunDiagnostics } from "./run-diagnostics";
@@ -1360,6 +1361,23 @@ export function criterionCardsFromChapters(context: ReportContext): CriterionCar
 export { PIPELINE_VERSION };
 
 export function buildReportV2(
+  report: AssembledReport,
+  context: ReportContext,
+  input: OrchestratorInput,
+  tierV2: ReportTierV2,
+  groundedShare: number,
+  valuation?: GatherOutput["valuation"],
+): ReportV2 | null {
+  const v2 = buildReportV2Core(report, context, input, tierV2, groundedShare, valuation);
+  // G37-B: valuation "as at" date, KPI targets (90-day plan), competitor table (MPC).
+  return v2 ? withReportExtras(v2, {
+    marketResearch: context.gatherResults.marketResearch ?? null,
+    competitiveResearch: context.gatherResults.competitiveResearch ?? null,
+    submittedText: [context.rawText, context.criteriaData.market?.textInput].filter(Boolean).join("\n"),
+  }) : null;
+}
+
+function buildReportV2Core(
   report: AssembledReport,
   context: ReportContext,
   input: OrchestratorInput,
