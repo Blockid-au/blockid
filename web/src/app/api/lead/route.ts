@@ -6,6 +6,10 @@ import { sendEmail } from "@/lib/email";
 import { sendTelegram } from "@/lib/telegram";
 import { isFoundingPromoActive } from "@/lib/founding-promo";
 import { apiRoute } from "@/lib/audit/api-route";
+import { recordMarketingConsent } from "@/lib/consent";
+import { sendContactConfirmation } from "@/lib/email/contact-confirmation";
+import { FOLLOW_UP_CONSENT_VERSION, normaliseInterest } from "@/lib/email/marketing-consent-copy";
+import { interestFromTopic } from "@/lib/leads/model";
 
 // QA-3 P1-9 (2026-09-12) — the contact form notified nobody and had no bot
 // defence. Now: a hidden honeypot field (`company_website`) that humans never
@@ -18,6 +22,10 @@ export const HONEYPOT_FIELD = "company_website";
 export const SUPPORT_INBOX = "admin@blockid.au";
 export const CONTACT_TOPICS = ["general", "demo", "pilot", "sales", "support", "legal", "partnership", "press"] as const;
 export type ContactTopic = (typeof CONTACT_TOPICS)[number];
+/** G37 D36 — the admin inbox (was the broken /admin/leads link in every alert). */
+export const ADMIN_INBOX_PATH = "/admin/leads";
+/** G37 D36 — one confirmation per address per window (a bot cannot mail-bomb a stranger through the form). */
+export const CONFIRMATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export function normaliseTopic(raw: unknown): ContactTopic {
   const v = typeof raw === "string" ? raw.trim().toLowerCase() : "";
@@ -33,22 +41,31 @@ function clip(s: unknown, max: number): string {
 }
 
 /** Page ops + the support inbox for a contact-form lead. Fire-and-forget. */
+function adminInboxUrl(): string {
+  return `${(process.env.NEXT_PUBLIC_SITE_URL || "https://blockid.au").replace(/\/$/, "")}${ADMIN_INBOX_PATH}`;
+}
+
 export function notifyContactLead(args: {
   email: string;
   topic: ContactTopic;
   name: string;
   message: string;
   ip: string | null;
+  interest?: string | null;
+  consent?: boolean;
 }): void {
   const subject = `[Contact · ${args.topic}] ${args.name || args.email}`;
+  const inbox = adminInboxUrl();
   const text = [
     `📨 *Contact form* — ${args.topic}`,
     `From: ${args.name ? `${args.name} <${args.email}>` : args.email}`,
+    args.interest ? `Interest: ${args.interest}` : null,
+    `Follow-up consent: ${args.consent ? "yes (express)" : "no"}`,
     args.ip ? `IP: ${args.ip}` : null,
     "",
     args.message.slice(0, 1500),
     "",
-    "Reply from admin@blockid.au · /admin/leads",
+    `Reply from admin@blockid.au · ${inbox}`,
   ]
     .filter((l) => l !== null)
     .join("\n");
@@ -60,9 +77,11 @@ export function notifyContactLead(args: {
   <p style="font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#64748b;margin:0 0 8px">Contact form · ${escapeHtml(args.topic)}</p>
   <h1 style="font-size:18px;margin:0 0 12px">${escapeHtml(args.name || args.email)}</h1>
   <p style="margin:0 0 4px"><strong>Email:</strong> <a href="mailto:${escapeHtml(args.email)}">${escapeHtml(args.email)}</a></p>
+  ${args.interest ? `<p style="margin:0 0 4px"><strong>Interest:</strong> ${escapeHtml(args.interest)}</p>` : ""}
+  <p style="margin:0 0 4px"><strong>Follow-up consent:</strong> ${args.consent ? "yes (express, form wording " + FOLLOW_UP_CONSENT_VERSION + ")" : "no"}</p>
   ${args.ip ? `<p style="margin:0 0 12px;color:#64748b;font-size:12px">IP: ${escapeHtml(args.ip)}</p>` : ""}
   <pre style="white-space:pre-wrap;font:inherit;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px">${escapeHtml(args.message)}</pre>
-  <p style="font-size:12px;color:#64748b;margin-top:16px">Reply directly to the founder. The lead is also listed at /admin/leads. Internal notification — ${LEGAL_ENTITY.operator}.</p>
+  <p style="font-size:12px;color:#64748b;margin-top:16px">Reply directly to the founder. The lead is also listed at <a href="${escapeHtml(inbox)}">${escapeHtml(inbox)}</a>. Internal notification — ${LEGAL_ENTITY.operator}.</p>
 </body></html>`,
   }).catch((err) => console.error("[blockid:lead] support email failed", err));
 }
@@ -74,6 +93,34 @@ function clientIp(request: Request): string | null {
     request.headers.get("x-real-ip") ??
     null
   );
+}
+
+/** PostgREST / Postgres "column does not exist" — the 0480 columns are not there yet. */
+export function isMissingColumnError(error: unknown): boolean {
+  const e = error as { code?: unknown; message?: unknown } | null;
+  const code = typeof e?.code === "string" ? e.code : "";
+  const msg = typeof e?.message === "string" ? e.message : "";
+  return code === "42703" || code === "PGRST204" || /column .* (does not exist|of 'leads')|could not find the '.*' column/i.test(msg);
+}
+
+type LeadsClient = NonNullable<ReturnType<typeof getSupabaseAdmin>>;
+
+/** True when this address already sent a contact-form lead inside CONFIRMATION_WINDOW_MS. Fail-open. */
+async function hadRecentContactLead(supabase: LeadsClient, email: string): Promise<boolean> {
+  try {
+    const since = new Date(Date.now() - CONFIRMATION_WINDOW_MS).toISOString();
+    const { data, error } = await supabase
+      .from("leads")
+      .select("id")
+      .eq("email", email)
+      .eq("source", "contact")
+      .gte("created_at", since)
+      .limit(1);
+    if (error) return false;
+    return Array.isArray(data) && data.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 // Zod ceiling schema — CISO P1 (2026-08-23 audit). Runs AFTER the existing
@@ -158,7 +205,28 @@ async function POST_handler(request: Request) {
   // `?topic=` from /contact (demo / legal / sales …) — normalised so the
   // alert subject and /admin/leads filter on a closed set.
   const topic = normaliseTopic((safePayload as Record<string, unknown>).topic);
-  if (source === "contact") (safePayload as Record<string, unknown>).topic = topic;
+  const isContact = source === "contact";
+  const p = safePayload as Record<string, unknown>;
+  // G37 D36 — contact / demo form: name, interest, message, and an express
+  // follow-up consent from an UNTICKED box (the client sends `consent: true`
+  // only when it was ticked; anything else is "no").
+  const contactName = clip(p.name, 120).trim();
+  const contactMessage = clip(p.message, 4000).trim();
+  const interest = isContact ? (normaliseInterest(p.interest) ?? interestFromTopic(topic)) : null;
+  const consentGranted = isContact && (p.consent === true || (body as Record<string, unknown>)?.consent === true);
+  if (isContact) {
+    if (!contactMessage) {
+      return NextResponse.json({ ok: false, error: "Please add a message." }, { status: 400 });
+    }
+    p.topic = topic;
+    p.interest = interest;
+    if (contactName) p.name = contactName;
+    p.message = contactMessage;
+    // The wording version the box carried — recorded with the grant (or the refusal).
+    p.consent = consentGranted;
+    p.consent_version = consentGranted ? FOLLOW_UP_CONSENT_VERSION : null;
+    p.consent_method = consentGranted ? "contact_form" : null;
+  }
 
   // Zod ceiling check — protects against oversized email/source strings that
   // slipped past the format regex. Runs post-normalisation so the tested
@@ -174,13 +242,34 @@ async function POST_handler(request: Request) {
     );
   }
 
+  const ip = clientIp(request);
   const supabase = getSupabaseAdmin();
+  let confirmAlreadySent = false;
   if (supabase) {
-    const { error } = await supabase.from("leads").insert({
-      email,
-      source,
-      payload: safePayload,
-    });
+    if (isContact) {
+      // One confirmation per address per 24 h: an earlier contact row for this
+      // address inside the window means it already got one. Fail-open (send).
+      confirmAlreadySent = await hadRecentContactLead(supabase, email);
+    }
+    const base = { email, source, payload: safePayload };
+    const nowIso = new Date().toISOString();
+    const row = isContact
+      ? {
+          ...base,
+          name: contactName || null,
+          topic,
+          interest,
+          status: "new",
+          consent_at: consentGranted ? nowIso : null,
+          consent_method: consentGranted ? "contact_form" : null,
+        }
+      : base;
+    let { error } = await supabase.from("leads").insert(row);
+    if (error && isContact && isMissingColumnError(error)) {
+      // 0480 not applied yet — the payload already carries every field.
+      console.warn("[blockid:lead] leads follow-up columns missing (0480 pending) — stored payload only");
+      ({ error } = await supabase.from("leads").insert(base));
+    }
     if (error) {
       // Don't block the funnel — log and still return ok.
       console.error("[blockid:lead] Supabase insert failed", error);
@@ -194,15 +283,37 @@ async function POST_handler(request: Request) {
     });
   }
 
-  if (source === "contact") {
-    const p = safePayload as Record<string, unknown>;
+  if (isContact) {
+    if (consentGranted) {
+      // Never throws; stamps email_preferences (method contact_form, wording v2).
+      await recordMarketingConsent({
+        email,
+        granted: true,
+        method: "contact_form",
+        version: FOLLOW_UP_CONSENT_VERSION,
+        ip,
+        ua: request.headers.get("user-agent"),
+        detail: { interest, topic },
+      });
+    }
     notifyContactLead({
       email,
       topic,
-      name: clip(p.name, 120).trim(),
-      message: clip(p.message, 4000).trim(),
-      ip: clientIp(request),
+      name: contactName,
+      message: contactMessage,
+      ip,
+      interest,
+      consent: consentGranted,
     });
+    if (!confirmAlreadySent) {
+      // Transactional: acknowledges the request they just made (allowed while
+      // marketing e-mail is paused). Fire-and-forget; never throws.
+      void sendContactConfirmation(email, {
+        name: contactName || null,
+        interest: interest ?? "other",
+        message: contactMessage,
+      });
+    }
   }
 
   // --- Founding 50 (closed 2026-09-01) ---------------------------------------

@@ -53,7 +53,7 @@ function stripComments(src: string): string {
   return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 }
 
-type Kind = "report" | "receipt" | "billing_notice" | "security" | "evaluation";
+type Kind = "report" | "receipt" | "billing_notice" | "security" | "evaluation" | "request";
 
 const TEMPLATES: Array<{ file: string; fn: string; kind: Kind }> = [
   // report ready / delivered / score updated
@@ -89,6 +89,8 @@ const TEMPLATES: Array<{ file: string; fn: string; kind: Kind }> = [
   { file: "lib/email.ts", fn: "sendMagicLink", kind: "security" },
   { file: "lib/email.ts", fn: "sendPasswordReset", kind: "security" },
   { file: "lib/email.ts", fn: "sendExistingAccountNotice", kind: "security" },
+  // G37 D36 — confirmation of the contact / demo request the person just made.
+  { file: "lib/email/contact-confirmation.ts", fn: "renderContactConfirmation", kind: "request" },
   // evaluation assigned (founder invited by an evaluator)
   { file: "lib/evaluations.ts", fn: "buildFounderInviteEmail", kind: "evaluation" },
 ];

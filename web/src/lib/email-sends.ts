@@ -248,6 +248,90 @@ export async function hasCommercialConsent(email: string): Promise<boolean> {
   }
 }
 
+// ── G37 D36 — express vs assumed consent (read-only, for the leads export) ──
+//
+// hasCommercialConsent() above stays the sending rule. This classifier only
+// tells the admin inbox / CSV export WHY someone counts as consented:
+//   express  — ticked an unticked box (email_preferences.marketing_consent_at,
+//              or leads.consent_at from the contact form)
+//   assumed  — an account created before the 25/09/2026 cut-over (inferred
+//              consent; NOT exportable as an express list)
+//   none     — neither, or unsubscribed / suppressed (opt-out always wins)
+
+export type CommercialConsentKind = "express" | "assumed" | "none";
+
+export interface CommercialConsentFacts {
+  /** email_preferences.marketing_consent_at or leads.consent_at — any express grant. */
+  expressConsentAt?: string | null;
+  /** app_users.created_at for the address, when there is an account. */
+  accountCreatedAt?: string | null;
+  /** email_preferences.unsubscribed_all, or a suppression (hard bounce / complaint). */
+  optedOut?: boolean;
+}
+
+export function classifyCommercialConsent(facts: CommercialConsentFacts): CommercialConsentKind {
+  if (facts.optedOut) return "none";
+  if (facts.expressConsentAt && Number.isFinite(Date.parse(facts.expressConsentAt))) return "express";
+  const created = Date.parse(facts.accountCreatedAt ?? "");
+  if (Number.isFinite(created) && created < Date.parse(MARKETING_CONSENT_CUTOFF)) return "assumed";
+  return "none";
+}
+
+/**
+ * Batch lookup for the admin inbox: address → facts (express grant from
+ * email_preferences, account age, opt-out). Fail-soft: an unreadable table
+ * contributes nothing (→ "none", the safe side for an export).
+ */
+export async function commercialConsentFacts(
+  emails: string[],
+): Promise<Map<string, CommercialConsentFacts>> {
+  const out = new Map<string, CommercialConsentFacts>();
+  const norm = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter((e) => e.includes("@")))];
+  for (const e of norm) out.set(e, {});
+  if (norm.length === 0) return out;
+  try {
+    const sb = getSupabaseAdmin();
+    if (!sb) return out;
+    for (let i = 0; i < norm.length; i += 200) {
+      const chunk = norm.slice(i, i + 200);
+      const prefs = await sb
+        .from("email_preferences")
+        .select("email, marketing_consent_at, unsubscribed_all, suppressed_reason")
+        .in("email", chunk);
+      if (!prefs.error) {
+        for (const r of (prefs.data ?? []) as Array<{
+          email: string;
+          marketing_consent_at?: string | null;
+          unsubscribed_all?: boolean | null;
+          suppressed_reason?: string | null;
+        }>) {
+          const f = out.get(r.email.toLowerCase());
+          if (!f) continue;
+          f.expressConsentAt = r.marketing_consent_at ?? null;
+          f.optedOut = Boolean(r.unsubscribed_all) || Boolean(r.suppressed_reason);
+        }
+      } else {
+        // Pre-0465 shape: no consent stamp, but the opt-out flag still counts.
+        const base = await sb.from("email_preferences").select("email, unsubscribed_all").in("email", chunk);
+        for (const r of (base.data ?? []) as Array<{ email: string; unsubscribed_all?: boolean | null }>) {
+          const f = out.get(r.email.toLowerCase());
+          if (f) f.optedOut = Boolean(r.unsubscribed_all);
+        }
+      }
+      const users = await sb.from("app_users").select("email, created_at").in("email", chunk);
+      if (!users.error) {
+        for (const r of (users.data ?? []) as Array<{ email: string; created_at?: string | null }>) {
+          const f = out.get(r.email.toLowerCase());
+          if (f) f.accountCreatedAt = r.created_at ?? null;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[blockid:email-sends] commercialConsentFacts failed", err instanceof Error ? err.message : err);
+  }
+  return out;
+}
+
 // ── The C-class gate ─────────────────────────────────────────────────────────
 
 export type CommercialBlockReason =
