@@ -26,6 +26,11 @@
 //   OpenRouter critical → paid OpenRouter ids off (`:free` keeps serving).
 // Alerts: ops (Telegram → ops-alert e-mail fallback) + a founder_notifications
 // row, deduped per (provider, level, UTC day).
+// G37: DeepInfra spend LIMIT early warning — `recent` ÷ `limit` (both read from
+// /v1/me?checklist=true on every run; the limit is never hard-coded) ≥ 70 % →
+// warn, ≥ 90 % → critical, deduped per (level, limit, UTC day) so a limit the
+// founder changes mid-cycle re-alerts at its own thresholds. Alert only: the
+// routing flags still change at 100 % (the existing "limit reached" rule).
 //
 // GET-only network, keys never logged or written. Pure + injectable so the
 // acceptance suite runs on mocked fetch and a temp dir.
@@ -45,6 +50,9 @@ const FETCH_TIMEOUT_MS = 10_000;
 /** Probe / health evidence older than this is ignored for the free tiers. */
 const HEALTH_MAX_AGE_MS = 2 * 60 * 60_000;
 
+/** G37: share of DeepInfra's billing-cycle spend limit that raises a warn / critical alert (no routing effect). */
+export const SPEND_LIMIT_WARN_PCT = 0.7;
+export const SPEND_LIMIT_CRITICAL_PCT = 0.9;
 export const DEEPINFRA_ME_URL = "https://api.deepinfra.com/v1/me?checklist=true";
 export const OPENROUTER_CREDITS_URL = "https://openrouter.ai/api/v1/credits";
 export const OPENROUTER_KEY_URL = "https://openrouter.ai/api/v1/key";
@@ -65,6 +73,8 @@ export interface ProviderBalance {
   source: string;
   checked_at: string;
   details?: Record<string, number | string | boolean | null>;
+  /** G37 (DeepInfra): usage since the last invoice against the account's spend limit — read live each run. */
+  spend_limit?: SpendLimitStatus | null;
   /** Low balance on a provider we deliberately do not spend on (no paid burn):
    *  routing flags still apply, but no ops/founder alert is sent (G35 alert fatigue). */
   alert_suppressed?: string;
@@ -190,6 +200,23 @@ export interface DeepInfraChecklist {
   topup: boolean;
 }
 
+export interface SpendLimitStatus {
+  limit_usd: number;
+  used_usd: number;
+  /** used ÷ limit, 0–1+ (4 dp). */
+  pct: number;
+  level: "ok" | "warn" | "critical";
+}
+
+/** G37: spend-limit level from the LIVE checklist values; null when DeepInfra reports no (positive) limit. */
+export function spendLimitStatus(limit: number | null, used: number | null): SpendLimitStatus | null {
+  if (limit === null || !(limit > 0) || used === null || !Number.isFinite(used)) return null;
+  const usedUsd = Math.max(0, used);
+  const pct = round(usedUsd / limit, 4);
+  const level = pct >= SPEND_LIMIT_CRITICAL_PCT ? "critical" : pct >= SPEND_LIMIT_WARN_PCT ? "warn" : "ok";
+  return { limit_usd: limit, used_usd: round(usedUsd, 4), pct, level };
+}
+
 /** `/v1/me?checklist=true` (or `/payment/checklist`) → spendable balance. */
 export function parseDeepInfraChecklist(json: unknown): DeepInfraChecklist {
   const root = (json ?? {}) as Record<string, unknown>;
@@ -226,6 +253,7 @@ export async function readDeepInfraBalance(fetchImpl: FetchLike, key: string | u
     return {
       ...base, configured: true, balance_usd: c.balanceUsd, runway_days: runway, level: lvl, reasons,
       details: { stripe_balance: c.stripeBalance, usage_since_invoice: c.recentUsage, limit: c.limit, suspended: c.suspended, auto_topup: c.topup },
+      spend_limit: spendLimitStatus(c.limit, c.recentUsage),
     };
   } catch (err) {
     return { ...base, configured: true, balance_usd: null, runway_days: null, level: "unknown", reasons: [errText(err)] };
@@ -414,6 +442,21 @@ export function formatBalanceAlert(p: ProviderBalance, flags: BalanceFlags): str
   return lines.join("\n");
 }
 
+/** G37: the spend-limit early warning (alert only — routing changes at 100 %). */
+export function formatSpendLimitAlert(sl: SpendLimitStatus): string {
+  return [
+    `AI spend limit ${sl.level.toUpperCase()} — deepinfra ${Math.round(sl.pct * 100)}% used`,
+    `${fmtUsd(sl.used_usd)} of the ${fmtUsd(sl.limit_usd)} billing-cycle limit (read live from DeepInfra).`,
+    "Effect: none yet — reports keep running. At 100% DeepInfra stops serving and report jobs are QUEUED until the limit is raised or the cycle resets.",
+    "Admin: /admin/ai-health",
+  ].join("\n");
+}
+
+/** Dedup key: level + the limit it was measured against + UTC day (day stays last — the pruning reads it). */
+export function spendLimitAlertKey(sl: SpendLimitStatus, day: string): string {
+  return `deepinfra:spend_limit_${sl.level}@${sl.limit_usd}:${day}`;
+}
+
 export async function runBalanceCheck(deps: BalanceCheckDeps): Promise<BalanceCheckResult> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const now = (deps.now ?? Date.now)();
@@ -459,7 +502,11 @@ export async function runBalanceCheck(deps: BalanceCheckDeps): Promise<BalanceCh
   }));
   const due = BALANCE_PROVIDERS.map((p) => providers[p]).filter((p) => (p.level === "warn" || p.level === "critical") && !p.alert_suppressed && !sent[`${p.provider}:${p.level}:${day}`]);
   for (const p of due) sent[`${p.provider}:${p.level}:${day}`] = snapshot.updated_at;
-  if (due.length > 0) {
+  // G37: below 100 % only — at the limit the balance alert above already says "spend limit reached".
+  const sl = providers.deepinfra.spend_limit ?? null;
+  const limitDue = sl && sl.level !== "ok" && sl.pct < 1 && !sent[spendLimitAlertKey(sl, day)] ? sl : null;
+  if (limitDue) sent[spendLimitAlertKey(limitDue, day)] = snapshot.updated_at;
+  if (due.length > 0 || limitDue) {
     try { await atomicWrite(deps.paths.alertState, JSON.stringify({ sent }, null, 2)); } catch { /* still alert */ }
   }
   const alerts: Array<{ key: string; sent: boolean }> = [];
@@ -474,6 +521,22 @@ export async function runBalanceCheck(deps: BalanceCheckDeps): Promise<BalanceCh
           level: p.level as "warn" | "critical",
           dedupeKey: `ai_balance:${key}`,
           payload: { reason: "ai_balance", provider: p.provider, level: p.level, balance_usd: p.balance_usd, burn_usd_per_day: p.burn_usd_per_day, runway_days: p.runway_days, reasons: p.reasons },
+        });
+      } catch { /* best effort */ }
+    }
+    alerts.push({ key, sent: ok });
+  }
+  if (limitDue) {
+    const key = spendLimitAlertKey(limitDue, day);
+    let ok = false;
+    try { ok = await deps.send(formatSpendLimitAlert(limitDue)); } catch { ok = false; }
+    if (deps.notifyFounder) {
+      try {
+        await deps.notifyFounder({
+          provider: "deepinfra",
+          level: limitDue.level as "warn" | "critical",
+          dedupeKey: `ai_balance:${key}`,
+          payload: { reason: "ai_spend_limit", provider: "deepinfra", level: limitDue.level, limit_usd: limitDue.limit_usd, used_usd: limitDue.used_usd, pct: limitDue.pct },
         });
       } catch { /* best effort */ }
     }
