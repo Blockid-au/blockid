@@ -253,7 +253,7 @@ describe("run — minting (test mode, mocked Stripe)", () => {
     const existing = { id: "prod_full", active: true, metadata: { sku: "report_full" } };
     const { stripe } = fakeStripe({
       products: [...filler, existing],
-      prices: [{ id: "price_full_ok", product: "prod_full", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: 4900, tax_behavior: "inclusive" }],
+      prices: [{ id: "price_full_ok", product: "prod_full", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: 999, tax_behavior: "inclusive" }],
       pageSize: 2,
     });
     const { code, out } = await runWith({ env: { STRIPE_TEST_SECRET_KEY: TEST_KEY }, stripe });
@@ -316,10 +316,56 @@ describe("run — minting (test mode, mocked Stripe)", () => {
   });
 });
 
+describe("run — G37 --only + --new-price-on-drift", () => {
+  it("G37 catalogue: Full and Money Finder are A$9.99", () => {
+    expect(V5_MINT_SKUS.find((s) => s.sku === "report_full")?.amountCents).toBe(999);
+    expect(V5_MINT_SKUS.find((s) => s.sku === "report_funding")?.amountCents).toBe(999);
+  });
+
+  it("--only mints just the named SKUs", async () => {
+    const { stripe, state } = fakeStripe();
+    const { code, out } = await runWith({ argv: ["--only", "report_full,report_funding"], env: { STRIPE_TEST_SECRET_KEY: TEST_KEY }, stripe });
+    expect(code).toBe(0);
+    expect(state.products.map((p) => p.metadata.sku).sort()).toEqual(["report_full", "report_funding"]);
+    expect(out).toContain("STRIPE_PRICE_REPORT_FULL=");
+    expect(out).toContain("STRIPE_PRICE_REPORT_FUNDING=");
+    expect(out).not.toContain("STRIPE_PRICE_REPORT_SNAPSHOT=");
+  });
+
+  it("--only refuses unknown SKUs and --archive-legacy", () => {
+    expect(parseArgs(["--only", "report_full,nope"]).error).toMatch(/--only/);
+    expect(parseArgs(["--mode", "live", "--confirm-live", "--archive-legacy", "--only", "report_full"]).error).toMatch(/archive-legacy/);
+  });
+
+  it("--new-price-on-drift adds a Price at the catalogue amount and never touches the old one", async () => {
+    const { stripe, state } = fakeStripe({
+      products: [{ id: "prod_full", active: true, metadata: { sku: "report_full" } }],
+      prices: [{ id: "price_full_49", product: "prod_full", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: 4900, tax_behavior: "inclusive" }],
+    });
+    const { code, out } = await runWith({ argv: ["--only", "report_full", "--new-price-on-drift"], env: { STRIPE_TEST_SECRET_KEY: TEST_KEY }, stripe });
+    expect(code).toBe(0);
+    const created = state.prices.filter((p) => p.product === "prod_full" && p.id !== "price_full_49");
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({ unit_amount: 999, currency: "aud", tax_behavior: "inclusive" });
+    expect(state.prices.find((p) => p.id === "price_full_49")).toMatchObject({ unit_amount: 4900, active: true });
+    expect(stripe.prices.update).not.toHaveBeenCalled();
+    expect(out).toContain(`STRIPE_PRICE_REPORT_FULL=${created[0].id}`);
+  });
+
+  it("without --new-price-on-drift the same account is drift (exit 1)", async () => {
+    const { stripe } = fakeStripe({
+      products: [{ id: "prod_full", active: true, metadata: { sku: "report_full" } }],
+      prices: [{ id: "price_full_49", product: "prod_full", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: 4900, tax_behavior: "inclusive" }],
+    });
+    const { code } = await runWith({ argv: ["--only", "report_full"], env: { STRIPE_TEST_SECRET_KEY: TEST_KEY }, stripe });
+    expect(code).toBe(1);
+  });
+});
+
 describe("planSku (pure)", () => {
   const spec = V5_MINT_SKUS[1];
   it("matches only an active one-time AUD inclusive Price at the exact amount", () => {
-    const ok = { id: "p1", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: 4900, tax_behavior: "inclusive" };
+    const ok = { id: "p1", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: spec.amountCents, tax_behavior: "inclusive" };
     expect(planSku(spec, [{ id: "prod", active: true }], [ok])).toMatchObject({ action: "exists", priceId: "p1" });
     expect(planSku(spec, [{ id: "prod", active: true }], [{ ...ok, type: "recurring", recurring: { interval: "month" } }]).action).toBe("drift");
     expect(planSku(spec, [{ id: "prod", active: true }], [{ ...ok, currency: "usd" }]).action).toBe("drift");

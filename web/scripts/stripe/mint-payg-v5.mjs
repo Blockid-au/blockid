@@ -9,6 +9,12 @@
 //        # LIVE only, separate explicit flag: archive (active:false) the old A$3
 //        # Prices named by STRIPE_PRICE_TRUST_REPORT_5AUD / _ONE_CLICK_REPORT /
 //        # _FUNDING_REPORT — never deletes; only after every v5 Price resolved.
+//   node scripts/stripe/mint-payg-v5.mjs --mode live --confirm-live --only report_full,report_funding --new-price-on-drift
+//        # G37 (12/12/2026): mint ONLY the SKUs on sale (Full + Money Finder,
+//        # A$9.99). `--new-price-on-drift` adds a new Price at the catalogue
+//        # amount when the Product already holds a Price at an OLD amount
+//        # (e.g. an A$49 test-mode Full) — the old Price is left untouched
+//        # (never archived, never mutated); switch the env var to the new id.
 //
 // Guarantees:
 //   - Products are found by `metadata.sku` (products.list + filter — strongly
@@ -41,11 +47,11 @@ export const PRICING_VERSION = "v5";
 /** Mirrors PAYG_SKUS in src/lib/pricing/v5-payg.ts (amounts in AUD cents, GST-inclusive). */
 export const V5_MINT_SKUS = Object.freeze([
   { sku: "report_snapshot", productName: "BlockID Report — Snapshot", amountCents: 1900, envVar: "STRIPE_PRICE_REPORT_SNAPSHOT" },
-  { sku: "report_full", productName: "BlockID Report — Full", amountCents: 4900, envVar: "STRIPE_PRICE_REPORT_FULL" },
+  { sku: "report_full", productName: "BlockID Report — Full", amountCents: 999, envVar: "STRIPE_PRICE_REPORT_FULL" },
   { sku: "report_verified", productName: "BlockID Report — Verified", amountCents: 14900, envVar: "STRIPE_PRICE_REPORT_VERIFIED" },
   { sku: "upgrade_snapshot_full", productName: "BlockID Report — Upgrade Snapshot to Full", amountCents: 3000, envVar: "STRIPE_PRICE_UPGRADE_SNAPSHOT_FULL" },
   { sku: "upgrade_full_verified", productName: "BlockID Report — Upgrade Full to Verified", amountCents: 10000, envVar: "STRIPE_PRICE_UPGRADE_FULL_VERIFIED" },
-  { sku: "report_funding", productName: "BlockID Money Finder report", amountCents: 1900, envVar: "STRIPE_PRICE_REPORT_FUNDING" },
+  { sku: "report_funding", productName: "BlockID Money Finder report", amountCents: 999, envVar: "STRIPE_PRICE_REPORT_FUNDING" },
 ]);
 
 /** The legacy A$3 one-off Prices `--archive-legacy` may archive (env var names, never ids). */
@@ -56,16 +62,19 @@ export const LEGACY_ARCHIVE_ENV_VARS = Object.freeze([
 ]);
 export const LEGACY_AMOUNT_CENTS = 300;
 
-const USAGE = `Usage: node scripts/stripe/mint-payg-v5.mjs [--dry-run] [--mode test|live] [--confirm-live] [--archive-legacy]
-  --mode test        default; key = STRIPE_TEST_SECRET_KEY (must start sk_test_)
-  --mode live        key = STRIPE_SECRET_KEY (must start sk_live_); requires --confirm-live
-  --dry-run          print the plan; no Stripe API calls, no key needed
-  --archive-legacy   live only: archive (active:false) the old A$3 Prices after v5 resolves`;
+const USAGE = `Usage: node scripts/stripe/mint-payg-v5.mjs [--dry-run] [--mode test|live] [--confirm-live] [--archive-legacy] [--only sku,sku] [--new-price-on-drift]
+  --mode test           default; key = STRIPE_TEST_SECRET_KEY (must start sk_test_)
+  --mode live           key = STRIPE_SECRET_KEY (must start sk_live_); requires --confirm-live
+  --dry-run             print the plan; no Stripe API calls, no key needed
+  --archive-legacy      live only: archive (active:false) the old A$3 Prices after v5 resolves
+  --only a,b            only these SKUs (G37: report_full,report_funding — the SKUs on sale)
+  --new-price-on-drift  a Product whose active Price holds another amount gets a NEW Price at the
+                        catalogue amount; the old Price is never mutated or archived`;
 
 // ─── Flags + key ─────────────────────────────────────────────────────────────
 
 export function parseArgs(argv) {
-  const opts = { mode: "test", confirmLive: false, dryRun: false, archiveLegacy: false, help: false, error: null };
+  const opts = { mode: "test", confirmLive: false, dryRun: false, archiveLegacy: false, help: false, only: null, newPriceOnDrift: false, error: null };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--mode") opts.mode = argv[++i] ?? "";
@@ -73,6 +82,15 @@ export function parseArgs(argv) {
     else if (a === "--confirm-live") opts.confirmLive = true;
     else if (a === "--dry-run") opts.dryRun = true;
     else if (a === "--archive-legacy") opts.archiveLegacy = true;
+    else if (a === "--new-price-on-drift") opts.newPriceOnDrift = true;
+    else if (a === "--only" || a.startsWith("--only=")) {
+      const raw = a === "--only" ? (argv[++i] ?? "") : a.slice("--only=".length);
+      const list = raw.split(",").map((x) => x.trim()).filter(Boolean);
+      const known = new Set(V5_MINT_SKUS.map((x) => x.sku));
+      const unknown = list.filter((x) => !known.has(x));
+      if (list.length === 0 || unknown.length > 0) return { ...opts, error: `--only needs known SKUs (got "${raw}")` };
+      opts.only = list;
+    }
     else if (a === "--help" || a === "-h") opts.help = true;
     else return { ...opts, error: `Unknown argument: ${a}` };
   }
@@ -80,6 +98,7 @@ export function parseArgs(argv) {
   if (opts.mode === "live" && !opts.confirmLive) return { ...opts, error: "--mode live requires --confirm-live (founder-approved live mint only)" };
   if (opts.confirmLive && opts.mode !== "live") return { ...opts, error: "--confirm-live only makes sense with --mode live" };
   if (opts.archiveLegacy && opts.mode !== "live") return { ...opts, error: "--archive-legacy is live-only: use --mode live --confirm-live --archive-legacy" };
+  if (opts.archiveLegacy && opts.only) return { ...opts, error: "--archive-legacy needs every v5 SKU resolved — do not combine it with --only" };
   return opts;
 }
 
@@ -277,8 +296,10 @@ export async function run({ argv = [], env = {}, stripeFactory = null, log = (s)
   const banner = opts.mode === "live" ? "LIVE MODE" : "TEST MODE";
   log(`[mint-payg-v5] ${banner}${opts.dryRun ? " · DRY RUN (no Stripe API calls)" : ""}${opts.archiveLegacy ? " · archive legacy A$3" : ""}`);
 
+  const specs = opts.only ? V5_MINT_SKUS.filter((spec) => opts.only.includes(spec.sku)) : V5_MINT_SKUS;
+
   if (opts.dryRun) {
-    for (const spec of V5_MINT_SKUS) {
+    for (const spec of specs) {
       log(`  · ${spec.sku.padEnd(22)} A$${(spec.amountCents / 100).toFixed(2).padStart(7)} → find Product metadata.sku=${spec.sku}; create "${spec.productName}" if missing; ensure one-time AUD Price ${spec.amountCents}¢ tax_behavior=inclusive metadata {sku, pricing_version:${PRICING_VERSION}}; print ${spec.envVar}=…`);
     }
     if (opts.archiveLegacy) {
@@ -303,7 +324,7 @@ export async function run({ argv = [], env = {}, stripeFactory = null, log = (s)
 
   const bySku = await indexProductsBySku(stripe);
   const results = [];
-  for (const spec of V5_MINT_SKUS) {
+  for (const spec of specs) {
     const products = bySku.get(spec.sku) ?? [];
     let prices = [];
     if (products.length === 1 && products[0].active !== false) {
@@ -317,6 +338,11 @@ export async function run({ argv = [], env = {}, stripeFactory = null, log = (s)
     } else if (plan.action === "create_price") {
       const price = await createPrice(stripe, spec, plan.productId, opts.mode);
       results.push({ ...plan, action: "created", priceId: price.id });
+    } else if (plan.action === "drift" && opts.newPriceOnDrift) {
+      // G37: a price change is a NEW Price (Stripe Prices are immutable); the
+      // old one stays as it is so a late session on it still resolves.
+      const price = await createPrice(stripe, spec, plan.productId, opts.mode);
+      results.push({ ...plan, action: "created", priceId: price.id, problems: plan.problems.map((p) => `kept: ${p}`) });
     } else {
       results.push(plan);
     }

@@ -16,15 +16,21 @@
 //   - Upgrades (D28) are offered only to the owner of a delivered (READY /
 //     SHARED) order whose highest owned tier is exactly the upgrade's
 //     `from` tier: Snapshot → Full, Full → Verified. Never a coupon.
+//   - G37 D33 (founder 12/12/2026): ONE public offer — Full (A$9.99). The
+//     offer lists only `PAYG_ON_SALE_TIERS`: Snapshot is never listed,
+//     Verified only while `payg_verified_max_open` > 0, and no upgrade SKU
+//     is offered (none is minted). `resolveUpgradeSource` stays for the
+//     checkout route's refusal path.
 
 import { formatAud } from "@/lib/plans-v2";
 import { tierForOrderSku } from "@/lib/report-v2/order-tier";
 import {
   PAYG_SKUS,
-  PAYG_TIERS,
   PAYG_TIER_RANK,
   PAYG_UPGRADES,
+  PAYG_ON_SALE_TIERS,
   displayPriceCents,
+  verifiedOnSale,
   reportSkuForTier,
   type PaygConfig,
   type PaygReportSkuId,
@@ -63,7 +69,8 @@ export function paygDeliveryText(tier: PaygTier, slaBusinessDays: number): strin
     const n = Number.isInteger(slaBusinessDays) && slaBusinessDays > 0 ? slaBusinessDays : 2;
     return `Within ${n} business day${n === 1 ? "" : "s"} (team review)`;
   }
-  return "Usually ready within an hour";
+  // G37: measured p50 256 s / p95 335 s (12/12/2026) — "about 5, at most 10".
+  return "About 5 minutes, at most 10";
 }
 
 export function priceLabelCents(cents: number): string {
@@ -79,7 +86,7 @@ export interface PaygTierOffer {
   amountCents: number;
   priceLabel: string;
   delivery: string;
-  /** Credits that buy this tier (Snapshot 19 / Full 49); null = card only (Verified). */
+  /** Credits that buy this tier (Full 10, G37 D33); null = card only (Verified). */
   creditCost: number | null;
   available: boolean;
   unavailableReason: string | null;
@@ -181,6 +188,9 @@ export function resolveUpgradeSource(rows: readonly OrderRowLike[], fromTier: Pa
   return { ok: true, orderId: delivered.id, sku: path.sku, to: path.to };
 }
 
+/** G37 D33: upgrade SKUs are not offered (none is minted). */
+export const PAYG_OFFER_UPGRADES = false;
+
 export interface BuildPaygOfferInput {
   config: Partial<PaygConfig> | null | undefined;
   /** The buyer's report_orders rows for this business (any status). Newest first is best. */
@@ -190,7 +200,8 @@ export interface BuildPaygOfferInput {
 }
 
 export function verifiedCapacityLeft(config: Partial<PaygConfig> | null | undefined, openVerifiedCount: number): boolean {
-  const cap = typeof config?.payg_verified_max_open === "number" ? config.payg_verified_max_open : 5;
+  if (!verifiedOnSale(config)) return false;
+  const cap = config?.payg_verified_max_open as number;
   return Number.isFinite(openVerifiedCount) && openVerifiedCount < cap;
 }
 
@@ -200,7 +211,9 @@ export function buildPaygOffer(input: BuildPaygOfferInput): PaygOffer {
   const sla = typeof cfg.verified_sla_business_days === "number" ? cfg.verified_sla_business_days : 2;
   const verifiedOpen = verifiedCapacityLeft(cfg, input.openVerifiedCount);
 
-  const tiers: PaygTierOffer[] = PAYG_TIERS.map((tier) => {
+  // G37 D33: only the tiers on sale — Full always, Verified while its queue is open.
+  const onSale = PAYG_ON_SALE_TIERS.filter((tier) => tier !== "verified" || verifiedOnSale(cfg));
+  const tiers: PaygTierOffer[] = onSale.map((tier) => {
     const sku = reportSkuForTier(tier);
     const s = PAYG_SKUS[sku];
     const amountCents = displayPriceCents(sku, cfg);
@@ -219,8 +232,10 @@ export function buildPaygOffer(input: BuildPaygOfferInput): PaygOffer {
     };
   });
 
+  // G37 D33: no upgrade SKU is minted or offered — the list stays empty. The
+  // loop is kept behind PAYG_OFFER_UPGRADES so re-enabling is one constant.
   const upgrades: PaygUpgradeOffer[] = [];
-  for (const u of PAYG_UPGRADES) {
+  for (const u of PAYG_OFFER_UPGRADES ? PAYG_UPGRADES : []) {
     const src = resolveUpgradeSource(input.orders, u.from);
     if (!src.ok) continue;
     const s = PAYG_SKUS[u.sku];

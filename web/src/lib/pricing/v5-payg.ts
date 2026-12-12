@@ -3,12 +3,18 @@
 //
 // The ONE table for every one-off report SKU sold outside a subscription:
 //
-//   report_snapshot        A$19   STRIPE_PRICE_REPORT_SNAPSHOT
-//   report_full            A$49   STRIPE_PRICE_REPORT_FULL
-//   report_verified        A$149  STRIPE_PRICE_REPORT_VERIFIED
-//   upgrade_snapshot_full  A$30   STRIPE_PRICE_UPGRADE_SNAPSHOT_FULL   (D28)
-//   upgrade_full_verified  A$100  STRIPE_PRICE_UPGRADE_FULL_VERIFIED   (D28)
-//   report_funding         A$19   STRIPE_PRICE_REPORT_FUNDING          (D25 Money Finder)
+//   report_snapshot        A$19    STRIPE_PRICE_REPORT_SNAPSHOT        (G37 D33: not for sale)
+//   report_full            A$9.99  STRIPE_PRICE_REPORT_FULL            (G37 D31: THE public offer)
+//   report_verified        A$149   STRIPE_PRICE_REPORT_VERIFIED        (hidden while payg_verified_max_open = 0)
+//   upgrade_snapshot_full  A$30    STRIPE_PRICE_UPGRADE_SNAPSHOT_FULL   (D28; G37 D33: not minted, not offered)
+//   upgrade_full_verified  A$100   STRIPE_PRICE_UPGRADE_FULL_VERIFIED   (D28; G37 D33: not minted, not offered)
+//   report_funding         A$9.99  STRIPE_PRICE_REPORT_FUNDING          (D25 Money Finder; G37 D33)
+//
+// G37 (founder 12/12/2026, docs/plans/g37-one-time-full-report-2026-12-12.md):
+// ONE public offer — the Full Business Report at A$9.99 one-off (launch
+// price, D31). Snapshot stays in the table only so historic orders and the
+// tier projection still resolve; `PAYG_ON_SALE_TIERS` is what any surface
+// may sell. Verified is offered only while `payg_verified_max_open` > 0.
 //
 // Rules this module encodes (and its colocated test pins):
 //   - Every amount is AUD cents, GST-INCLUSIVE; the Stripe Price is minted
@@ -21,8 +27,8 @@
 //     Stripe sync page flags display ≠ Stripe.
 //   - Upgrades are their own one-time Prices (D28) — never a coupon or a
 //     discount code (founder rule G25).
-//   - Credits (D27): Snapshot 19, Full 49, Money Finder 19 (D25); Verified is
-//     card-only. Credits are shown as "N credits", never converted to A$.
+//   - Credits (D27, G37 D33): Full 10, Money Finder 10; Snapshot keeps 19
+//     (not sold); Verified is card-only. Credits are shown as "N credits", never converted to A$.
 //   - Legacy A$3 SKUs (v3-skus.ts) are not sold once `payg_enabled` flips, but
 //     a late webhook for a session created before the cut-over must still
 //     resolve — `skuForPriceId()` / `resolveSkuId()` map them.
@@ -50,6 +56,26 @@ export const PAYG_TIER_RANK: Readonly<Record<PaygTier, number>> = Object.freeze(
 
 export function isPaygTier(value: unknown): value is PaygTier {
   return typeof value === "string" && (PAYG_TIERS as readonly string[]).includes(value);
+}
+
+/**
+ * G37 D33 — the tiers a buyer may be SOLD. Snapshot is withdrawn (a Snapshot
+ * A$19 above a Full A$9.99 makes no sense); Verified is sold only while the
+ * review queue is open (`payg_verified_max_open` > 0) and needs an account.
+ */
+export const PAYG_ON_SALE_TIERS = ["full", "verified"] as const satisfies readonly PaygTier[];
+export type PaygOnSaleTier = (typeof PAYG_ON_SALE_TIERS)[number];
+
+export function isPaygTierOnSale(tier: unknown, config?: Partial<Pick<PaygConfig, "payg_verified_max_open">> | null): tier is PaygOnSaleTier {
+  if (tier === "full") return true;
+  if (tier === "verified") return verifiedOnSale(config);
+  return false;
+}
+
+/** Verified is offered only while the review queue has a cap above zero (G37 D33). */
+export function verifiedOnSale(config?: Partial<Pick<PaygConfig, "payg_verified_max_open">> | null): boolean {
+  const cap = config?.payg_verified_max_open;
+  return typeof cap === "number" ? cap > 0 : PAYG_CONFIG_DEFAULTS.payg_verified_max_open > 0;
 }
 
 // ─── SKU ids ─────────────────────────────────────────────────────────────────
@@ -154,12 +180,13 @@ export const PAYG_SKUS: Readonly<Record<PaygSkuId, PaygSku>> = Object.freeze({
     kind: "report",
     label: "Full report",
     productName: "BlockID Report — Full",
-    amountCents: 4900,
+    // G37 D31: A$9.99 launch price (review after 50 paid orders or 13/02/2027).
+    amountCents: 999,
     tier: "full",
     fromTier: null,
     envVar: "STRIPE_PRICE_REPORT_FULL",
     included: FULL_INCLUDED,
-    creditCost: 49,
+    creditCost: 10, // G37 D33
     displayConfigKey: "payg_full_cents",
     revenueKind: "report_full",
   },
@@ -212,7 +239,7 @@ export const PAYG_SKUS: Readonly<Record<PaygSkuId, PaygSku>> = Object.freeze({
     kind: "funding",
     label: "Money Finder report",
     productName: "BlockID Money Finder report",
-    amountCents: 1900,
+    amountCents: 999, // G37 D33: one entry price (= Full)
     tier: null,
     fromTier: null,
     envVar: "STRIPE_PRICE_REPORT_FUNDING",
@@ -222,8 +249,8 @@ export const PAYG_SKUS: Readonly<Record<PaygSkuId, PaygSku>> = Object.freeze({
       "A$ estimates (R&DTI / ESIC)",
       "12-month timeline and next actions",
     ],
-    creditCost: 19, // D25
-    displayConfigKey: null, // D25 pins it to the Snapshot price point; no own config key
+    creditCost: 10, // G37 D33 (was 19, D25)
+    displayConfigKey: null, // G37 D33 pins it to the Full price point; no own config key
     revenueKind: "report_funding",
   },
 } satisfies Record<PaygSkuId, PaygSku>);
@@ -357,7 +384,8 @@ export const PAYG_CONFIG_DEFAULTS: Readonly<PaygConfig> = Object.freeze({
   payg_full_cents: PAYG_SKUS.report_full.amountCents,
   payg_verified_cents: PAYG_SKUS.report_verified.amountCents,
   verified_sla_business_days: 2,
-  payg_verified_max_open: 5,
+  // G37 D33: Verified is hidden until a reviewer is staffed (0 = not sold).
+  payg_verified_max_open: 0,
 });
 
 /** Bounds the admin editor and the PUT route enforce. */
@@ -406,7 +434,8 @@ export function displayPriceCents(sku: PaygSkuId, config?: Partial<PaygConfig> |
 
 /** Display prices that differ from the catalogue (what Stripe must hold) — the Stripe sync drift list. */
 export function displayDrift(config?: Partial<PaygConfig> | null): Array<{ sku: PaygSkuId; displayCents: number; catalogueCents: number }> {
-  return PAYG_SKU_LIST.filter((s) => displayPriceCents(s.id, config) !== s.amountCents).map((s) => ({
+  // G37 D33: upgrade SKUs are neither minted nor offered — no drift to report.
+  return PAYG_SKU_LIST.filter((s) => s.kind !== "upgrade" && displayPriceCents(s.id, config) !== s.amountCents).map((s) => ({
     sku: s.id,
     displayCents: displayPriceCents(s.id, config),
     catalogueCents: s.amountCents,
@@ -431,11 +460,12 @@ export function validatePaygConfig(config: Partial<PaygConfig>): string[] {
       errors.push(`${key} must be a whole number of cents between ${L.minPriceCents} and ${L.maxPriceCents}.`);
     }
   }
-  const snap = configCents("payg_snapshot_cents", config);
+  // G37 D33: Snapshot is not for sale, so its display price no longer has to
+  // sit below Full — only the two tiers that can be sold must rise.
   const full = configCents("payg_full_cents", config);
   const ver = configCents("payg_verified_cents", config);
-  if (!(snap < full && full < ver)) {
-    errors.push("Display prices must rise Snapshot < Full < Verified.");
+  if (!(full < ver)) {
+    errors.push("Display prices must rise Full < Verified.");
   }
   const sla = config.verified_sla_business_days;
   if (sla !== undefined && !(typeof sla === "number" && Number.isInteger(sla) && sla >= L.minSlaDays && sla <= L.maxSlaDays)) {

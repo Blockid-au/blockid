@@ -71,6 +71,7 @@ import {
   isPaygTier,
   priceIdForSku,
   reportSkuForTier,
+  isPaygTierOnSale,
   type PaygConfig,
   type PaygSkuId,
   type PaygTier,
@@ -540,6 +541,14 @@ async function paygCheckout(
   }
   if (hasTier && !isPaygTier(body.tier)) return paygError(400, "invalid_tier", "tier must be snapshot, full or verified");
   if (hasUpgrade && !isPaygTier(body.upgradeFrom)) return paygError(400, "invalid_upgrade", "upgradeFrom must be snapshot or full");
+  // G37 D33: one public offer — Full (Verified only while its queue is open).
+  // Snapshot and the upgrade SKUs are not sold (no Price is minted for them).
+  if (hasUpgrade) return paygError(400, "not_on_sale", "Upgrades are not on sale — buy the Full report instead.");
+  if (hasTier && !isPaygTierOnSale(body.tier, payg)) {
+    return body.tier === "verified"
+      ? paygError(409, "verified_full", VERIFIED_FULL_MESSAGE)
+      : paygError(400, "not_on_sale", "The Snapshot report is no longer sold — choose the Full report.");
+  }
 
   const supabase = getSupabaseAdmin();
   if (!supabase) return paygError(503, "db_unavailable", "Database not configured");
