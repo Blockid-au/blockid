@@ -859,7 +859,7 @@ interface OAuthCredentials {
 
 export type AIReportPolicy = "blockid-report-v1";
 
-function scopedReportPolicy(opts: AICallOptions): boolean {
+function scopedReportPolicy(opts: Pick<AICallOptions, "policy">): boolean {
   if (opts.policy === undefined) return false;
   if (opts.policy !== "blockid-report-v1") throw new Error("Unknown AI report policy");
   return true;
@@ -867,7 +867,7 @@ function scopedReportPolicy(opts: AICallOptions): boolean {
 
 /** Provider restriction is independent of spend authorization: it never grants
  * a report budget or admits a new model. Scoped reports are always DeepInfra-only. */
-export function requiresDeepInfra(opts: AICallOptions): boolean {
+export function requiresDeepInfra(opts: Pick<AICallOptions, "policy" | "providerPolicy">): boolean {
   const scoped = scopedReportPolicy(opts);
   if (opts.providerPolicy !== undefined && opts.providerPolicy !== "deepinfra-only")
     throw new Error("Unknown AI provider policy");
