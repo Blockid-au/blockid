@@ -34,13 +34,16 @@ describe("svi-entrance sells the live ladder, not the retired Founding 100 promo
     expect(SRC).not.toContain("Only 100 spots");
   });
 
-  it("G35 P5: the paywall follows payg_enabled — OFF keeps the Quick Report + 5-pack, ON shows Snapshot at the view price and the smallest pack on sale (D26/D27)", () => {
+  it("G37 D31/D33: the paywall follows payg_enabled — OFF keeps the Quick Report + 5-pack, ON shows the Full Business Report at the view price and the smallest pack on sale", () => {
     expect(SRC).toContain("const payg = usePaygView();");
-    expect(SRC).toContain("const quickPrice = payg.enabled ? payg.snapshot : formatAud(PAYWALL_QUICK_REPORT_AUD);");
+    expect(SRC).toContain("const quickPrice = payg.enabled ? payg.full : formatAud(PAYWALL_QUICK_REPORT_AUD);");
     expect(SRC).toContain("const smallPack = payg.enabled ? smallestCreditPackForSale(true) : PAYWALL_PACK_5;");
-    expect(SRC).toContain('onClick={payg.enabled ? handlePaygSnapshot : handleSingleAnalysis}');
-    expect(SRC).toContain('window.location.assign("/analyze?tier=paid&payg=snapshot")');
+    expect(SRC).toContain('onClick={payg.enabled ? handlePaygFull : handleSingleAnalysis}');
+    expect(SRC).toContain('window.location.assign("/analyze?tier=paid")');
+    // Snapshot is not on sale (G37 D33) — the paywall never links to it.
+    expect(SRC).not.toContain("payg=snapshot");
+    expect(SRC).not.toContain('"A. Snapshot report"');
     // No typed v5 price either.
-    expect(SRC).not.toMatch(/A\$(19|49|149)\b/);
+    expect(SRC).not.toMatch(/A\$(9\.99|19|49|149)\b/);
   });
 });

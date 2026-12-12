@@ -49,7 +49,11 @@ describe("FullReportPanel — first paint", () => {
     const html = renderToStaticMarkup(<FullReportPanel analysisId="0d4f7c1e-9b2a-4c3d-8e5f-6a7b8c9d0e1f" intake={intake} />);
     expect(html).toContain("What we read");
     expect(html).toContain("A$18,500");
-    expect(html).toContain("Free · 0 credits");
+    expect(html).toContain("Free · 0 credits — this run was not charged.");
+    expect(html).not.toContain("first two business reports");
+    // G37: the saved /analyze/<id> view does not know how the run was paid → no charge line.
+    const saved = renderToStaticMarkup(<FullReportPanel analysisId="0d4f7c1e-9b2a-4c3d-8e5f-6a7b8c9d0e1f" intake={intake} showChargeLine={false} />);
+    expect(saved).not.toContain("Free · 0 credits");
     expect(html).toContain("Preparing your Trusted Business Report");
     expect(html).toContain('data-kind="v2"');
     expect(html).toContain("analyze-report-v2-pending");
@@ -88,7 +92,7 @@ describe("G28-C: the v3 document on the analyze page", () => {
     const failedLine = progressLineV2({ status: "failed", progressV2: null, error: "engine_overloaded", reportV2: null });
     expect(failedLine).toMatch(/could not be written.*retried automatically/);
     expect(failedLine).not.toContain("engine_overloaded");
-    expect(progressLineV2({ status: "failed", progressV2: null, error: "engine_overloaded", reportV2: null, attempts: 3 })).toMatch(/after three attempts.*did not count against your free reports/);
+    expect(progressLineV2({ status: "failed", progressV2: null, error: "engine_overloaded", reportV2: null, attempts: 3 })).toMatch(/after three attempts.*a free report is given back, and credits or a card payment for it are refunded automatically/);
   });
 
   it("reportApiPath forwards the signed e-mail token to the poll and PDF routes only when present", () => {

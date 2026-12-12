@@ -1857,17 +1857,18 @@ function SVIPaywall({
   const [quickConfirm, setQuickConfirm] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState("");
   // G35 P5 — Pricing v5 switch from the page's PaygViewProvider (default OFF =
-  // today's Quick Report + 5-pack). ON: Snapshot at the view's price (D26) and
-  // the smallest pack still on sale (D27 retires the 5-pack).
+  // today's Quick Report + 5-pack). ON: the Full Business Report at the view's
+  // price (G37 D31/D33 — the only report on sale) and the smallest pack still
+  // on sale (D27 retires the 5-pack).
   const payg = usePaygView();
-  const quickPrice = payg.enabled ? payg.snapshot : formatAud(PAYWALL_QUICK_REPORT_AUD);
+  const quickPrice = payg.enabled ? payg.full : formatAud(PAYWALL_QUICK_REPORT_AUD);
   const smallPack = payg.enabled ? smallestCreditPackForSale(true) : PAYWALL_PACK_5;
 
-  /** payg ON: the Snapshot report is bought through the PAYG guest flow (review + pay live there). */
-  const handlePaygSnapshot = () => {
+  /** payg ON: the Full Business Report is bought through the PAYG guest flow (review + pay live there). */
+  const handlePaygFull = () => {
     setCheckoutLoading("single");
-    trackEvent("svi_paywall_analysis_click", { price: payg.snapshotCents / 100 });
-    window.location.assign("/analyze?tier=paid&payg=snapshot");
+    trackEvent("svi_paywall_analysis_click", { price: payg.fullCents / 100 });
+    window.location.assign("/analyze?tier=paid");
   };
 
   /**
@@ -1970,15 +1971,15 @@ function SVIPaywall({
         <div className="space-y-3">
           {/* Option A: Quick Report — the legacy one-off report price inc. GST, no account needed
               (books STRIPE_PRICE_ONE_CLICK_REPORT via /api/stripe/analysis).
-              G35 P5 — payg_enabled ON (D26): the card is the Snapshot report
+              G37 D31 — payg_enabled ON: the card is the Full Business Report
               at the view's price and its Pay step opens the PAYG guest flow
-              (/analyze?tier=paid&payg=snapshot) instead of the legacy SKU. */}
+              (/analyze?tier=paid, review dialog + pay) instead of the legacy SKU. */}
           <CreditPackCard
             credits={1}
             creditsLabel="one report · inc. GST"
             price={quickPrice}
-            label={payg.enabled ? "A. Snapshot report" : "A. Quick Report"}
-            desc={payg.enabled ? "SVI score, 8-dimension radar, top 3 strengths and risks — 1-page PDF" : "3-page scan — all 10 sections at a glance"}
+            label={payg.enabled ? "A. Full Business Report" : "A. Quick Report"}
+            desc={payg.enabled ? "8 dimension chapters, valuation range, 90-day plan — on the web and as an e-mailed PDF" : "3-page scan — all 10 sections at a glance"}
             onClick={() => setQuickConfirm((v) => !v)}
             highlight={quickConfirm}
             loading={checkoutLoading === "single"}
@@ -1987,17 +1988,17 @@ function SVIPaywall({
             <div data-testid="quick-report-review" className="rounded-xl border border-line-subtle bg-surface-sunken p-4 text-sm text-ink-muted">
               <p className="font-semibold text-ink">Review before you pay</p>
               <p className="mt-1">
-                {payg.enabled ? "Snapshot report" : "Quick Report"} · {quickPrice} inc. GST · one-off, no subscription · the PDF is e-mailed to you and an ATO tax invoice follows every charge.
+                {payg.enabled ? "Full Business Report" : "Quick Report"} · {quickPrice} inc. GST · one-off, no subscription · the PDF is e-mailed to you and an ATO tax invoice follows every charge.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={payg.enabled ? handlePaygSnapshot : handleSingleAnalysis}
+                  onClick={payg.enabled ? handlePaygFull : handleSingleAnalysis}
                   disabled={!!checkoutLoading}
                   data-testid="quick-report-pay"
                   className="inline-flex min-h-11 items-center rounded-lg bg-action px-4 text-sm font-semibold text-on-action hover:bg-action-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-60"
                 >
-                  {checkoutLoading === "single" ? "Opening checkout…" : payg.enabled ? `Continue — Snapshot ${quickPrice}` : `Pay ${quickPrice} now`}
+                  {checkoutLoading === "single" ? "Opening checkout…" : payg.enabled ? `Continue — Full Business Report ${quickPrice}` : `Pay ${quickPrice} now`}
                 </button>
                 <button
                   type="button"

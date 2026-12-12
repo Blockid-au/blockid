@@ -46,6 +46,7 @@ import { buildEvidenceChecklist } from "@/lib/svi/evidence-checklist";
 import { ExecutiveSynthesis } from "@/components/dashboard/landing/executive-synthesis";
 import { synthesisFromReport } from "@/lib/dashboard/executive-synthesis";
 import { getMoneyRadarTileData } from "@/lib/funding/tile-data";
+import { getPaygView } from "@/lib/pricing/payg-view.server";
 import { loadEvidenceReads, loadFeedbackLetter, loadLatestReportV2, loadRecentReports, loadStanding, type LandingKeys } from "@/lib/dashboard/landing-data";
 import { getLocale } from "@/lib/i18n";
 import { deriveEvidenceGaps } from "@/lib/dashboard/evidence-gaps";
@@ -96,7 +97,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
   // ── Five loaders, one round ───────────────────────────────────────────────
   const accountId = await resolveSVIAccountIdForPage(scope, user);
   const keys: LandingKeys = { dataEmail, projectId, ownerUserId, callerId: user.id, accountId };
-  const [standing, moneyRadar, evidenceReads, reports, isSandbox, feedbackLetter, locale, reportV2] = await Promise.all([
+  const [standing, moneyRadar, evidenceReads, reports, isSandbox, feedbackLetter, locale, reportV2, paygCopy] = await Promise.all([
     loadStanding(supabase, keys),
     isMember
       ? Promise.resolve(null)
@@ -112,6 +113,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
     getLocale().catch(() => "en" as const),
     // G19-S44 — optional block 1b, only when a stored report_v2 exists (never throws).
     loadLatestReportV2(supabase, keys),
+    // G37 D31 — the Your-reports empty state names the Full report price (never throws).
+    getPaygView(),
   ]);
   const synthesis = reportV2 ? synthesisFromReport(reportV2, locale) : null;
 
@@ -222,7 +225,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
           <NextBestAction ctx={ctx} step={step} growthPhaseId={effectivePhase} ownerLabel={ownerLabel} canEdit={canEdit} />
           {!isMember && <MoneyOnTheTable ctx={ctx} data={moneyRadar} />}
           <EvidenceToAdd ctx={ctx} result={evidence} canEdit={canEdit} />
-          <YourReports ctx={ctx} reports={reports} />
+          <YourReports ctx={ctx} reports={reports} payg={paygCopy} />
           {feedbackLetter ? <WhatInvestorsSaid ctx={ctx} letter={feedbackLetter} locale={locale} canEdit={canEdit} /> : null}
         </LandingGrid>
 

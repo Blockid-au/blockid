@@ -322,6 +322,7 @@ export function SavedAnalysisView({ id, claimed = 0, token = null }: SavedAnalys
           authenticated={analysis.owned}
           intake={analysis.intake}
           token={token}
+          showChargeLine={false}
         />
       </div>
     </div>

@@ -5,18 +5,29 @@
 //
 // Empty state: "Your first Business Report is free (10 pages). It is what
 // investors and evaluators read first." → Generate → /workspace/reports/business.
+// G37 D31 (payg_enabled ON): "Start with a free preview … the Full Business
+// Report is A$9.99, one-off" — no free full report is promised.
 
 import { FileText, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { RecentReport } from "@/lib/dashboard/landing-data";
+import { PAYG_OFF_VIEW, type PaygView } from "@/lib/pricing/payg-copy";
 import { LandingBlock, LandingCta, type LandingContext } from "./landing-grid";
 
 export interface YourReportsProps {
   ctx: LandingContext;
   reports: readonly RecentReport[];
+  /** Server-read PaygView (`getPaygView()`); default = flag OFF. */
+  payg?: PaygView;
 }
 
 export const REPORTS_EMPTY = "Your first Business Report is free (10 pages). It is what investors and evaluators read first.";
+
+/** Pure: the empty-state line — G37 D31 with payg ON: a free preview, then the Full report at its price. */
+export function reportsEmptyCopy(view: PaygView = PAYG_OFF_VIEW): string {
+  if (!view.enabled) return REPORTS_EMPTY;
+  return `Start with a free preview of your Business Report — the Full Business Report is ${view.full}, one-off. It is what investors and evaluators read first.`;
+}
 
 export function reportTitle(r: RecentReport): string {
   const raw = r.raw_input?.trim();
@@ -25,7 +36,7 @@ export function reportTitle(r: RecentReport): string {
   return when ? `Analysis ${when}` : "Analysis";
 }
 
-export function YourReports({ ctx, reports }: YourReportsProps) {
+export function YourReports({ ctx, reports, payg }: YourReportsProps) {
   const empty = reports.length === 0;
   return (
     <LandingBlock
@@ -48,7 +59,7 @@ export function YourReports({ ctx, reports }: YourReportsProps) {
       }
     >
       {empty ? (
-        <p className="text-sm leading-relaxed text-secondary">{REPORTS_EMPTY}</p>
+        <p className="text-sm leading-relaxed text-secondary">{reportsEmptyCopy(payg)}</p>
       ) : (
         <ul className="divide-y divide-line-subtle" data-landing-reports>
           {reports.slice(0, 3).map((r) => (
