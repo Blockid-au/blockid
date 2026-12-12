@@ -1957,9 +1957,9 @@ describe("orchestrateReport() — G28-B provider resilience (fake clock, dead pr
     const p1 = orchestrateReport(baseInput({ callAI: chain.callAI, deadlineMs: 480_000 }));
     await vi.advanceTimersByTimeAsync(200_000);
     await p1;
-    // G33-T16: 480 s − 120 s W4 reserve − 90 s SYNTH reserve = 270 s for W1–W3.
-    expect(chain.hints[0].remainingMs).toBeLessThanOrEqual(270_000);
-    expect(chain.hints[0].remainingMs).toBeGreaterThan(210_000);
+    // G33-T16 / G37: 480 s − 120 s W4 reserve − 60 s SYNTH reserve = 300 s for W1–W3.
+    expect(chain.hints[0].remainingMs).toBeLessThanOrEqual(300_000);
+    expect(chain.hints[0].remainingMs).toBeGreaterThan(240_000);
     const ledger2 = createRunStrikeLedger();
     const chain2 = fakeProviderChain(ledger2, { answerMs: 10 });
     const p2 = orchestrateReport(baseInput({ callAI: chain2.callAI, deadlineMs: 120_000 }));
@@ -1994,9 +1994,9 @@ describe("orchestrateReport() — G28-B provider resilience (fake clock, dead pr
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("G33-T16: synthReserveMsFor defaults to 90 s, is capped at a quarter of the deadline and honours the env override", async () => {
+  it("G33-T16 / G37: synthReserveMsFor defaults to 60 s (GLM summary), is capped at a quarter of the deadline and honours the env override", async () => {
     const { synthReserveMsFor, SYNTH_RESERVE_ENV } = await import("./pipeline-timeouts");
-    expect(synthReserveMsFor(420_000)).toBe(90_000);
+    expect(synthReserveMsFor(420_000)).toBe(60_000);
     expect(synthReserveMsFor(120_000)).toBe(30_000);
     process.env[SYNTH_RESERVE_ENV] = "0";
     try { expect(synthReserveMsFor(420_000)).toBe(0); } finally { delete process.env[SYNTH_RESERVE_ENV]; }

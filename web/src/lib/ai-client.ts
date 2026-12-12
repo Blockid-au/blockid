@@ -5,6 +5,14 @@ import { trackOriginWork } from "@/lib/ops/origin-activity";
  * Unified AI client — task-class-aware, parallel-load-aware dispatcher
  * (S31-A tiers, S32-C quality-first / cheapest-possible routing, Sep 2026).
  *
+ * CUSTOMER REPORTS (policy `blockid-report-v1`, G30 → G37 D34/D35) never use
+ * the chain below: they are DeepInfra-only, on the admitted ladders in
+ * REPORT_POLICY_MODELS — cited chapters DeepSeek-V3.2 → Qwen3-235B →
+ * V4-Flash (V3.2 held first: planQualityFirst), synthesis GLM-5.3-Flash →
+ * V3.2 → V4-Flash, extraction / classify V4-Flash-0731 → V4-Flash, reviewer
+ * Llama-3.3-70B-Turbo (report-pipeline/report-reviewer.ts). No exception:
+ * no Anthropic key, no Claude CLI credential in the paid report path.
+ *
  * POLICY (S32-C): the provider order depends on the TASK CLASS of the call
  * (`taskClass` — `classify | report | synthesis`, inferred from agentId /
  * maxTokens when omitted, see lib/ai/anthropic-tier.ts#inferTaskClass).
@@ -19,8 +27,10 @@ import { trackOriginWork } from "@/lib/ops/origin-activity";
  *                        (G25-B, founder 2026-09-21): with no key on the box
  *                        the tier is absent — filtered out before any call,
  *                        no probe, no log line, no health warning.
- *     2. deepinfra       QUALITY-COST — DeepSeek-V4-Flash ($0.09/$0.18 per 1M)
- *                        → DeepSeek-V3.2 → Qwen3-235B (→ Kimi-K2.6 for synthesis).
+ *     2. deepinfra       QUALITY-COST — report class DeepSeek-V3.2 ($0.26/$0.38
+ *                        per 1M) → Qwen3-235B → V4-Flash; synthesis GLM-5.3-Flash
+ *                        ($0.15/$0.50) → V3.2 → V4-Flash (DEEPINFRA_MODELS_BY_CLASS;
+ *                        speed-aware ordering may move a rung that cannot finish).
  *     3. gemini          QUALITY-COST — gemini-3-flash-preview → 2.5-flash
  *                        (3.1-pro-preview → 2.5-pro for synthesis).
  *     4. claude-oauth    SUBSCRIPTION FALLBACK — the Claude Max CLI token is a
@@ -62,7 +72,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { AITransportError, inprocessFetch, inprocessStreamChat, type AITransportDiagnostics } from "@/lib/ai/http-transport";
-import { beginModelCall, orderModelsBySpeed, recordModelSpeed, recordPartialStreamSpeed } from "@/lib/ai/model-throughput";
+import { beginModelCall, estimateCompletionMs, FIT_SAFETY_FACTOR, orderModelsBySpeed, planQualityFirst, recordModelSpeed, recordPartialStreamSpeed } from "@/lib/ai/model-throughput";
 import { REPORT_ADMITTED_MODELS } from "@/lib/ai/report-admitted-models";
 import { meetsCapabilityFloor } from "@/lib/ai/model-capability";
 import { PAID_PRICING_USD_PER_1M, usageCostUsd } from "@/lib/ai/model-prices";
@@ -926,6 +936,10 @@ export interface AICallOptions {
   runStrikes?: RunStrikeSink;
   /** Trusted durable coordinator, mandatory for research agents. Never sourced from request JSON. */
   attemptBudget?: ResearchAttemptBudget;
+  /** G37: trusted server callsite only — dial exactly these DeepInfra ids, in
+   *  order (the reviewer pins Llama-3.3-70B-Turbo). Scoped calls keep only
+   *  report-admitted ids; never sourced from request JSON. */
+  deepinfraModels?: readonly string[];
 }
 
 /** True when the run ledger says `provider` is struck out for this run. */
@@ -1500,7 +1514,8 @@ async function callSambaNova(opts: AICallOptions, cls: AITaskClass = "classify")
 // DEEPINFRA_API_KEY verified 2026-09-15 (194 models). Prices per 1M in/out:
 //   DeepSeek-V4-Flash $0.09/$0.18 (1M ctx) · DeepSeek-V3.2 $0.26/$0.38 (164k)
 //   Qwen3-235B-A22B-Instruct-2507 $0.09/$0.55 · gpt-oss-120b $0.037/$0.17
-//   Llama-3.3-70B-Instruct-Turbo $0.10/$0.32 · Kimi-K2.6 $0.75/$3.50
+//   Llama-3.3-70B-Instruct-Turbo $0.10/$0.32 · Kimi-K2.6 $0.75/$3.50 (rejected, G37 D34)
+//   GLM-5.3-Flash $0.15/$0.50 · DeepSeek-V4-Flash-0731 $0.06/$0.18 (re-checked 2026-12-12)
 // Model by task class — quality first, then cheaper, never a weak model for
 // a report. API: https://api.deepinfra.com/v1/openai (OpenAI-compatible),
 // 200 concurrent. Real `usage` → exact cost in the daily ledger.
@@ -1523,10 +1538,13 @@ export const DEEPINFRA_MODELS_BY_CLASS: Record<AITaskClass, string[]> = {
     "Qwen/Qwen3-235B-A22B-Instruct-2507",
     "deepseek-ai/DeepSeek-V4-Flash",
   ],
+  // G37 D34 (weekly eval 12/12): GLM-5.3-Flash quality 0.983 / grounding 0.95 /
+  // p95 3.1 s for the CEO synthesis — better and faster than V3.2 (0.828 /
+  // 0.926 / 15 s). Kimi-K2.6 (US$0.75/3.50) is rejected for every scope.
   synthesis: [
+    "zai-org/GLM-5.3-Flash",
     "deepseek-ai/DeepSeek-V3.2",
     "deepseek-ai/DeepSeek-V4-Flash",
-    "moonshotai/Kimi-K2.6",
   ],
   classify: [
     "openai/gpt-oss-120b",
@@ -1543,6 +1561,7 @@ export const DEEPINFRA_THINKING_OFF: ReadonlySet<string> = new Set([
   "deepseek-ai/DeepSeek-V3.2",
   "deepseek-ai/DeepSeek-V4-Flash",
   "deepseek-ai/DeepSeek-V4.1-Flash",
+  "deepseek-ai/DeepSeek-V4-Flash-0731",
 ]);
 
 // Initial scoped candidates preserve the existing deployed model IDs. These are
@@ -1552,13 +1571,28 @@ export const DEEPINFRA_THINKING_OFF: ReadonlySet<string> = new Set([
 // G33-T16h: only models the US$0.50 report budget prices may appear in a scoped
 // ladder (Kimi-K2.6 / gpt-oss / Llama were refused at reservation time).
 const admitted = (models: readonly string[]) => models.filter((m) => REPORT_ADMITTED_MODELS.has(m));
-const REPORT_POLICY_MODELS: Readonly<Record<AITaskClass, readonly string[]>> = Object.freeze({
+/** G37 D34: report-scoped extraction / classify — V4-Flash-0731 (eval 12/12
+ *  quality 1.0, US$0.06/0.18), V4-Flash behind it. Llama-3.3-70B is admitted
+ *  for the reviewer only (pinned by report-reviewer.ts), never as a classify rung. */
+export const REPORT_SCOPED_CLASSIFY_LADDER: readonly string[] = Object.freeze(["deepseek-ai/DeepSeek-V4-Flash-0731", "deepseek-ai/DeepSeek-V4-Flash"]);
+export const REPORT_POLICY_MODELS: Readonly<Record<AITaskClass, readonly string[]>> = Object.freeze({
   report: Object.freeze(admitted(DEEPINFRA_MODELS_BY_CLASS.report)),
   synthesis: Object.freeze(admitted(DEEPINFRA_MODELS_BY_CLASS.synthesis)),
-  // No classify rung is priced (gpt-oss-120b / Llama-3.3-70B), so every scoped
-  // classify call was refused; the cheapest admitted rung answers instead.
-  classify: Object.freeze(admitted(DEEPINFRA_MODELS_BY_CLASS.classify).length ? admitted(DEEPINFRA_MODELS_BY_CLASS.classify) : ["deepseek-ai/DeepSeek-V4-Flash"]),
+  classify: Object.freeze(admitted(REPORT_SCOPED_CLASSIFY_LADDER)),
 });
+
+/** G37: the DeepInfra rungs a call may dial — its class ladder, or the
+ *  caller's pinned `deepinfraModels` (scoped: only report-admitted ids, so a
+ *  pin can never widen the price policy). Pure; exported for tests. */
+export function deepInfraLadderFor(opts: Pick<AICallOptions, "deepinfraModels" | "policy" | "providerPolicy" | "visionImages">, cls: AITaskClass): string[] {
+  if (opts.visionImages?.length) return ["Qwen/Qwen3-VL-235B-A22B-Instruct"];
+  const scoped = requiresDeepInfra(opts);
+  if (opts.deepinfraModels?.length) {
+    const pinned = [...new Set(opts.deepinfraModels)];
+    return scoped ? pinned.filter((m) => REPORT_ADMITTED_MODELS.has(m)) : pinned;
+  }
+  return scoped ? paidLadderWithPolicy(cls, REPORT_POLICY_MODELS[cls]) : paidLadderWithPolicy(cls, DEEPINFRA_MODELS_BY_CLASS[cls]);
+}
 
 /**
  * G33-T05 — streamed DeepInfra timeouts. The per-attempt stage timeout becomes
@@ -1598,12 +1632,19 @@ export function deepInfraStreamTimeouts(opts: Pick<AICallOptions, "timeoutMs" | 
  * on its own. `DEEPINFRA_HEDGE_SYNTHESIS=off` disables it.
  */
 function shouldHedgeDeepInfra(opts: AICallOptions, cls: AITaskClass): boolean {
-  return cls === "synthesis"
+  if (!(cls === "synthesis"
     && scopedReportPolicy(opts)
     && !opts.visionImages?.length
+    && !opts.deepinfraModels?.length
     && process.env.DEEPINFRA_STREAM !== "off"
     && process.env.DEEPINFRA_HEDGE_SYNTHESIS !== "off"
-    && typeof opts.deadlineAt === "number";
+    && typeof opts.deadlineAt === "number")) return false;
+  // G37: GLM-5.3-Flash answers a full summary in ~25 s — racing a second rung
+  // against a leader that fits its window with headroom only doubles the
+  // spend. Hedge only when the leading rung is not expected to make it.
+  const leader = REPORT_POLICY_MODELS.synthesis[0];
+  const est = leader ? estimateCompletionMs(leader, Math.min(opts.maxTokens ?? 4096, 16_384)) : null;
+  return !(est != null && est * FIT_SAFETY_FACTOR <= opts.deadlineAt! - Date.now());
 }
 
 async function callDeepInfraHedged(opts: AICallOptions, cls: AITaskClass): Promise<AICallResult> {
@@ -1627,16 +1668,30 @@ async function callDeepInfra(opts: AICallOptions, cls: AITaskClass = "report", l
   const scoped = scopedReportPolicy(opts);
   // A2 (G35 §7.4): an admin-approved paid ladder may reorder these rungs (never add
   // one — the scoped list stays inside REPORT_ADMITTED_MODELS); no approval ⇒ unchanged.
-  const models = opts.visionImages?.length ? ["Qwen/Qwen3-VL-235B-A22B-Instruct"] : requiresDeepInfra(opts) ? paidLadderWithPolicy(cls, REPORT_POLICY_MODELS[cls]) : paidLadderWithPolicy(cls, DEEPINFRA_MODELS_BY_CLASS[cls]);
+  const models = deepInfraLadderFor(opts, cls);
+  if (models.length === 0) throw new Error("No admitted DeepInfra model for this call");
   const readyRungs = readyPaidModels("deepinfra", models);
   if (readyRungs.length === 0) throw new DeadLadderError("deepinfra", models.length);
   // G33-T05: text calls stream, and a model expected to miss the remaining
   // wall clock at its measured speed moves behind one that can finish.
+  // G37 D34: a scoped report-class call (cited criteria + chapters) keeps
+  // DeepSeek-V3.2 first while it can finish its expected output, capped so a
+  // fallback rung still gets a window — V4-Flash answers when V3.2 fails or
+  // stalls, not pre-emptively (planQualityFirst).
   const streamed = !opts.visionImages?.length && process.env.DEEPINFRA_STREAM !== "off";
   const requestedMaxTokens = Math.min(opts.maxTokens ?? 4096, 16_384);
-  const orderedRungs = streamed
-    ? orderModelsBySpeed(readyRungs, requestedMaxTokens, typeof opts.deadlineAt === "number" ? opts.deadlineAt - Date.now() : null)
-    : readyRungs;
+  const remainingMs = typeof opts.deadlineAt === "number" ? opts.deadlineAt - Date.now() : null;
+  const qualityFirst = streamed && scoped && cls === "report" && !opts.deepinfraModels?.length && !lane
+    ? planQualityFirst(readyRungs, requestedMaxTokens, remainingMs)
+    : null;
+  const orderedRungs = qualityFirst
+    ? qualityFirst.order
+    : streamed
+      ? orderModelsBySpeed(readyRungs, requestedMaxTokens, remainingMs)
+      : readyRungs;
+  const primaryCap = qualityFirst?.primaryHeld && qualityFirst.primaryBudgetMs != null
+    ? { model: qualityFirst.order[0], deadlineAt: Date.now() + qualityFirst.primaryBudgetMs }
+    : null;
   const deepinfraRungs = lane ? lane(orderedRungs) : orderedRungs;
   if (deepinfraRungs.length === 0) throw new DeadLadderError("deepinfra", models.length);
   for (const model of deepinfraRungs) {
@@ -1667,8 +1722,11 @@ async function callDeepInfra(opts: AICallOptions, cls: AITaskClass = "report", l
       const endLoad = beginModelCall(model); // G33-T16i: count this stream against the model's load
       let raw: string;
       try {
+        const attemptOpts = primaryCap && model === primaryCap.model
+          ? { ...opts, deadlineAt: Math.min(opts.deadlineAt ?? Number.POSITIVE_INFINITY, primaryCap.deadlineAt) }
+          : opts;
         raw = streamed
-          ? await inprocessStreamChat("https://api.deepinfra.com/v1/openai/chat/completions", headers, payload, deepInfraStreamTimeouts(opts), (d: AITransportDiagnostics) => {
+          ? await inprocessStreamChat("https://api.deepinfra.com/v1/openai/chat/completions", headers, payload, deepInfraStreamTimeouts(attemptOpts), (d: AITransportDiagnostics) => {
               stream.diagnostics = d;
             })
           : await workerFetch("https://api.deepinfra.com/v1/openai/chat/completions", headers, payload, budgetedTimeoutMs(opts), !permit && !scoped);
@@ -1934,6 +1992,8 @@ async function callClaudeProxy(opts: AICallOptions): Promise<AICallResult> {
 }
 
 async function callProvider(provider: Provider, opts: AICallOptions, cls: AITaskClass = inferTaskClass(opts)): Promise<AICallResult> {
+  // G37 D35 (founder, revised 12/12): the report scope stays strictly
+  // DeepInfra-only — no Anthropic exception, no allow-list.
   if (requiresDeepInfra(opts) && provider !== "deepinfra") {
     throw new Error("Provider is not eligible for BlockID report policy");
   }

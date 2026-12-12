@@ -1296,7 +1296,7 @@ describe("S32-C — MIN_REPORT_MODEL allow-list for report classes", () => {
 });
 
 describe("S32-C — per-class models on the quality-cost providers + cost table", () => {
-  it("deepinfra: V4-Flash → V3.2 → Qwen3-235B → gpt-oss-120b for reports; Kimi for synthesis; gpt-oss/Llama for classify", async () => {
+  it("deepinfra: V3.2 → Qwen3-235B → V4-Flash for reports; GLM-5.3-Flash → V3.2 → V4-Flash for synthesis (G37, no Kimi); gpt-oss/Llama for classify", async () => {
     const { DEEPINFRA_MODELS_BY_CLASS } = await loadClient();
     // G30 D-A1/D-A2: grounding-first order, measured 2026-09-23. gpt-oss-120b
     // attached 0 citations to a real chapter prompt, so it is classify-only.
@@ -1304,7 +1304,8 @@ describe("S32-C — per-class models on the quality-cost providers + cost table"
       "deepseek-ai/DeepSeek-V3.2", "Qwen/Qwen3-235B-A22B-Instruct-2507", "deepseek-ai/DeepSeek-V4-Flash",
     ]);
     expect(DEEPINFRA_MODELS_BY_CLASS.report).not.toContain("openai/gpt-oss-120b");
-    expect(DEEPINFRA_MODELS_BY_CLASS.synthesis).toEqual(["deepseek-ai/DeepSeek-V3.2", "deepseek-ai/DeepSeek-V4-Flash", "moonshotai/Kimi-K2.6"]);
+    expect(DEEPINFRA_MODELS_BY_CLASS.synthesis).toEqual(["zai-org/GLM-5.3-Flash", "deepseek-ai/DeepSeek-V3.2", "deepseek-ai/DeepSeek-V4-Flash"]);
+    expect(Object.values(DEEPINFRA_MODELS_BY_CLASS).flat()).not.toContain("moonshotai/Kimi-K2.6");
     expect(DEEPINFRA_MODELS_BY_CLASS.classify).toEqual(["openai/gpt-oss-120b", "meta-llama/Llama-3.3-70B-Instruct-Turbo"]);
   });
 
@@ -1972,8 +1973,9 @@ describe("G30 BlockID report policy", () => {
     // model with headroom, so the fastest measured rung is tried first; the call
     // still stays inside the class's exact DeepInfra ladder.
     const called = calledModels(fetchMock);
-    // G33-T16h: scoped classify has no priced rung of its own → the cheapest admitted rung.
-    for (const m of called) expect(taskClass === "classify" ? ["deepseek-ai/DeepSeek-V4-Flash"] : client.DEEPINFRA_MODELS_BY_CLASS[taskClass]).toContain(m);
+    // G37 D34: scoped classify / extraction = V4-Flash-0731 → V4-Flash.
+    for (const m of called) expect(taskClass === "classify" ? client.REPORT_SCOPED_CLASSIFY_LADDER : client.DEEPINFRA_MODELS_BY_CLASS[taskClass]).toContain(m);
+    if (taskClass === "classify") expect(called).toEqual(["deepseek-ai/DeepSeek-V4-Flash-0731"]);
     if (taskClass === "report") expect(called).toEqual(["deepseek-ai/DeepSeek-V4-Flash"]);
     if (taskClass === "synthesis") expect(called).toContain("deepseek-ai/DeepSeek-V4-Flash");
   });
@@ -2024,7 +2026,7 @@ describe("G30 BlockID report policy", () => {
     const result = await client.callAI({ ...request, policy: undefined, providerPolicy: "deepinfra-only", taskClass, interactive: true });
     expect(result.via).toBe("deepinfra");
     onlyDeepInfra(fetchMock);
-    if (taskClass === "classify") expect(calledModels(fetchMock)).toEqual(["deepseek-ai/DeepSeek-V4-Flash"]);
+    if (taskClass === "classify") expect(calledModels(fetchMock)).toEqual(["deepseek-ai/DeepSeek-V4-Flash-0731"]);
   });
   it("explicit C-level policy fails closed without DeepInfra credentials", async () => {
     delete process.env.DEEPINFRA_API_KEY;
@@ -2032,7 +2034,7 @@ describe("G30 BlockID report policy", () => {
     await expect(client.callAI({ ...request, policy: undefined, providerPolicy: "deepinfra-only" })).rejects.toThrow("No AI provider configured");
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it("G33-T16g: a scoped synthesis call with a deadline races the two leading rungs; the first answer wins", async () => {
+  it("G33-T16g: a scoped synthesis call whose leader cannot fit its window races the two leading rungs; the first answer wins", async () => {
     const client = await loadClient();
     const answered: string[] = [];
     fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
@@ -2042,11 +2044,54 @@ describe("G30 BlockID report policy", () => {
       answered.push(model);
       return new Response(JSON.stringify({ model, choices: [{ message: { content: `summary from ${model}` } }], usage: { prompt_tokens: 100, completion_tokens: 20 } }));
     });
-    const r = await client.callAI({ ...request, taskClass: "synthesis", budgetMs: 200_000 });
+    // 16 384 tokens on GLM (~90 tok/s prior) ≈ 183 s × 1.5 > 200 s → hedge.
+    const r = await client.callAI({ ...request, taskClass: "synthesis", budgetMs: 200_000, maxTokens: 16_384 });
     const called = calledModels(fetchMock);
-    expect(new Set(called)).toEqual(new Set(["deepseek-ai/DeepSeek-V3.2", "deepseek-ai/DeepSeek-V4-Flash"]));
+    expect(called).toContain("zai-org/GLM-5.3-Flash");
+    expect(called.length).toBe(2);
     expect(r.model).toBe(answered[0]);
     onlyDeepInfra(fetchMock);
+  });
+  it("G37: a scoped synthesis call whose GLM leader fits its window is NOT hedged (one GLM call)", async () => {
+    const client = await loadClient();
+    const r = await client.callAI({ ...request, taskClass: "synthesis", budgetMs: 200_000, maxTokens: 2600 });
+    expect(calledModels(fetchMock)).toEqual(["zai-org/GLM-5.3-Flash"]);
+    expect(r).toMatchObject({ via: "deepinfra", model: "zai-org/GLM-5.3-Flash" });
+  });
+  it("G37: a scoped report-class call with a deadline starts on DeepSeek-V3.2 (quality-first), not V4-Flash", async () => {
+    const client = await loadClient();
+    const r = await client.callAI({ ...request, taskClass: "report", budgetMs: 270_000, maxTokens: 3400 });
+    expect(calledModels(fetchMock)).toEqual(["deepseek-ai/DeepSeek-V3.2"]);
+    expect(r.model).toBe("deepseek-ai/DeepSeek-V3.2");
+  });
+  it("G37: V4-Flash answers only after V3.2 fails (fallback, not pre-emptive)", async () => {
+    const client = await loadClient();
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      const model = JSON.parse(String(init?.body)).model;
+      if (model === "deepseek-ai/DeepSeek-V3.2") return new Response(JSON.stringify({ error: { message: "upstream 500" } }), { status: 500 });
+      return new Response(JSON.stringify({ model, choices: [{ message: { content: `chapter from ${model}` } }], usage: { prompt_tokens: 100, completion_tokens: 20 } }));
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const r = await client.callAI({ ...request, taskClass: "report", budgetMs: 270_000, maxTokens: 3400 });
+      expect(calledModels(fetchMock)).toEqual(["deepseek-ai/DeepSeek-V3.2", "deepseek-ai/DeepSeek-V4-Flash"]);
+      expect(r.model).toBe("deepseek-ai/DeepSeek-V4-Flash");
+    } finally { warn.mockRestore(); }
+  });
+  it("G37: a pinned reviewer model (Llama-3.3-70B-Turbo) is dialled alone; a pin cannot widen the scoped price policy", async () => {
+    const client = await loadClient();
+    const r = await client.callAI({ ...request, taskClass: "classify", maxTokens: 1200, deepinfraModels: ["meta-llama/Llama-3.3-70B-Instruct-Turbo"] });
+    expect(calledModels(fetchMock)).toEqual(["meta-llama/Llama-3.3-70B-Instruct-Turbo"]);
+    expect(r).toMatchObject({ via: "deepinfra", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo" });
+    expect(client.deepInfraLadderFor({ policy: "blockid-report-v1", deepinfraModels: ["moonshotai/Kimi-K2.6", "meta-llama/Llama-3.3-70B-Instruct-Turbo"] }, "classify")).toEqual(["meta-llama/Llama-3.3-70B-Instruct-Turbo"]);
+    expect(client.deepInfraLadderFor({ policy: "blockid-report-v1", deepinfraModels: ["moonshotai/Kimi-K2.6"] }, "synthesis")).toEqual([]);
+    expect(client.deepInfraLadderFor({ policy: "blockid-report-v1" }, "classify")).toEqual(["deepseek-ai/DeepSeek-V4-Flash-0731", "deepseek-ai/DeepSeek-V4-Flash"]);
+    expect(client.deepInfraLadderFor({ policy: "blockid-report-v1" }, "synthesis")).toEqual(["zai-org/GLM-5.3-Flash", "deepseek-ai/DeepSeek-V3.2", "deepseek-ai/DeepSeek-V4-Flash"]);
+  });
+  it("G37 D35 (revised): the report scope stays DeepInfra-only even with ANTHROPIC_API_KEY set — no Anthropic call", async () => {
+    const client = await loadClient();
+    await client.callAI({ ...request, taskClass: "synthesis", budgetMs: 200_000, maxTokens: 2600 });
+    onlyDeepInfra(fetchMock); // also asserts tierMock.call (the Anthropic API tier) was never used
   });
   it("G33-T16g: report-class calls are not hedged", async () => {
     const client = await loadClient();

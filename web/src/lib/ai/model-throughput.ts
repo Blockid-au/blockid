@@ -25,10 +25,21 @@ const MIN_TPS = 1;
  */
 export const FIT_SAFETY_FACTOR = 1.5;
 
+// G37 (12/12/2026) probe, 900 streamed output tokens, one stream each, off-peak:
+//   DeepSeek-V3.2 31 tok/s · GLM-5.3-Flash 120 · DeepSeek-V4-Flash 181 ·
+//   Llama-3.3-70B-Turbo 19. The V3.2 prior was the 24/09 figure under load
+//   (13 tok/s); because a scoped report call never STARTED V3.2 when that
+//   prior said it could not finish, the EWMA never re-learned it and V4-Flash
+//   kept writing 12–22 of 22 sections. Both priors now sit between the loaded
+//   (24/09) and the idle (12/12) figure; the V4-Flash prior sizes the fallback
+//   window kept back behind V3.2. Real samples take over after one call.
 export const MODEL_SPEED_PRIORS: Readonly<Record<string, Omit<ModelSpeed, "samples">>> = Object.freeze({
-  "deepseek-ai/DeepSeek-V3.2": { firstTokenMs: 700, tokensPerSecond: 13 },
+  "deepseek-ai/DeepSeek-V3.2": { firstTokenMs: 700, tokensPerSecond: 22 },
   "Qwen/Qwen3-235B-A22B-Instruct-2507": { firstTokenMs: 12_500, tokensPerSecond: 19 },
-  "deepseek-ai/DeepSeek-V4-Flash": { firstTokenMs: 400, tokensPerSecond: 32 },
+  "deepseek-ai/DeepSeek-V4-Flash": { firstTokenMs: 400, tokensPerSecond: 60 },
+  "deepseek-ai/DeepSeek-V4-Flash-0731": { firstTokenMs: 400, tokensPerSecond: 60 },
+  "zai-org/GLM-5.3-Flash": { firstTokenMs: 700, tokensPerSecond: 90 },
+  "meta-llama/Llama-3.3-70B-Instruct-Turbo": { firstTokenMs: 1_100, tokensPerSecond: 18 },
 });
 
 const speeds = new Map<string, ModelSpeed>();
@@ -58,6 +69,11 @@ export function modelInFlight(model: string): number {
 export function _resetModelSpeeds(): void {
   speeds.clear();
   inFlight.clear();
+}
+
+/** Test seam: pin a model's current speed (samples 0 = behaves like a prior). */
+export function _setModelSpeedForTests(model: string, speed: Omit<ModelSpeed, "samples"> & { samples?: number }): void {
+  speeds.set(model, { firstTokenMs: speed.firstTokenMs, tokensPerSecond: speed.tokensPerSecond, samples: speed.samples ?? 0 });
 }
 
 export function modelSpeed(model: string): ModelSpeed | null {
@@ -126,4 +142,54 @@ export function orderModelsBySpeed(models: readonly string[], outputTokens: numb
 export function recordPartialStreamSpeed(model: string, transport: { firstTokenMs?: number | null; elapsedMs: number; outputChars?: number }): void {
   if (typeof transport.firstTokenMs !== "number" || !(transport.outputChars && transport.outputChars > 0)) return;
   recordModelSpeed(model, { firstTokenMs: transport.firstTokenMs, totalMs: transport.elapsedMs, outputTokens: Math.round(transport.outputChars / 4) });
+}
+
+// ── G37 D34: quality-first plan for cited report calls ─────────────────────
+//
+// `orderModelsBySpeed` sizes every rung against the call's max_tokens with a
+// 1.5× safety factor. A criterion call asks for 3 400 tokens, so DeepSeek-V3.2
+// (the grounding primary: live groundedShare 0.85 vs 0.65 for V4-Flash) never
+// "fit" and V4-Flash wrote most of the report pre-emptively. For the report
+// class the primary now keeps first place whenever it can finish the EXPECTED
+// output (a structured reply rarely fills its cap) and still leave a fallback
+// window; its attempt is capped at `primaryBudgetMs` so a fallback rung gets
+// that window when the primary fails or stalls. Only when the primary cannot
+// finish even its expected output does the call fall back to speed order.
+
+/** Share of max_tokens a structured report reply is expected to use. */
+export const EXPECTED_OUTPUT_FRACTION = 0.6;
+/** Floor of the wall clock kept back for a fallback rung after the primary. */
+export const MIN_FALLBACK_WINDOW_MS = 20_000;
+
+export function expectedOutputTokens(maxTokens: number): number {
+  const cap = Math.max(1, Math.floor(maxTokens));
+  return Math.min(cap, Math.max(600, Math.round(cap * EXPECTED_OUTPUT_FRACTION)));
+}
+
+export interface QualityFirstPlan {
+  /** Rung order for the call. */
+  order: string[];
+  /** True when the first rung of the configured ladder kept first place. */
+  primaryHeld: boolean;
+  /** Wall-clock cap for the primary attempt (the rest is the fallback window); null = no cap. */
+  primaryBudgetMs: number | null;
+}
+
+export function planQualityFirst(models: readonly string[], maxTokens: number, remainingMs: number | null | undefined): QualityFirstPlan {
+  if (models.length === 0) return { order: [], primaryHeld: false, primaryBudgetMs: null };
+  if (typeof remainingMs !== "number" || !Number.isFinite(remainingMs)) return { order: [...models], primaryHeld: true, primaryBudgetMs: null };
+  const [primary, ...rest] = models;
+  const expected = expectedOutputTokens(maxTokens);
+  let reserve = 0;
+  if (rest.length > 0) {
+    const known = rest.map((m) => estimateCompletionMs(m, expected)).filter((n): n is number => n != null);
+    const fastest = known.length ? Math.min(...known) * FIT_SAFETY_FACTOR : MIN_FALLBACK_WINDOW_MS;
+    reserve = Math.min(Math.max(MIN_FALLBACK_WINDOW_MS, Math.round(fastest)), Math.floor(remainingMs / 2));
+  }
+  const primaryBudget = Math.max(0, Math.floor(remainingMs - reserve));
+  const est = estimateCompletionMs(primary, expected);
+  if (est == null || est <= primaryBudget) {
+    return { order: [primary, ...orderModelsBySpeed(rest, expected, reserve)], primaryHeld: true, primaryBudgetMs: rest.length > 0 ? primaryBudget : null };
+  }
+  return { order: orderModelsBySpeed(models, maxTokens, remainingMs), primaryHeld: false, primaryBudgetMs: null };
 }
