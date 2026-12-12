@@ -7,6 +7,9 @@ import { describe, expect, it } from "vitest";
 
 import { CONFIG_DEFAULTS } from "@/lib/platform-config";
 import {
+  PAYG_ON_SALE_TIERS,
+  isPaygTierOnSale,
+  verifiedOnSale,
   LEGACY_REPORT_SKUS,
   LEGACY_REPORT_SKU_IDS,
   PAYG_CONFIG_DEFAULTS,
@@ -46,15 +49,25 @@ const ENV = {
 } as const;
 
 describe("v5-payg catalogue — amounts, env vars, ids", () => {
-  it("pins the six founder-approved amounts (AUD cents, GST-inclusive)", () => {
+  it("pins the founder-approved amounts (AUD cents, GST-inclusive) — G37 D31/D33: Full + Money Finder A$9.99", () => {
     expect(Object.fromEntries(PAYG_SKU_LIST.map((s) => [s.id, s.amountCents]))).toEqual({
       report_snapshot: 1900,
-      report_full: 4900,
+      report_full: 999,
       report_verified: 14900,
       upgrade_snapshot_full: 3000,
       upgrade_full_verified: 10000,
-      report_funding: 1900,
+      report_funding: 999,
     });
+  });
+
+  it("G37 D33: only Full is on sale; Verified only while its queue cap is above zero", () => {
+    expect(PAYG_ON_SALE_TIERS).toEqual(["full", "verified"]);
+    expect(isPaygTierOnSale("full")).toBe(true);
+    expect(isPaygTierOnSale("snapshot")).toBe(false);
+    expect(isPaygTierOnSale("verified")).toBe(false); // default cap 0
+    expect(isPaygTierOnSale("verified", { payg_verified_max_open: 3 })).toBe(true);
+    expect(verifiedOnSale({ payg_verified_max_open: 0 })).toBe(false);
+    expect(verifiedOnSale(null)).toBe(false);
   });
 
   it("pins the env var per SKU", () => {
@@ -131,10 +144,8 @@ describe("v5-payg catalogue — amounts, env vars, ids", () => {
 });
 
 describe("v5-payg — upgrades (D28: own one-time Price, never a coupon)", () => {
-  it("each upgrade Price equals the difference of the two tier Prices (3000 / 10000)", () => {
+  it("each upgrade SKU keeps its D28 amount (3000 / 10000) — G37 D33: not minted, not offered", () => {
     for (const u of PAYG_UPGRADES) {
-      const diff = PAYG_SKUS[reportSkuForTier(u.to)].amountCents - PAYG_SKUS[reportSkuForTier(u.from)].amountCents;
-      expect(PAYG_SKUS[u.sku].amountCents, u.sku).toBe(diff);
       expect(PAYG_SKUS[u.sku].fromTier).toBe(u.from);
       expect(PAYG_SKUS[u.sku].tier).toBe(u.to);
       expect(PAYG_TIER_RANK[u.to]).toBeGreaterThan(PAYG_TIER_RANK[u.from]);
@@ -165,10 +176,10 @@ describe("v5-payg — upgrades (D28: own one-time Price, never a coupon)", () =>
 });
 
 describe("v5-payg — credits (D27 / D25)", () => {
-  it("Snapshot 19 / Full 49 / Money Finder 19 credits; Verified and upgrades are card-only", () => {
+  it("Full 10 / Money Finder 10 credits (G37 D33); Snapshot 19 (not sold); Verified and upgrades are card-only", () => {
     expect(PAYG_SKUS.report_snapshot.creditCost).toBe(19);
-    expect(PAYG_SKUS.report_full.creditCost).toBe(49);
-    expect(PAYG_SKUS.report_funding.creditCost).toBe(19);
+    expect(PAYG_SKUS.report_full.creditCost).toBe(10);
+    expect(PAYG_SKUS.report_funding.creditCost).toBe(10);
     expect(PAYG_SKUS.report_verified.creditCost).toBeNull();
     expect(PAYG_SKUS.upgrade_snapshot_full.creditCost).toBeNull();
     expect(PAYG_SKUS.upgrade_full_verified.creditCost).toBeNull();
@@ -236,20 +247,21 @@ describe("v5-payg — Stripe Price id lookup (forward + reverse + legacy)", () =
 });
 
 describe("v5-payg — platform_config display prices + validation", () => {
-  it("PAYG_CONFIG_DEFAULTS: flag OFF, display = catalogue, SLA 2, cap 5 — and CONFIG_DEFAULTS carries them", () => {
+  it("PAYG_CONFIG_DEFAULTS: flag OFF, display = catalogue, SLA 2, cap 0 (G37: Verified hidden) — and CONFIG_DEFAULTS carries them", () => {
     expect(PAYG_CONFIG_DEFAULTS).toEqual({
       payg_enabled: false,
       payg_snapshot_cents: 1900,
-      payg_full_cents: 4900,
+      payg_full_cents: 999,
       payg_verified_cents: 14900,
       verified_sla_business_days: 2,
-      payg_verified_max_open: 5,
+      payg_verified_max_open: 0,
     });
     for (const k of PAYG_CONFIG_KEYS) expect(CONFIG_DEFAULTS[k], k).toBe(PAYG_CONFIG_DEFAULTS[k]);
   });
 
   it("displayPriceCents = catalogue with defaults / no config, and reads config for report tiers", () => {
-    for (const s of PAYG_SKU_LIST) {
+    // G37: upgrades are not offered; their derived display (tier difference) no longer equals the catalogue.
+    for (const s of PAYG_SKU_LIST.filter((x) => x.kind !== "upgrade")) {
       expect(displayPriceCents(s.id), s.id).toBe(s.amountCents);
       expect(displayPriceCents(s.id, CONFIG_DEFAULTS), s.id).toBe(s.amountCents);
       expect(displayPriceCents(s.id, null), s.id).toBe(s.amountCents);
@@ -261,14 +273,14 @@ describe("v5-payg — platform_config display prices + validation", () => {
     // Upgrades show the difference of the displayed tiers; Money Finder stays on the catalogue.
     expect(displayPriceCents("upgrade_snapshot_full", cfg)).toBe(3000);
     expect(displayPriceCents("upgrade_full_verified", cfg)).toBe(14000);
-    expect(displayPriceCents("report_funding", cfg)).toBe(1900);
+    expect(displayPriceCents("report_funding", cfg)).toBe(999);
   });
 
   it("displayPriceCents ignores an invalid config value (falls back to the catalogue)", () => {
-    expect(displayPriceCents("report_full", { payg_full_cents: Number.NaN })).toBe(4900);
-    expect(displayPriceCents("report_full", { payg_full_cents: 0 })).toBe(4900);
-    expect(displayPriceCents("report_full", { payg_full_cents: 49.5 })).toBe(4900);
-    expect(displayPriceCents("report_full", { payg_full_cents: "4900" as unknown as number })).toBe(4900);
+    expect(displayPriceCents("report_full", { payg_full_cents: Number.NaN })).toBe(999);
+    expect(displayPriceCents("report_full", { payg_full_cents: 0 })).toBe(999);
+    expect(displayPriceCents("report_full", { payg_full_cents: 49.5 })).toBe(999);
+    expect(displayPriceCents("report_full", { payg_full_cents: "4900" as unknown as number })).toBe(999);
     // An inverted ladder never yields a negative upgrade price.
     expect(displayPriceCents("upgrade_snapshot_full", { payg_snapshot_cents: 6000, payg_full_cents: 4900 })).toBe(3000);
   });
@@ -276,8 +288,9 @@ describe("v5-payg — platform_config display prices + validation", () => {
   it("displayDrift lists only SKUs whose shown price differs from the Stripe catalogue", () => {
     expect(displayDrift(CONFIG_DEFAULTS)).toEqual([]);
     const drift = displayDrift({ payg_full_cents: 5900 });
-    expect(drift.map((d) => d.sku)).toEqual(["report_full", "upgrade_snapshot_full", "upgrade_full_verified"]);
-    expect(drift[0]).toEqual({ sku: "report_full", displayCents: 5900, catalogueCents: 4900 });
+    // G37: upgrade SKUs are not offered — never listed as drift.
+    expect(drift.map((d) => d.sku)).toEqual(["report_full"]);
+    expect(drift[0]).toEqual({ sku: "report_full", displayCents: 5900, catalogueCents: 999 });
   });
 
   it("validatePaygConfig accepts the defaults and a sane override", () => {
@@ -290,8 +303,9 @@ describe("v5-payg — platform_config display prices + validation", () => {
     expect(validatePaygConfig({ payg_snapshot_cents: 50 })).toHaveLength(1);
     expect(validatePaygConfig({ payg_full_cents: 4900.5 })).toHaveLength(1);
     expect(validatePaygConfig({ payg_verified_cents: 200_000 })).toHaveLength(1);
-    expect(validatePaygConfig({ payg_snapshot_cents: 4900 })[0]).toMatch(/Snapshot < Full < Verified/);
-    expect(validatePaygConfig({ payg_full_cents: 14900 })[0]).toMatch(/Snapshot < Full < Verified/);
+    // G37 D33: Snapshot is not sold — its price may sit above Full; only Full < Verified is enforced.
+    expect(validatePaygConfig({ payg_snapshot_cents: 4900 })).toEqual([]);
+    expect(validatePaygConfig({ payg_full_cents: 14900 })[0]).toMatch(/Full < Verified/);
     expect(validatePaygConfig({ verified_sla_business_days: 0 })[0]).toMatch(/verified_sla_business_days/);
     expect(validatePaygConfig({ verified_sla_business_days: 1.5 })).toHaveLength(1);
     expect(validatePaygConfig({ verified_sla_business_days: 11 })).toHaveLength(1);

@@ -35,6 +35,9 @@ vi.mock("@/lib/stripe/idempotency", () => ({
   sessionIdempotencyKey: (...args: unknown[]) => mocks.sessionIdempotencyKey(...args),
 }));
 
+const paygOn = vi.hoisted(() => ({ value: false }));
+vi.mock("@/lib/pricing/payg-flag", () => ({ isPaygEnabled: async () => paygOn.value }));
+
 import { POST } from "./route";
 
 function makeStripe() {
@@ -175,5 +178,21 @@ describe("POST /api/stripe/analysis", () => {
     await POST(req({ email: "guest@example.com" }));
     const params = mocks.stripeSessionCreate.mock.calls[0][0] as Record<string, unknown>;
     expect(params.customer_email).toBe("guest@example.com");
+  });
+});
+
+describe("POST /api/stripe/analysis — G37 retirement", () => {
+  it("answers 410 and creates no Stripe session when payg_enabled is on", async () => {
+    paygOn.value = true;
+    try {
+      mocks.isStripeConfigured.mockReturnValue(true);
+      mocks.stripeSessionCreate.mockClear();
+      const res = await POST(new Request("http://localhost/api/stripe/analysis", { method: "POST", body: JSON.stringify({ email: "a@b.co" }) }));
+      expect(res.status).toBe(410);
+      expect(await res.json()).toMatchObject({ ok: false, reason: "retired", next: "/analyze?tier=paid" });
+      expect(mocks.stripeSessionCreate).not.toHaveBeenCalled();
+    } finally {
+      paygOn.value = false;
+    }
   });
 });

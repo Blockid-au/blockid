@@ -255,6 +255,6 @@ describe("buildSeedCatalog — Money Finder price tokens (G35 P5, D25)", () => {
   it("seeds the priced sentence as rendered in both payg_enabled states", () => {
     const seed = buildSeedCatalog("vi");
     expect(seed["Unlock full report A$3"]).toBe("Mở khóa báo cáo đầy đủ A$3");
-    expect(seed["Unlock full report A$19"]).toBe("Mở khóa báo cáo đầy đủ A$19");
+    expect(seed["Unlock full report A$9.99"]).toBe("Mở khóa báo cáo đầy đủ A$9.99");
   });
 });

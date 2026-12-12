@@ -103,12 +103,11 @@ describe("flag OFF — the evaluator stays credits-only", () => {
 
 describe("flag ON — evaluator deal-flow card checkout", () => {
   beforeEach(() => {
-    paygConfig.current = { payg_enabled: true };
+    paygConfig.current = { payg_enabled: true, payg_verified_max_open: 5 };
   });
 
   it.each([
-    ["snapshot", "report_snapshot", "price_snap", 1900],
-    ["full", "report_full", "price_full", 4900],
+    ["full", "report_full", "price_full", 999],
     ["verified", "report_verified", "price_ver", 14900],
   ])("tier %s: authorised by the evaluations row, order owned by the evaluator, buyer role stamped", async (tier, sku, price, cents) => {
     const res = await POST(req({ businessId: BIZ, evaluationId: EVAL, tier }));
@@ -162,13 +161,11 @@ describe("flag ON — evaluator deal-flow card checkout", () => {
     expect(sessionCreateMock).not.toHaveBeenCalled();
   });
 
-  it("an included Full report is never sold by card: Snapshot / Full → 409 quota_available; Verified still buyable", async () => {
+  it("an included Full report is never sold by card: Full → 409 quota_available; Verified still buyable", async () => {
     quotaCoversMock.mockResolvedValue(true);
-    for (const tier of ["snapshot", "full"]) {
-      const res = await POST(req({ businessId: BIZ, evaluationId: EVAL, tier }));
-      expect(res.status).toBe(409);
-      expect(await res.json()).toMatchObject({ code: "quota_available" });
-    }
+    const res = await POST(req({ businessId: BIZ, evaluationId: EVAL, tier: "full" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "quota_available" });
     expect(sessionCreateMock).not.toHaveBeenCalled();
     expect(db.rows("report_orders")).toHaveLength(0);
 
@@ -176,14 +173,14 @@ describe("flag ON — evaluator deal-flow card checkout", () => {
     expect(verified.status).toBe(200);
   });
 
-  it("D28 upgrade on the evaluator's own delivered Snapshot", async () => {
+  it("G37 D33: Snapshot and the upgrades are not sold to evaluators either", async () => {
     seed([{ id: "o-snap", status: "READY", product_sku: "report_snapshot", created_at: "2026-10-20T00:00:00Z" }]);
-    const res = await POST(req({ businessId: BIZ, evaluationId: EVAL, upgradeFrom: "snapshot" }));
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ sku: "upgrade_snapshot_full", tier: "full" });
-    const order = db.rows("report_orders").find((o) => o.product_sku === "upgrade_snapshot_full");
-    expect(order).toMatchObject({ user_id: EVALUATOR.id, upgrade_of_order_id: "o-snap" });
-    expect(order?.metadata).toMatchObject({ buyer_role: "evaluator", evaluation_id: EVAL });
+    for (const body of [{ tier: "snapshot" }, { upgradeFrom: "snapshot" }]) {
+      const res = await POST(req({ businessId: BIZ, evaluationId: EVAL, ...body }));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ code: "not_on_sale" });
+    }
+    expect(sessionCreateMock).not.toHaveBeenCalled();
   });
 
   it("the founder path (no evaluationId) never loads the evaluator helpers and keeps its URLs", async () => {

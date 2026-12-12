@@ -68,14 +68,27 @@ describe("DISCLAIMER_VERSIONS registry integrity", () => {
     }
   });
 
-  it("tos v2.2 (G35 Pricing v5, flag-neutral clause 3A, 2026-10-20) is newer than privacy v2.4", () => {
-    expect(DISCLAIMER_VERSIONS.tos).toBe("v2.2-2026-10-20");
+  it("tos v2.3 (G37 D31, automatic refund of a report that cannot be produced, 2026-12-12) is newer than privacy v2.4", () => {
+    expect(DISCLAIMER_VERSIONS.tos).toBe("v2.3-2026-12-12");
     expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.4-2026-09-26");
     // Version strings share the v2.x-<date> shape, so the date decides.
     expect(DISCLAIMER_VERSIONS.tos.slice(-10) > DISCLAIMER_VERSIONS.privacy.slice(-10)).toBe(true);
   });
 
-  it("tos v2.2 has its registry row written (pending-authority, applied with the cut-over)", async () => {
+  it("tos v2.3 has its registry row written (pending-authority, insert-only)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const sql = readFileSync(join(process.cwd(), "supabase", "pending-authority", "0483_terms_v2_3_registry.sql"), "utf8");
+    expect(sql).toContain("'tos_au_v2_3'");
+    expect(sql).toContain("'2.3'");
+    expect(sql).toContain("timestamptz '2026-12-12 00:00:00+00'");
+    expect(sql).toContain("on conflict (id) do nothing");
+    expect(sql).not.toMatch(/A\$\d/);
+    expect(sql).toMatch(/Australian Consumer Law guarantees are not excluded/);
+    expect(sql).toMatch(/refunded in full automatically/);
+  });
+
+  it("history: tos v2.2 has its registry row written (0477)", async () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const sql = readFileSync(join(process.cwd(), "supabase", "pending-authority", "0477_terms_v2_2_registry.sql"), "utf8");
@@ -181,22 +194,23 @@ describe("registry / guard cross-invariants", () => {
     }
   });
 
-  it("shipped release train: tos v2.2 (2026-10-20, G35 / 0477), privacy v2.4 (2026-09-26, APP 1.7 / 0471), the other 5 kinds on v1.0", () => {
+  it("shipped release train: tos v2.3 (2026-12-12, G37 / 0483), privacy v2.4 (2026-09-26, APP 1.7 / 0471), the other 5 kinds on v1.0", () => {
     // The 2026-07-16 bulk release stamped tos/privacy at v2.0 and the five
     // AFSL/consent kinds at v1.0; T0275 moved privacy alone to v2.1, S14-A
     // to v2.2 (registry row 0328), the S21-A review to v2.3 (0342); the
     // QA-3 commercial audit moved tos to v2.1 (0343, one refund policy);
-    // G35 Pricing v5 moved tos to v2.2 (0477, flag-neutral clause 3A).
+    // G35 Pricing v5 moved tos to v2.2 (0477, flag-neutral clause 3A);
+    // G37 moved tos to v2.3 (0483, automatic refund of an unproduced report).
     // Pin the distinct-string count so an accidental copy of one group's
     // version into another fires here instead of silently reusing a
     // body_md hash in consent_events.
     const versions = Object.values(DISCLAIMER_VERSIONS);
     const unique = new Set(versions);
     expect(unique.size).toBe(3);
-    expect(unique.has("v2.2-2026-10-20")).toBe(true);
+    expect(unique.has("v2.3-2026-12-12")).toBe(true);
     expect(unique.has("v2.4-2026-09-26")).toBe(true);
     expect(unique.has("v1.0-2026-07-16")).toBe(true);
-    expect(DISCLAIMER_VERSIONS.tos).toBe("v2.2-2026-10-20");
+    expect(DISCLAIMER_VERSIONS.tos).toBe("v2.3-2026-12-12");
     expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.4-2026-09-26");
     for (const kind of [
       "general_advice_warning",

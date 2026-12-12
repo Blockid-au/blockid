@@ -28,7 +28,7 @@ describe("readPaygConfig", () => {
     const cfg = await readPaygConfig();
     expect(cfg.payg_enabled).toBe(false);
     expect(cfg.verified_sla_business_days).toBe(2);
-    expect(cfg.payg_verified_max_open).toBe(5);
+    expect(cfg.payg_verified_max_open).toBe(0); // G37 D33 default: Verified hidden
     getPlatformConfigMock.mockResolvedValue({ payg_enabled: true, verified_sla_business_days: 3, payg_verified_max_open: 0 });
     expect(await readPaygConfig()).toMatchObject({ payg_enabled: true, verified_sla_business_days: 3, payg_verified_max_open: 0 });
   });

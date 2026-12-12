@@ -26,10 +26,10 @@ import {
 } from "./free-grants-rules";
 
 describe("the numbers the decision rests on", () => {
-  it("two free reports per address, three per network per day, cap default 50", () => {
+  it("two free reports per address, three per network per day, cap default 0 (G37: free reports off)", () => {
     expect(FREE_REPORTS_PER_EMAIL).toBe(2);
     expect(FREE_REPORTS_PER_IP_PER_DAY).toBe(3);
-    expect(FREE_REPORTS_DAILY_CAP_DEFAULT).toBe(50);
+    expect(FREE_REPORTS_DAILY_CAP_DEFAULT).toBe(0);
   });
 });
 
@@ -79,10 +79,10 @@ describe("isDisposableReportEmail", () => {
 
 describe("freeReportsDailyCap — env NAME FREE_REPORTS_DAILY_CAP", () => {
   it("default when unset / blank / garbage / negative; 0 is a valid pause", () => {
-    expect(freeReportsDailyCap({})).toBe(50);
-    expect(freeReportsDailyCap({ FREE_REPORTS_DAILY_CAP: "" })).toBe(50);
-    expect(freeReportsDailyCap({ FREE_REPORTS_DAILY_CAP: "lots" })).toBe(50);
-    expect(freeReportsDailyCap({ FREE_REPORTS_DAILY_CAP: "-3" })).toBe(50);
+    expect(freeReportsDailyCap({})).toBe(0);
+    expect(freeReportsDailyCap({ FREE_REPORTS_DAILY_CAP: "" })).toBe(0);
+    expect(freeReportsDailyCap({ FREE_REPORTS_DAILY_CAP: "lots" })).toBe(0);
+    expect(freeReportsDailyCap({ FREE_REPORTS_DAILY_CAP: "-3" })).toBe(0);
     expect(freeReportsDailyCap({ FREE_REPORTS_DAILY_CAP: "0" })).toBe(0);
     expect(freeReportsDailyCap({ FREE_REPORTS_DAILY_CAP: "120" })).toBe(120);
   });

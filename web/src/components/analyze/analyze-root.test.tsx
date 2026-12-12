@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  guestDescriptionFor,
   guestInputTypeFor,
+  guestInputTypeForSubmission,
   guestPaidCopy,
   guestUrlFor,
   shouldAutoRun,
@@ -26,19 +28,17 @@ describe("guestPaidCopy (G35 P5 payg switch, copy only)", () => {
     }
   });
 
-  it("flag ON (D26): Full by default, Snapshot when the link chose it, prices from the view", () => {
+  it("flag ON (G37 D33): the Full Business Report only — a stale ?payg=snapshot link reads as Full", () => {
     const full = guestPaidCopy(PAYG_ON_VIEW);
-    expect(full.cta).toBe(`Continue — Full report ${PAYG_ON_VIEW.full}`);
-    expect(full.title).toBe(`Your Full report — ${PAYG_ON_VIEW.full}`);
-    expect(full.banner).toBe(`Paid report · Full ${PAYG_ON_VIEW.full} inc. GST · emailed as a PDF`);
-    expect(full.quoteLabel).toBe(`Full ${PAYG_ON_VIEW.full} inc. GST`);
-    expect(full.tierName).toBe("Full");
-    const snap = guestPaidCopy(PAYG_ON_VIEW, "snapshot");
-    expect(snap.cta).toBe(`Continue — Snapshot report ${PAYG_ON_VIEW.snapshot}`);
-    expect(snap.oneOff).toBe(`One-off Snapshot report ${PAYG_ON_VIEW.snapshot} inc. GST`);
-    for (const c of [full, snap]) {
-      for (const v of Object.values(c)) if (typeof v === "string") expect(v).not.toMatch(/A\$3(?!\d)/);
-    }
+    expect(PAYG_ON_VIEW.full).toBe("A$9.99");
+    expect(full.cta).toBe(`Continue — Full Business Report ${PAYG_ON_VIEW.full}`);
+    expect(full.title).toBe(`Your Full Business Report — ${PAYG_ON_VIEW.full}`);
+    expect(full.banner).toBe(`Full Business Report · ${PAYG_ON_VIEW.full} inc. GST · e-mailed as a PDF`);
+    expect(full.quoteLabel).toBe(`Full Business Report ${PAYG_ON_VIEW.full} inc. GST`);
+    expect(full.tierName).toBe("Full Business Report");
+    expect(full.tier).toBe("full");
+    expect(guestPaidCopy(PAYG_ON_VIEW, "snapshot")).toEqual(full);
+    for (const v of Object.values(full)) if (typeof v === "string") expect(v).not.toMatch(/A\$3(?!\d)|Snapshot/);
   });
 });
 
@@ -98,8 +98,18 @@ describe("guestInputTypeFor", () => {
     ).toBe("website_url");
   });
 
-  it("has no guest SKU for a typed idea", () => {
+  it("has no guest SKU for a typed idea with the flag OFF", () => {
     expect(guestInputTypeFor(ideaIntake, { variant: "idea", text: "x" })).toBeNull();
+  });
+
+  it("G37: sells a typed idea as description when payg is on (never a bare URL)", () => {
+    const idea = { variant: "idea", text: "Marketplace for regional tradies to quote jobs online." } as const;
+    expect(guestInputTypeFor(ideaIntake, idea, { payg: true })).toBe("description");
+    expect(guestInputTypeForSubmission(idea, { payg: true })).toBe("description");
+    expect(guestInputTypeForSubmission(idea)).toBeNull();
+    expect(guestInputTypeForSubmission({ variant: "url", text: "https://a.io" } as never, { payg: true })).toBe("website_url");
+    expect(guestDescriptionFor(null, { variant: "idea", text: "  An idea  " } as never)).toBe("An idea");
+    expect(guestDescriptionFor(null, { variant: "url", text: "https://a.io" } as never)).toBe("");
   });
 
   it("returns null without an intake", () => {

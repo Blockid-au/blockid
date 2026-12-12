@@ -85,6 +85,12 @@ export interface FullReportPanelProps {
   /** Credits the founder paid for this run on /analyze (absent = a free run). */
   creditsCharged?: number | null;
   /**
+   * G37: false on the saved /analyze/<id> view — how the run was paid for
+   * (a card-paid Full report, credits, a free allowance) is not known there,
+   * so no charge line is shown rather than a wrong "Free" one. Default true.
+   */
+  showChargeLine?: boolean;
+  /**
    * 26/09 — every poll result goes up, so the page can render the stage
    * timeline at its top (`TbrStageTimeline`). `receivedAt` is the client
    * clock at arrival (the timeline's counters tick from it);
@@ -131,7 +137,7 @@ export function progressLineV2(view: Pick<FullReportView, "status" | "progressV2
     // After the last attempt nothing more happens: say so, and that the free
     // allowance was given back (report-v2-job releases the grant).
     if ((view.attempts ?? 0) >= FREE_REPORT_TERMINAL_ATTEMPTS) {
-      return "The report could not be written after three attempts — the AI providers did not return usable sections. This run did not count against your free reports, and any credits paid for it have been refunded; please submit again later.";
+      return "The report could not be written after three attempts — the AI providers did not return usable sections. You are not charged for it: a free report is given back, and credits or a card payment for it are refunded automatically; please submit again later.";
     }
     return "The report could not be written in this run. It is retried automatically and e-mailed when it lands.";
   }
@@ -270,7 +276,7 @@ export function reportApiPath(analysisId: string, leaf: "full-report" | "report.
   return token ? `${base}?token=${encodeURIComponent(token)}` : base;
 }
 
-export function FullReportPanel({ analysisId, authenticated, unlockNonce = 0, intake, token = null, creditsCharged = null, className, onFinalReport, onView }: FullReportPanelProps) {
+export function FullReportPanel({ analysisId, authenticated, unlockNonce = 0, intake, token = null, creditsCharged = null, showChargeLine = true, className, onFinalReport, onView }: FullReportPanelProps) {
   const [scopedView, setScopedView] = React.useState<{ analysisId: string; intake?: IntakeResult | null; token: string | null; value: FullReportView } | null>(null);
   const view = scopedView?.analysisId === analysisId && scopedView?.intake === intake && scopedView?.token === token ? scopedView.value : null;
   const [failedToLoad, setFailedToLoad] = React.useState(false);
@@ -413,11 +419,13 @@ export function FullReportPanel({ analysisId, authenticated, unlockNonce = 0, in
                 Still being written — we stopped checking from this page. The report is e-mailed the moment it lands, and it stays in your workspace; you can close this page.
               </p>
             )}
-            <p className="mt-1 text-[11px] text-muted">
-              {typeof creditsCharged === "number" && creditsCharged > 0
-                ? `Paid with ${creditsCharged} credits — refunded automatically if the report cannot be written.`
-                : "Free · 0 credits — your first two business reports never cost anything."}
-            </p>
+            {showChargeLine && (
+              <p className="mt-1 text-[11px] text-muted">
+                {typeof creditsCharged === "number" && creditsCharged > 0
+                  ? `Paid with ${creditsCharged} credits — refunded automatically if the report cannot be written.`
+                  : "Free · 0 credits — this run was not charged."}
+              </p>
+            )}
           </div>
           {done && !locked && (
             <div className="flex flex-wrap items-center gap-2">

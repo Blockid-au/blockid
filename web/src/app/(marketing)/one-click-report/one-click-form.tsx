@@ -14,6 +14,12 @@
  * variant="final") — each instance owns its own state so both remain
  * interactive independently. Element IDs are namespaced via `variant`
  * to keep labels associated correctly when both mount at once.
+ *
+ * G37 (payg_enabled ON): the form sells one product, the Full Business
+ * Report. Submitting opens the shared review-before-pay dialog
+ * (<GuestPaidCheckout>, allow-listed in checkout-entry.guard) with the input
+ * and e-mail carried over; only its explicit "Pay A$9.99" button creates the
+ * Stripe session. Flag OFF keeps today's direct A$3 flow byte-for-byte.
  */
 
 import * as React from "react";
@@ -22,11 +28,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { LEGACY_REPORT_CENTS, audFromCents, type PaygView } from "@/lib/pricing/payg-copy";
+import { GuestPaidCheckout } from "@/components/analyze/guest-paid-checkout";
+import { FULL_REPORT_PRODUCT_NAME, FULL_REPORT_WAIT_MINUTES } from "@/lib/pricing/full-report-offer";
 
 type Mode = "pitch" | "url";
 
-/** Pricing v5 P5 (D26): the guest tiers this form sells. Verified needs sign-in. */
-export type GuestPaygTier = "snapshot" | "full";
+/** The guest tier this form sells (G37 D33: Full only; Snapshot is no longer sold). */
+export type GuestPaygTier = "full";
 
 /** The slice of the server-read PaygView the form needs (serialisable). */
 export type OneClickPaygProps = Pick<PaygView, "enabled" | "snapshot" | "full" | "verified">;
@@ -35,11 +43,11 @@ interface OneClickFormProps {
   variant?: "hero" | "final";
   /**
    * Pricing v5 P5: `platform_config.payg_enabled` view from the page. OFF
-   * (default) = today's single-price form, request body unchanged. ON = a
-   * Snapshot / Full choice, sent as the additive `tier` field.
+   * (default) = today's single-price form, request body unchanged. ON = the
+   * Full Business Report through the review dialog.
    */
   payg?: OneClickPaygProps;
-  /** Where "Need Verified?" points (sign-in first). */
+  /** Kept for callers; G37 no longer advertises Verified here. */
   verifiedHref?: string;
 }
 
@@ -64,10 +72,10 @@ export function guestOrderBody(input: {
   return body;
 }
 
-/** Submit label: "Review and pay — Snapshot A$19" (ON) or today's label (OFF). */
-export function oneClickSubmitLabel(payg: OneClickPaygProps | undefined, tier: GuestPaygTier): string | null {
+/** Submit label: "Review your order — Full Business Report A$9.99" (ON) or today's label (OFF). */
+export function oneClickSubmitLabel(payg: OneClickPaygProps | undefined, _tier: GuestPaygTier = "full"): string | null {
   if (!payg?.enabled) return null;
-  return `Review and pay — ${tier === "snapshot" ? `Snapshot ${payg.snapshot}` : `Full ${payg.full}`}`;
+  return `Review your order — ${FULL_REPORT_PRODUCT_NAME} ${payg.full}`;
 }
 
 interface UploadResponse {
@@ -99,10 +107,11 @@ function isValidUrl(raw: string): boolean {
   }
 }
 
-export function OneClickForm({ variant = "hero", payg, verifiedHref = "/auth/login" }: OneClickFormProps) {
+export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
   const ns = variant; // id namespace
   const paygOn = payg?.enabled === true;
-  const [tier, setTier] = React.useState<GuestPaygTier>("snapshot");
+  const tier: GuestPaygTier = "full";
+  const [reviewOpen, setReviewOpen] = React.useState(false);
   const [mode, setMode] = React.useState<Mode>("pitch");
   const [email, setEmail] = React.useState("");
   const [file, setFile] = React.useState<File | null>(null);
@@ -163,6 +172,11 @@ export function OneClickForm({ variant = "hero", payg, verifiedHref = "/auth/log
       return;
     }
     setErrorMsg(null);
+    if (paygOn) {
+      // G37: review first — the dialog's explicit Pay button starts checkout.
+      setReviewOpen(true);
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -324,42 +338,12 @@ export function OneClickForm({ variant = "hero", payg, verifiedHref = "/auth/log
       )}
 
       {paygOn && payg ? (
-        <fieldset data-testid="one-click-tier" className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-medium text-ink-800">Which report?</legend>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {(
-              [
-                ["snapshot", "Snapshot", payg.snapshot, "Score, radar, top risks — 1 page"],
-                ["full", "Full", payg.full, "All 16 sections + evidence register"],
-              ] as const
-            ).map(([value, name, price, gist]) => (
-              <label
-                key={value}
-                htmlFor={`${ns}-tier-${value}`}
-                className={
-                  "flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors " +
-                  (tier === value ? "border-brand-500 bg-brand-50/40" : "border-surface-300 bg-surface-50")
-                }
-              >
-                <input
-                  id={`${ns}-tier-${value}`}
-                  type="radio"
-                  name={`${ns}-tier`}
-                  value={value}
-                  checked={tier === value}
-                  onChange={() => setTier(value)}
-                  className="mt-1 h-4 w-4 shrink-0 cursor-pointer text-brand-600"
-                />
-                <span className="flex flex-col">
-                  <span className="font-medium text-ink-800">
-                    {name} · {price} <span className="font-normal text-ink-500">inc. GST</span>
-                  </span>
-                  <span className="text-xs text-ink-500">{gist}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <p data-testid="one-click-tier" className="rounded-xl border border-surface-300 bg-surface-50 px-3 py-2.5 text-sm">
+          <span className="font-medium text-ink-800">
+            {FULL_REPORT_PRODUCT_NAME} · {payg.full} <span className="font-normal text-ink-500">inc. GST, one-off</span>
+          </span>
+          <span className="block text-xs text-ink-500">All 16 sections · usually ready in about 5 minutes · e-mailed as a PDF</span>
+        </p>
       ) : null}
 
       <div className="flex flex-col gap-2">
@@ -409,18 +393,22 @@ export function OneClickForm({ variant = "hero", payg, verifiedHref = "/auth/log
       </Button>
 
       {paygOn ? (
-        <p data-testid="one-click-verified" className="text-center text-xs text-ink-500">
-          Need the evidence reviewed by our team?{" "}
-          <a href={verifiedHref} className="font-medium text-brand-600 underline underline-offset-2">
-            Verified {payg?.verified} — sign in first
-          </a>
-          .
-        </p>
+        <GuestPaidCheckout
+          open={reviewOpen}
+          onClose={() => setReviewOpen(false)}
+          inputType={mode === "pitch" ? "pitch_file" : "website_url"}
+          file={file}
+          url={url.trim()}
+          initialEmail={email.trim().toLowerCase()}
+          locale="en"
+          onEdit={() => setReviewOpen(false)}
+        />
       ) : null}
 
       <p className="text-center text-xs text-ink-500 leading-relaxed">
-        Not financial advice. GST tax invoice included. Report emailed in ~2 min
-        after payment.
+        {paygOn && payg
+          ? `Not financial advice. GST tax invoice included. Usually ready in about ${FULL_REPORT_WAIT_MINUTES.typical} minutes (at most ${FULL_REPORT_WAIT_MINUTES.max}) after payment, then e-mailed as a PDF.`
+          : "Not financial advice. GST tax invoice included. Report emailed in ~2 min after payment."}
       </p>
 
       {/* aria-live region — errors announced without stealing focus. */}

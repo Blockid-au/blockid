@@ -34,7 +34,8 @@ import {
 } from "@/lib/analyses/free-summary";
 import { ONE_CLICK_REPORT_3AUD } from "@/lib/pricing/v3-skus";
 import { GENERATED_PLANS_BY_ID } from "@/config/pricing/plans.generated";
-import { PAYG_OFF_VIEW, reportFromLabel, type PaygView } from "@/lib/pricing/payg-copy";
+import { PAYG_OFF_VIEW, type PaygView } from "@/lib/pricing/payg-copy";
+import { FULL_REPORT_PRODUCT_NAME } from "@/lib/pricing/full-report-offer";
 
 /** The plan behind the subscription rung. */
 const STARTER = GENERATED_PLANS_BY_ID.founder_starter;
@@ -84,24 +85,25 @@ export interface HomepageTier {
 
 /**
  * Pricing v5 P5: the report rung under `platform_config.payg_enabled`. ON →
- * the Snapshot entry price from the view ("from A$19", one-off) leading to
- * the /pricing PAYG block; OFF → the legacy rung below, unchanged.
+ * the Full Business Report at the view's price (G37 D33 — the one public
+ * offer), straight to the /analyze review-before-pay step; OFF → the legacy
+ * rung below, unchanged.
  */
 function paygReportTier(view: PaygView): HomepageTier {
   return {
     id: "report",
-    name: "Single report",
-    price: reportFromLabel(view),
+    name: FULL_REPORT_PRODUCT_NAME,
+    price: view.full,
     priceSuffix: "one-off, inc. GST",
     ask: "One payment per report. No subscription",
-    gist: "Snapshot, Full or Verified — the working behind the number, bought one report at a time",
+    gist: "All 16 sections, usually ready in about 5 minutes and e-mailed as a PDF",
     includes: [
-      `Snapshot ${view.snapshot}: the score, the 8-dimension radar, top strengths and risks, a 1-page PDF`,
-      `Full ${view.full}: all 16 sections, Australian comparables and the evidence register`,
-      `Verified ${view.verified}: the Full report with the evidence reviewed by the BlockID team`,
-      "You see the price and confirm before anything is charged",
+      "Your SVI score — all 8 dimensions scored and explained",
+      "Valuation as at today, risk matrix and competitor comparison",
+      "KPI targets and a 90-day action plan",
+      "You review the order and confirm before anything is charged",
     ],
-    cta: { label: "Choose a report", href: "/pricing#pay-as-you-go" },
+    cta: { label: "Get the Full report", href: "/analyze?tier=paid" },
     emphasis: true,
   };
 }

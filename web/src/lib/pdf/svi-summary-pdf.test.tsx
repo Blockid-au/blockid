@@ -135,7 +135,7 @@ describe("SVISummaryPDF — page five upsell follows payg_enabled (G35 P5)", () 
     }
   }
 
-  it("OFF (default) keeps the legacy one-off line; ON names Snapshot / Full from the view", async () => {
+  it("OFF (default) keeps the legacy one-off line; ON names the Full Business Report from the view (G37)", async () => {
     const { PAYG_ON_VIEW } = await import("@/lib/pricing/payg-copy");
     const analysis = computeSVI(extractSignals({ rawText: RICH }));
     const off = await fullText(await renderToBuffer(SVISummaryPDF({ analysis, startupName: "Northwind Freight" })));
@@ -143,7 +143,7 @@ describe("SVISummaryPDF — page five upsell follows payg_enabled (G35 P5)", () 
     expect(off).toContain("A$3.00 inc. GST");
     const on = await fullText(await renderToBuffer(SVISummaryPDF({ analysis, startupName: "Northwind Freight", payg: PAYG_ON_VIEW })));
     expect(on).toContain(`What the full written report adds — Full ${PAYG_ON_VIEW.full}, one payment`);
-    expect(on).toContain(`Snapshot ${PAYG_ON_VIEW.snapshot} or Full ${PAYG_ON_VIEW.full} inc. GST`);
+    expect(on).toContain(`Full Business Report ${PAYG_ON_VIEW.full} inc. GST`);
     expect(on).not.toMatch(/A\$3(?!\d)/);
   }, 120_000);
 });

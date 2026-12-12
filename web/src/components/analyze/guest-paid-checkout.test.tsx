@@ -6,7 +6,12 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GuestPaidCheckout, startGuestCheckout } from "./guest-paid-checkout";
+import { GuestPaidCheckout, completenessForInput, startGuestCheckout } from "./guest-paid-checkout";
+import { buildPaygOffer } from "@/lib/pricing/payg-offer";
+import type { PublicPaygPricing } from "@/lib/pricing/use-payg-pricing";
+import { REPORT_CHECKOUT_CONSENT_LABEL } from "@/lib/email/marketing-consent-copy";
+
+const ON = buildPaygOffer({ config: { payg_enabled: true }, orders: [], openVerifiedCount: 0 }) as PublicPaygPricing;
 
 function html(el: React.ReactElement): string {
   return renderToStaticMarkup(el);
@@ -143,5 +148,78 @@ describe("startGuestCheckout request contract", () => {
         url: "https://example.com",
       }),
     ).rejects.toThrow("Invalid email");
+  });
+});
+
+describe("G37 review-before-pay dialog (flag ON)", () => {
+  const review = (extra: Partial<React.ComponentProps<typeof GuestPaidCheckout>> = {}) =>
+    html(
+      <GuestPaidCheckout
+        open
+        onClose={() => {}}
+        inputType="description"
+        description="We sell compliance software to Australian aged-care providers on a monthly subscription."
+        pricingOverride={ON}
+        {...extra}
+      />,
+    );
+
+  it("shows the product, contents, estimate, wait, refund line and an explicit Pay A$9.99 button", () => {
+    const out = review();
+    expect(out).toContain("Full Business Report");
+    expect(out).toContain('data-testid="guest-review-contents"');
+    expect(out).toContain('data-testid="guest-review-estimate"');
+    expect(out).toContain('role="meter"');
+    expect(out).toContain('data-testid="guest-review-wait"');
+    expect(out).toContain("About 5 minutes, at most 10");
+    expect(out).toContain('data-testid="guest-review-refund"');
+    expect(out).toMatch(/Pay A\$9\.99/);
+    expect(out).not.toMatch(/Snapshot|Verified/);
+  });
+
+  it("a thin description suggests adding a website or deck; a deck estimates more pages", () => {
+    expect(review()).toContain('data-testid="guest-review-tip"');
+    const thin = completenessForInput({ inputType: "description", description: "We sell compliance software to aged care providers." });
+    const deck = completenessForInput({ inputType: "pitch_file", file: new File(["x"], "d.pdf") });
+    expect(deck.pages).toBeGreaterThan(thin.pages);
+    expect(thin.pages).toBeGreaterThanOrEqual(10);
+    expect(deck.pages).toBeLessThanOrEqual(25);
+  });
+
+  it("the signed-in buyer's address is locked to the account", () => {
+    const out = review({ initialEmail: "member@example.com", emailLocked: true });
+    expect(out).toContain('value="member@example.com"');
+    expect(out).toContain("readOnly");
+  });
+
+  it("D36: the optional follow-up box is unticked, shows its wording verbatim and never disables Pay", () => {
+    const out = review();
+    expect(out).toContain('data-testid="guest-review-follow-up"');
+    expect(out).toContain(REPORT_CHECKOUT_CONSENT_LABEL.replace(/'/g, "&#x27;"));
+    expect(out).not.toMatch(/id="guest-paid-follow-up"[^>]*checked/);
+    expect(out).not.toMatch(/data-testid="guest-paid-submit"[^>]*disabled=""/);
+  });
+
+  it("a typed description is not sellable with the flag OFF (no legacy SKU for it)", () => {
+    const out = review({ pricingOverride: null });
+    expect(out).toMatch(/data-testid="guest-paid-submit"[^>]*disabled=""|disabled=""[^>]*data-testid="guest-paid-submit"/);
+  });
+});
+
+describe("startGuestCheckout — G37 description + follow-up", () => {
+  it("sends the typed description, the Full tier and the follow-up flag only when ticked", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return { ok: true, json: async () => ({ checkoutUrl: "https://checkout.stripe.com/z" }) } as unknown as Response;
+      }),
+    );
+    await startGuestCheckout({ email: "a@b.com", inputType: "description", description: " An idea in eight or more words for sure. ", tier: "full", followUp: true });
+    await startGuestCheckout({ email: "a@b.com", inputType: "description", description: "An idea in eight or more words for sure.", tier: "full" });
+    expect(bodies[0]).toMatchObject({ inputType: "description", description: "An idea in eight or more words for sure.", tier: "full", followUp: { consent: true } });
+    expect(bodies[0].inputValue).toBeUndefined();
+    expect(bodies[1].followUp).toBeUndefined();
   });
 });

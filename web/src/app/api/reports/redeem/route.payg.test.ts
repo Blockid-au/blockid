@@ -1,7 +1,7 @@
 // G35 Pricing v5 P3 (D27) — POST /api/reports/redeem with credits per tier.
 //
 // Pins: flag off → `tier` refused (403); flag on → tier required, Snapshot
-// debits 19 / Full 49 credits (FEATURE_COSTS), Verified is card-only, the
+// is not on sale (G37 D33), Full debits 10 credits (FEATURE_COSTS, G37), Verified is card-only, the
 // order lands PAID with the v5 SKU + tier and is enqueued; one in-flight
 // order per SKU; a short balance → 402 with nothing debited.
 
@@ -57,8 +57,7 @@ describe("POST /api/reports/redeem — Pricing v5", () => {
   });
 
   it.each([
-    ["snapshot", "report_snapshot", 19],
-    ["full", "report_full", 49],
+    ["full", "report_full", 10],
   ])("flag on: %s debits %s credits and books a PAID %s order", async (tier, sku, credits) => {
     paygConfig.current = { payg_enabled: true };
     const res = await POST(req({ businessId: BIZ, tier }));
@@ -69,6 +68,14 @@ describe("POST /api/reports/redeem — Pricing v5", () => {
     expect(db.rows("report_orders")[0]).toMatchObject({ product_sku: sku, tier, status: "PAID", credits_used: credits, amount_aud: 0, expires_at: null });
     expect(enqueueOrderMock).toHaveBeenCalledWith(db, { orderId: body.orderId, businessId: BIZ });
     expect(emitMock).toHaveBeenCalledWith(expect.objectContaining({ name: "payg_paid", params: expect.objectContaining({ paid_via: "credits", sku }) }));
+  });
+
+  it("G37 D33: Snapshot is not on sale for credits either (400 not_on_sale, nothing debited)", async () => {
+    paygConfig.current = { payg_enabled: true };
+    const res = await POST(req({ businessId: BIZ, tier: "snapshot" }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "not_on_sale" });
+    expect(db.rows("credit_balances")[0].balance).toBe(100);
   });
 
   it("flag on: Verified is card-only (400) and a missing tier is 400", async () => {
@@ -82,10 +89,10 @@ describe("POST /api/reports/redeem — Pricing v5", () => {
 
   it("flag on: short balance → 402, nothing debited", async () => {
     paygConfig.current = { payg_enabled: true };
-    seed(20);
+    seed(5);
     const res = await POST(req({ businessId: BIZ, tier: "full" }));
     expect(res.status).toBe(402);
-    expect(db.rows("credit_balances")[0].balance).toBe(20);
+    expect(db.rows("credit_balances")[0].balance).toBe(5);
   });
 
   // G36-B: the debit wrote an absolute `read - cost` guarded only by `.gte`,
@@ -135,7 +142,7 @@ describe("POST /api/reports/redeem — Pricing v5", () => {
     };
     const res = await POST(req({ businessId: BIZ, tier: "full" }));
     expect(res.status).toBe(409);
-    // 100 − 49 (debit) + 10 (grant) + 49 (reversal) = 110; the old restore wrote 100 and ate the grant.
+    // 100 − 10 (debit) + 10 (grant) + 10 (reversal) = 110; the old restore wrote 100 and ate the grant.
     expect(db.rows("credit_balances")[0]).toMatchObject({ balance: 110, lifetime_spent: 0 });
   });
 

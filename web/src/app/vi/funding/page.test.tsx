@@ -66,12 +66,12 @@ describe("/vi/funding (T0248)", () => {
     payg.view = PAYG_ON_VIEW;
     try {
       const out = await html();
-      expect(out).toContain("Danh sách miễn phí. Kiểm tra điều kiện, xếp hạng và kế hoạch 12 tháng giá A$19.");
-      expect(out).toContain("A$19 · hoặc 19 credit");
+      expect(out).toContain("Danh sách miễn phí. Kiểm tra điều kiện, xếp hạng và kế hoạch 12 tháng giá A$9.99.");
+      expect(out).toContain("A$9.99 · hoặc 10 credit");
       expect(out).not.toContain("{fundingPrice}");
       const { generateMetadata } = await import("./page");
       const meta = await generateMetadata();
-      expect(String(meta.description)).toContain("Báo cáo xếp hạng A$19.");
+      expect(String(meta.description)).toContain("Báo cáo xếp hạng A$9.99.");
       expect(String(meta.description).length).toBeLessThanOrEqual(160);
     } finally {
       payg.view = null;

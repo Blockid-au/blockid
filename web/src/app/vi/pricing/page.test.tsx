@@ -50,10 +50,11 @@ describe("/vi/pricing — Pricing v5 P5", () => {
       const out = await html(await ViPricingPage({ searchParams: Promise.resolve({}) }));
       expect(out).toContain('data-testid="payg-block"');
       expect(out).toContain("Trả theo lần dùng");
-      expect(out).toContain("Gói Scout tự hoàn vốn sau hai báo cáo Full.");
+      expect(out).toContain("tự hoàn vốn sau 8 báo cáo Full.");
       expect(extractJsonLd(out).filter((b) => b["@type"] === "PARSE_ERROR")).toEqual([]);
       const a = answers(out);
-      expect(a.some((x) => x.includes("Snapshot A$19, Full A$49 hoặc Verified A$149"))).toBe(true);
+      expect(a.some((x) => x.includes("một Full Business Report với giá A$9.99"))).toBe(true);
+      for (const x of a) expect(x).not.toMatch(/Snapshot|Full A\$49|Verified A\$149/);
       for (const x of a) expect(x).not.toMatch(/A\$3(?![\d,.])/);
     } finally {
       paygState.enabled = false;

@@ -31,7 +31,7 @@ function pricingContextLines(view: PaygView = PAYG_OFF_VIEW): string {
   return [
     `- Free: SVI analysis + shareable link, ${FREE_SIGNUP_CREDITS} sign-up credits`,
     view.enabled
-      ? `- Pay-as-you-go reports (one-off, inc. GST): Snapshot ${view.snapshot}, Full ${view.full}, Verified ${view.verified}`
+      ? `- Pay-as-you-go report (one-off, inc. GST): Full Business Report ${view.full}`
       : `- Trusted Business Report: ${trustReportPriceLabel()} one-off (inc. GST)`,
     rung("founder_starter"),
     rung("founder_growth"),

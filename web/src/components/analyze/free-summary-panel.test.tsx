@@ -86,7 +86,7 @@ describe("FreeSummaryPanel", () => {
   it("G35 P5: flag OFF (explicit) renders exactly the default; ON names the PAYG entry price, never the legacy one", () => {
     expect(render({ analysisId: "abc-123", payg: PAYG_OFF_VIEW })).toBe(render({ analysisId: "abc-123" }));
     const html = render({ analysisId: "abc-123", payg: PAYG_ON_VIEW });
-    expect(html).toContain(`Later decks or sites: a single report is from ${PAYG_ON_VIEW.snapshot}`);
+    expect(html).toContain(`Later decks or sites: a Full Business Report is ${PAYG_ON_VIEW.full}`);
     expect(html).not.toMatch(/A\$3(?!\d)/);
     expect(html).toContain("/one-click-report");
   });

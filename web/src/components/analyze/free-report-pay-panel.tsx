@@ -14,6 +14,11 @@
 //     quoted credits (2026-09-25; the uploaded file stays in hand). The
 //     workspace unlock rail remains the fallback when the balance is short.
 //
+// G37 (payg_enabled): every input — deck, site or typed idea — is sellable
+// as the Full Business Report, and a signed-in founder gets "Pay A$9.99 by
+// card" (`onCardCheckout`, the same review dialog with the account address)
+// next to the credits path.
+//
 // Quote first, pay second — the price is on screen before any checkout is
 // created (G16 quote-then-pay; feedback_transparent_pricing).
 
@@ -62,6 +67,8 @@ export interface FreeReportPayPanelProps {
   creditsError?: boolean;
   /** Signed-in: ask the server for a fresh quote for the same input (after a top-up in another tab). */
   onRecheck?: () => void;
+  /** G37 — signed-in: open the card review dialog (account address). Present only when payg_enabled. */
+  onCardCheckout?: () => void;
   busy?: boolean;
   className?: string;
   /**
@@ -84,12 +91,29 @@ export function FreeReportPayPanel({
   onPayWithCredits,
   creditsError = false,
   onRecheck,
+  onCardCheckout,
   busy = false,
   className,
   paygQuoteLabel = null,
 }: FreeReportPayPanelProps) {
   const payByCredits = authenticated && Boolean(credits?.canAfford) && Boolean(onPayWithCredits);
   const signupHref = `/auth/login?mode=register&next=${encodeURIComponent(payHref)}`;
+  const cardButton = (primary: boolean) =>
+    onCardCheckout ? (
+      <button
+        type="button"
+        onClick={onCardCheckout}
+        disabled={busy}
+        className={
+          primary
+            ? "inline-flex min-h-11 items-center justify-center rounded-lg bg-action px-4 py-2.5 text-sm font-semibold text-on-action transition-opacity hover:opacity-90 disabled:opacity-60"
+            : "inline-flex min-h-11 items-center justify-center rounded-lg border border-line-subtle px-4 py-2.5 text-sm font-medium text-primary transition-colors hover:border-action disabled:opacity-60"
+        }
+        data-testid="analyze-free-report-card-cta"
+      >
+        {copy.cardCta}
+      </button>
+    ) : null;
   return (
     <section
       className={[
@@ -146,6 +170,9 @@ export function FreeReportPayPanel({
             >
             {copy.creditsCta.replace("{cost}", formatCreditAmount(credits?.cost ?? 0))}
           </button>
+        ) : authenticated && onCardCheckout ? (
+          // G37: no credits to cover it → card is the primary way to pay.
+          cardButton(true)
         ) : authenticated ? (
           // AF03: never the workspace report page — that page shows the
           // founder's PREVIOUS report and this upload would be lost. Top up
@@ -190,6 +217,18 @@ export function FreeReportPayPanel({
             {copy.signupCta}
           </Link>
         )}
+        {payByCredits ? cardButton(false) : null}
+        {authenticated && !payByCredits && onCardCheckout ? (
+          <a
+            href={CREDITS_TOPUP_HREF}
+            target="_blank"
+            rel="noopener"
+            className="text-sm font-medium text-action underline-offset-2 hover:underline sm:ml-1"
+            data-testid="analyze-free-report-topup-cta"
+          >
+            {copy.topupCta}
+          </a>
+        ) : null}
         {onEdit && (
           <button
             type="button"

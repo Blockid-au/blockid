@@ -192,9 +192,9 @@ describe("/funding/grants/[id] — rendered", () => {
     payg.view = PAYG_ON_VIEW;
     try {
       const html = (await render("esic")).replace(/<!-- -->/g, "");
-      expect(html).toContain("Check my eligibility for A$19");
-      expect(html).toContain("the A$19 check is BlockID");
-      expect(html).toContain("See a sample A$19 report");
+      expect(html).toContain("Check my eligibility for A$9.99");
+      expect(html).toContain("the A$9.99 check is BlockID");
+      expect(html).toContain("See a sample A$9.99 report");
       expect(html).not.toMatch(/A\$3(?![\d,])/);
     } finally {
       payg.view = null;

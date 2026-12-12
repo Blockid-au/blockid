@@ -17,7 +17,7 @@ export function singleReportFaqSentenceVi(view: PaygView): string {
 /** VI refund answer. OFF = today's /vi/pricing text. */
 export function refundFaqAnswerVi(view: PaygView): string {
   const oneOff = view.enabled
-    ? "Báo cáo lẻ (Snapshot, Full, Verified, Money Finder) và gói tín dụng không hoàn tiền sau khi đã giao, trừ khi Luật Người tiêu dùng Úc yêu cầu; báo cáo Verified còn đang được xem xét sẽ được hoàn đủ khi bạn yêu cầu."
+    ? `Báo cáo lẻ (Full Business Report, Money Finder) và gói tín dụng không hoàn tiền sau khi đã giao, trừ khi Luật Người tiêu dùng Úc yêu cầu. Báo cáo chúng tôi không tạo được sẽ được hoàn tiền tự động.${view.verifiedOnSale ? " Báo cáo Verified còn đang được xem xét sẽ được hoàn đủ khi bạn yêu cầu." : ""}`
     : `Báo cáo lẻ ${view.reportEntry} và gói tín dụng không hoàn tiền sau khi đã giao, trừ khi Luật Người tiêu dùng Úc yêu cầu.`;
   return `Hoàn tiền 100% trong 7 ngày cho khoản thanh toán gói tháng đầu tiên, không cần lý do — email hỗ trợ và chúng tôi hoàn tiền trong 3 ngày làm việc. Gói năm được hoàn theo tỷ lệ nếu huỷ trong 14 ngày. ${oneOff} Quyền lợi của bạn theo Luật Người tiêu dùng Úc không bao giờ bị loại trừ. Chính sách đầy đủ: /legal/terms#refunds.`;
 }

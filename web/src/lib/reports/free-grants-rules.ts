@@ -36,9 +36,17 @@ export const FREE_REPORTS_PER_EMAIL = 2;
 /** Free reports one IP hash may start per UTC day. */
 export const FREE_REPORTS_PER_IP_PER_DAY = 3;
 
-/** env NAME of the platform-wide daily cap; the default applies when unset / invalid. */
+/**
+ * env NAME of the platform-wide daily cap; the default applies when unset / invalid.
+ *
+ * G37 D31 (2026-12-12): the default is 0 — free reports are OFF and every
+ * gated run is answered with the Full Business Report quote (A$9.99). Setting
+ * FREE_REPORTS_DAILY_CAP to a positive number turns the G25-C allowance back
+ * on without a deploy of code; admin runs and plan entitlements bypass the
+ * gate either way (free-report-gate.ts).
+ */
 export const FREE_REPORTS_DAILY_CAP_ENV = "FREE_REPORTS_DAILY_CAP";
-export const FREE_REPORTS_DAILY_CAP_DEFAULT = 50;
+export const FREE_REPORTS_DAILY_CAP_DEFAULT = 0;
 
 /** Hidden form field a human never fills. Same convention as lib/pilots/applications.ts. */
 export const FREE_REPORT_HONEYPOT_FIELD = "company_website";
@@ -217,6 +225,10 @@ export type FreeReportGateDecision =
  */
 export function decideFreeReportGate(input: FreeReportGateInput): FreeReportGateDecision {
   if (input.paidEntitlement) return { allow: true, reason: "paid_entitlement", sequenceNo: null, queued: false };
+  const cap = Number.isFinite(input.cap) ? Math.max(0, input.cap) : FREE_REPORTS_DAILY_CAP_DEFAULT;
+  // G37: free reports switched off → straight to the pay quote; the per-IP
+  // free limit is meaningless when nothing is free.
+  if (cap === 0) return { allow: false, reason: FREE_REPORT_DISABLED, next: "pay" };
   const ipToday = input.ipToday === null ? 0 : Math.max(0, Math.floor(input.ipToday));
   if (input.ipToday !== null && ipToday >= FREE_REPORTS_PER_IP_PER_DAY) {
     return { allow: false, reason: FREE_REPORT_IP_LIMIT, limit: FREE_REPORTS_PER_IP_PER_DAY };
@@ -226,8 +238,6 @@ export function decideFreeReportGate(input: FreeReportGateInput): FreeReportGate
     return { allow: false, reason: FREE_REPORT_ALLOWANCE_USED, used, next: "pay" };
   }
   const sequenceNo = (used + 1) as 1 | 2;
-  const cap = Number.isFinite(input.cap) ? Math.max(0, input.cap) : FREE_REPORTS_DAILY_CAP_DEFAULT;
-  if (cap === 0) return { allow: false, reason: FREE_REPORT_DISABLED, next: "pay" };
   const queued = input.submittedToday >= cap;
   return { allow: true, reason: "free_allowance", sequenceNo, queued };
 }

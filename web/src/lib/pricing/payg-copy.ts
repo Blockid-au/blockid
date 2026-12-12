@@ -14,6 +14,10 @@
 //                   Money Finder at the Snapshot price point (D25), every
 //                   credit amount shown as "N credits" with no A$ conversion
 //                   (D27).
+//                   G37 (founder 12/12/2026, D31–D33): ONE public offer —
+//                   the Full Business Report, A$9.99 one-off. Every "a
+//                   report costs X" line now names Full; Snapshot is never
+//                   advertised; Money Finder sits at the same A$9.99.
 //
 // Server code builds a `PaygView` once (`getPaygView()` in
 // `payg-view.server.ts`) and passes it — or just `view.enabled` — down as a
@@ -28,6 +32,7 @@ import { FUNDING_REPORT_3AUD, ONE_CLICK_REPORT_3AUD, TRUST_REPORT_5AUD } from "@
 import {
   PAYG_SKUS,
   displayPriceCents,
+  verifiedOnSale,
   type PaygConfig,
   type PaygTier,
 } from "@/lib/pricing/v5-payg";
@@ -75,25 +80,27 @@ export interface PaygView {
   readonly snapshotCents: number;
   readonly fullCents: number;
   readonly verifiedCents: number;
-  /** Money Finder full report (D25 = Snapshot price point when ON; legacy when OFF). */
+  /** Money Finder full report (G37 D33 = A$9.99 when ON; legacy when OFF). */
   readonly fundingCents: number;
-  /** Money Finder credit cost (D25 19 when ON; legacy when OFF). */
+  /** Money Finder credit cost (G37 D33 10 when ON; legacy when OFF). */
   readonly fundingCredits: number;
-  /** "A$19" */
+  /** "A$19" — not sold since G37 (kept for historic orders). */
   readonly snapshot: string;
-  /** "A$49" */
+  /** "A$9.99" — THE public offer (G37 D31). */
   readonly full: string;
   /** "A$149" */
   readonly verified: string;
-  /** "A$19" (ON) · legacy label (OFF) */
+  /** "A$9.99" (ON) · legacy label (OFF) */
   readonly funding: string;
   /**
-   * The cheapest one-off report a visitor can buy: "A$19" when ON (Snapshot),
-   * the legacy single report price when OFF.
+   * The one-off report a visitor can buy: the Full report ("A$9.99") when ON
+   * (G37 D33 — Snapshot is not sold), the legacy single report price when OFF.
    */
   readonly reportEntry: string;
   /** Verified SLA in business days. */
   readonly slaDays: number;
+  /** G37 D33: Verified is offered only while `payg_verified_max_open` > 0. */
+  readonly verifiedOnSale: boolean;
 }
 
 type ViewConfig = Partial<PaygConfig> | null | undefined;
@@ -104,7 +111,7 @@ export function paygView(config?: ViewConfig): PaygView {
   const snapshotCents = displayPriceCents("report_snapshot", config);
   const fullCents = displayPriceCents("report_full", config);
   const verifiedCents = displayPriceCents("report_verified", config);
-  // D25 pins Money Finder to the Snapshot price point.
+  // G37 D33 pins Money Finder to the Full price point (catalogue A$9.99).
   const fundingCents = enabled ? displayPriceCents("report_funding", config) : LEGACY_FUNDING_CENTS;
   const fundingCredits = enabled ? (PAYG_SKUS.report_funding.creditCost ?? 0) : LEGACY_FUNDING_CREDITS;
   const sla = config?.verified_sla_business_days;
@@ -119,8 +126,9 @@ export function paygView(config?: ViewConfig): PaygView {
     full: audFromCents(fullCents),
     verified: audFromCents(verifiedCents),
     funding: audFromCents(fundingCents),
-    reportEntry: enabled ? audFromCents(snapshotCents) : audFromCents(LEGACY_REPORT_CENTS),
+    reportEntry: enabled ? audFromCents(fullCents) : audFromCents(LEGACY_REPORT_CENTS),
     slaDays: typeof sla === "number" && Number.isInteger(sla) && sla > 0 ? sla : 2,
+    verifiedOnSale: verifiedOnSale(config),
   });
 }
 
@@ -136,19 +144,46 @@ export function tierPriceLabel(view: PaygView, tier: PaygTier): string {
 
 // ─── Shared v5 sentences (one string, every surface) ────────────────────────
 
-/** /pricing FAQ + JSON-LD (plan §6.7, verbatim). */
+/** /pricing FAQ + JSON-LD (G37 D33: one public offer — the Full report). */
 export function paygSingleReportSentence(view: PaygView): string {
-  return `Without a subscription, buy a single report: Snapshot ${view.snapshot}, Full ${view.full} or Verified ${view.verified} (all AUD, GST-inclusive).`;
+  return `Without a subscription, buy a single Full Business Report for ${view.full} (AUD, GST-inclusive, one-off).`;
 }
 
 /** VI mirror of `paygSingleReportSentence`. */
 export function paygSingleReportSentenceVi(view: PaygView): string {
-  return `Không cần gói thuê bao, bạn có thể mua từng báo cáo: Snapshot ${view.snapshot}, Full ${view.full} hoặc Verified ${view.verified} (tất cả bằng AUD, đã gồm GST).`;
+  return `Không cần gói thuê bao, bạn có thể mua một Full Business Report với giá ${view.full} (AUD, đã gồm GST, trả một lần).`;
 }
 
-/** Scout break-even line (plan §6.7): Scout A$79/month < two Full reports. */
-export const PAYG_SCOUT_BREAKEVEN_LINE = "Scout pays for itself after two Full reports.";
-export const PAYG_SCOUT_BREAKEVEN_LINE_VI = "Gói Scout tự hoàn vốn sau hai báo cáo Full.";
+/** Scout list price (A$79/month, plans-v2 `investor_angel`) — the break-even anchor. */
+export const SCOUT_MONTHLY_CENTS = 7900;
+
+const SMALL_NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"] as const;
+
+/**
+ * How many one-off Full reports cost more than a month of Scout (which
+ * includes 10 Full reports). G37: at A$9.99 that is 8 (8 × 9.99 = 79.92 > 79),
+ * so the line stays true at any Full price — it is derived, never typed.
+ */
+export function scoutBreakevenReports(fullCents: number, scoutCents: number = SCOUT_MONTHLY_CENTS): number {
+  if (!Number.isFinite(fullCents) || fullCents <= 0) return 0;
+  return Math.floor(scoutCents / fullCents) + 1;
+}
+
+/** "Scout (A$79/month, 10 Full reports included) pays for itself from the eighth Full report." */
+export function paygScoutBreakevenLine(view: Pick<PaygView, "fullCents">): string {
+  const n = scoutBreakevenReports(view.fullCents);
+  const word = SMALL_NUMBER_WORDS[n] ?? String(n);
+  return `Scout (10 Full reports a month included) pays for itself after ${word} Full reports.`;
+}
+
+/** VI mirror of `paygScoutBreakevenLine`. */
+export function paygScoutBreakevenLineVi(view: Pick<PaygView, "fullCents">): string {
+  return `Gói Scout (gồm 10 báo cáo Full mỗi tháng) tự hoàn vốn sau ${scoutBreakevenReports(view.fullCents)} báo cáo Full.`;
+}
+
+/** Break-even line at the catalogue Full price (static surfaces). */
+export const PAYG_SCOUT_BREAKEVEN_LINE = paygScoutBreakevenLine({ fullCents: PAYG_SKUS.report_full.amountCents });
+export const PAYG_SCOUT_BREAKEVEN_LINE_VI = paygScoutBreakevenLineVi({ fullCents: PAYG_SKUS.report_full.amountCents });
 
 /**
  * Refund sentence for one-off purchases — Terms v2.2 clause 3A. Shared by the
@@ -158,12 +193,13 @@ export function paygRefundSentence(view: PaygView): string {
   if (!view.enabled) {
     return `One-off ${audFromCents(LEGACY_REPORT_CENTS)} reports and credit packs are non-refundable once delivered, except where the Australian Consumer Law requires a refund.`;
   }
-  return "One-off reports (Snapshot, Full, Verified, Money Finder) and credit packs are non-refundable once delivered, except where the Australian Consumer Law requires a refund; a Verified report still in review is refunded in full on request.";
+  const verified = view.verifiedOnSale ? " A Verified report still in review is refunded in full on request." : "";
+  return `One-off reports (Full Business Report, Money Finder) and credit packs are non-refundable once delivered, except where the Australian Consumer Law requires a refund. A report we fail to generate is refunded automatically.${verified}`;
 }
 
-/** "from A$19" (ON) — the entry price wherever one number stands for "a report". */
+/** "A$9.99" (ON, G37: the one Full price) — wherever one number stands for "a report". */
 export function reportFromLabel(view: PaygView): string {
-  return view.enabled ? `from ${view.snapshot}` : view.reportEntry;
+  return view.enabled ? view.full : view.reportEntry;
 }
 
 /** Re-score price label (D27): "1 credit" when ON, the legacy A$ amount when OFF. */

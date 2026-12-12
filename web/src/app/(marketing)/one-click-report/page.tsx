@@ -27,7 +27,7 @@ import { ObfuscatedEmail } from "@/components/marketing/obfuscated-email";
 import { OneClickForm } from "./one-click-form";
 import {
   ONE_CLICK_SAMPLE,
-  ONE_CLICK_TRUST,
+  oneClickTrust,
   oneClickDeliverables,
   oneClickFaq,
   oneClickPageCopy,
@@ -35,7 +35,6 @@ import {
   type OneClickIcon,
 } from "./one-click-report-content";
 import { getPaygView } from "@/lib/pricing/payg-view.server";
-import { paygTierHref } from "@/components/pricing/payg-block";
 
 // Pricing v5 P5 (D26): title / description name the price, so they follow
 // platform_config.payg_enabled — OFF is the pre-v5 metadata, unchanged.
@@ -79,11 +78,12 @@ export default async function OneClickReportPage({ searchParams }: PageProps) {
       question: faq.refundQ,
       answerText: faq.refundText,
       answer: payg.enabled ? (
-        // Terms v2.2 refund line (Pricing v5 P5).
+        // Terms v2.3 clause 3A (G37): automatic refund on a failed report;
+        // non-refundable once delivered except where the ACL requires.
         <>
-          If your report doesn&apos;t arrive or the analysis clearly failed, email{" "}
-          <ObfuscatedEmail user="admin" domain="blockid.au" href className="text-action underline underline-offset-2" />{" "}
-          and we&apos;ll refund it in full.
+          If we can&apos;t generate your report, you are refunded automatically — nothing to ask for. Once it is
+          delivered it is non-refundable, except where the Australian Consumer Law requires. Questions: email{" "}
+          <ObfuscatedEmail user="admin" domain="blockid.au" href className="text-action underline underline-offset-2" />.
         </>
       ) : (
         <>
@@ -117,13 +117,13 @@ export default async function OneClickReportPage({ searchParams }: PageProps) {
         visual={
           <div className="rounded-xl border border-line-subtle bg-surface p-6 text-left shadow-2 md:p-7">
             <Suspense fallback={null}>
-              <OneClickForm variant="hero" payg={payg} verifiedHref={paygTierHref("verified")} />
+              <OneClickForm variant="hero" payg={payg} />
             </Suspense>
           </div>
         }
         footnote={
           <span className="inline-flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            {ONE_CLICK_TRUST.map((t) => (
+            {oneClickTrust(payg).map((t) => (
               <span key={t} className="inline-flex items-center gap-2">
                 <Check aria-hidden="true" className="h-4 w-4 text-action" />
                 {t}
@@ -207,7 +207,7 @@ export default async function OneClickReportPage({ searchParams }: PageProps) {
       >
         <div className="mx-auto max-w-3xl rounded-xl border border-line-subtle bg-surface p-6 shadow-2 md:p-8">
           <Suspense fallback={null}>
-            <OneClickForm variant="final" payg={payg} verifiedHref={paygTierHref("verified")} />
+            <OneClickForm variant="final" payg={payg} />
           </Suspense>
         </div>
       </Section>

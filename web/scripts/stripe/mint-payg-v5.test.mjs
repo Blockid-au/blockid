@@ -253,7 +253,7 @@ describe("run — minting (test mode, mocked Stripe)", () => {
     const existing = { id: "prod_full", active: true, metadata: { sku: "report_full" } };
     const { stripe } = fakeStripe({
       products: [...filler, existing],
-      prices: [{ id: "price_full_ok", product: "prod_full", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: 4900, tax_behavior: "inclusive" }],
+      prices: [{ id: "price_full_ok", product: "prod_full", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: 999, tax_behavior: "inclusive" }],
       pageSize: 2,
     });
     const { code, out } = await runWith({ env: { STRIPE_TEST_SECRET_KEY: TEST_KEY }, stripe });
@@ -316,10 +316,69 @@ describe("run — minting (test mode, mocked Stripe)", () => {
   });
 });
 
+describe("run — G37 --only + --new-price-on-drift", () => {
+  it("G37 catalogue: Full and Money Finder are A$9.99", () => {
+    expect(V5_MINT_SKUS.find((s) => s.sku === "report_full")?.amountCents).toBe(999);
+    expect(V5_MINT_SKUS.find((s) => s.sku === "report_funding")?.amountCents).toBe(999);
+  });
+
+  it("--only mints just the named SKUs", async () => {
+    const { stripe, state } = fakeStripe();
+    const { code, out } = await runWith({ argv: ["--only", "report_full,report_funding"], env: { STRIPE_TEST_SECRET_KEY: TEST_KEY }, stripe });
+    expect(code).toBe(0);
+    expect(state.products.map((p) => p.metadata.sku).sort()).toEqual(["report_full", "report_funding"]);
+    expect(out).toContain("STRIPE_PRICE_REPORT_FULL=");
+    expect(out).toContain("STRIPE_PRICE_REPORT_FUNDING=");
+    expect(out).not.toContain("STRIPE_PRICE_REPORT_SNAPSHOT=");
+  });
+
+  it("--only refuses unknown SKUs (exit 2, no Stripe client) and combines with --archive-legacy", async () => {
+    expect(parseArgs(["--only", "report_full,nope"]).error).toMatch(/--only/);
+    expect(parseArgs(["--only", ""]).error).toMatch(/--only/);
+    const bad = await runWith({ argv: ["--only", "report_full,nope"], env: { STRIPE_TEST_SECRET_KEY: TEST_KEY } });
+    expect(bad.code).toBe(2);
+    expect(bad.factory).not.toHaveBeenCalled();
+    expect(parseArgs(["--mode", "live", "--confirm-live", "--archive-legacy", "--only", "report_full,report_funding"]).error).toBeNull();
+  });
+
+  it("--only dry run lists just the selected SKUs", async () => {
+    const { code, out, factory } = await runWith({ argv: ["--dry-run", "--only", "report_full,report_funding"] });
+    expect(code).toBe(0);
+    expect(factory).not.toHaveBeenCalled();
+    expect(out).toContain("STRIPE_PRICE_REPORT_FULL");
+    expect(out).toContain("STRIPE_PRICE_REPORT_FUNDING");
+    for (const s of V5_MINT_SKUS.filter((x) => !["report_full", "report_funding"].includes(x.sku))) expect(out).not.toContain(s.envVar);
+  });
+
+  it("--new-price-on-drift adds a Price at the catalogue amount and never touches the old one", async () => {
+    const { stripe, state } = fakeStripe({
+      products: [{ id: "prod_full", active: true, metadata: { sku: "report_full" } }],
+      prices: [{ id: "price_full_49", product: "prod_full", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: 4900, tax_behavior: "inclusive" }],
+    });
+    const { code, out } = await runWith({ argv: ["--only", "report_full", "--new-price-on-drift"], env: { STRIPE_TEST_SECRET_KEY: TEST_KEY }, stripe });
+    expect(code).toBe(0);
+    const created = state.prices.filter((p) => p.product === "prod_full" && p.id !== "price_full_49");
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({ unit_amount: 999, currency: "aud", tax_behavior: "inclusive" });
+    expect(state.prices.find((p) => p.id === "price_full_49")).toMatchObject({ unit_amount: 4900, active: true });
+    expect(stripe.prices.update).not.toHaveBeenCalled();
+    expect(out).toContain(`STRIPE_PRICE_REPORT_FULL=${created[0].id}`);
+  });
+
+  it("without --new-price-on-drift the same account is drift (exit 1)", async () => {
+    const { stripe } = fakeStripe({
+      products: [{ id: "prod_full", active: true, metadata: { sku: "report_full" } }],
+      prices: [{ id: "price_full_49", product: "prod_full", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: 4900, tax_behavior: "inclusive" }],
+    });
+    const { code } = await runWith({ argv: ["--only", "report_full"], env: { STRIPE_TEST_SECRET_KEY: TEST_KEY }, stripe });
+    expect(code).toBe(1);
+  });
+});
+
 describe("planSku (pure)", () => {
   const spec = V5_MINT_SKUS[1];
   it("matches only an active one-time AUD inclusive Price at the exact amount", () => {
-    const ok = { id: "p1", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: 4900, tax_behavior: "inclusive" };
+    const ok = { id: "p1", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: spec.amountCents, tax_behavior: "inclusive" };
     expect(planSku(spec, [{ id: "prod", active: true }], [ok])).toMatchObject({ action: "exists", priceId: "p1" });
     expect(planSku(spec, [{ id: "prod", active: true }], [{ ...ok, type: "recurring", recurring: { interval: "month" } }]).action).toBe("drift");
     expect(planSku(spec, [{ id: "prod", active: true }], [{ ...ok, currency: "usd" }]).action).toBe("drift");
@@ -371,6 +430,25 @@ describe("run — live --archive-legacy (mocked Stripe)", () => {
     expect(out).toMatch(/STRIPE_PRICE_TRUST_REPORT_5AUD refused/);
     expect(out).toMatch(/STRIPE_PRICE_ONE_CLICK_REPORT skipped/);
     expect(out).toMatch(/STRIPE_PRICE_FUNDING_REPORT already_archived/);
+  });
+
+  it("--only + --archive-legacy archives once every SELECTED v5 Price resolved (unselected SKUs are not required)", async () => {
+    const products = ["report_full", "report_funding"].map((sku) => ({ id: `prod_${sku}`, active: true, metadata: { sku, pricing_version: "v5" } }));
+    const prices = V5_MINT_SKUS.filter((x) => ["report_full", "report_funding"].includes(x.sku)).map((x) => ({ id: `price_${x.sku}`, product: `prod_${x.sku}`, active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: x.amountCents, tax_behavior: "inclusive" }));
+    const { stripe } = fakeStripe({ products, prices: [...prices, legacy("price_oneclick")] });
+    const { code } = await runWith({ argv: [...LIVE_ARGV, "--only", "report_full,report_funding"], env: { STRIPE_SECRET_KEY: LIVE_KEY, STRIPE_PRICE_ONE_CLICK_REPORT: "price_oneclick" }, stripe });
+    expect(code).toBe(0);
+    expect(stripe.prices.update.mock.calls).toEqual([["price_oneclick", { active: false }]]);
+    expect(stripe.products.create).not.toHaveBeenCalled();
+  });
+
+  it("--only + --archive-legacy archives nothing while a selected SKU is in drift", async () => {
+    const products = [{ id: "prod_report_full", active: true, metadata: { sku: "report_full" } }];
+    const { stripe } = fakeStripe({ products, prices: [{ id: "p49", product: "prod_report_full", active: true, type: "one_time", recurring: null, currency: "aud", unit_amount: 4900, tax_behavior: "inclusive" }, legacy("price_oneclick")] });
+    const { code, out } = await runWith({ argv: [...LIVE_ARGV, "--only", "report_full"], env: { STRIPE_SECRET_KEY: LIVE_KEY, STRIPE_PRICE_ONE_CLICK_REPORT: "price_oneclick" }, stripe });
+    expect(code).toBe(1);
+    expect(out).toMatch(/--archive-legacy skipped/);
+    expect(stripe.prices.update).not.toHaveBeenCalled();
   });
 
   it("does not archive anything while a v5 SKU is in drift", async () => {

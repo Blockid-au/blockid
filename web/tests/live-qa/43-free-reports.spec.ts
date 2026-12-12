@@ -2,6 +2,14 @@
  * 43 — The free allowance: two free business reports per e-mail, address
  * required before the run, the third run is the A$3 quote (G25-C, 2026-09-21).
  *
+ * G37 D31 (2026-12-12): the free allowance is OFF by default
+ * (FREE_REPORTS_DAILY_CAP unset = 0) — ONE paid product replaces it, the Full
+ * Business Report A$9.99. With cap 0 every first-ever run answers 200
+ * `free_allowance_used` (used 0) with the Full quote and nothing runs; the
+ * real free-run test below only runs when the trusted /api/status reports a
+ * cap > 0 (an operator override). The cap is read from that payload; when it
+ * cannot be read (no token) the cap-dependent tests skip rather than spend.
+ *
  * Founder decision 2026-09-21: "cho phép phân tích 2 lần đầu miễn phí, nhưng
  * cần ghi nhận email để gởi report về và ghi nhận vào hệ thống số lượng
  * người submit và nhận report biz".
@@ -81,6 +89,23 @@ interface FullReportPoll {
   emailedAt?: string | null;
 }
 
+/** The trusted /api/status `free_reports.cap` (null when no token or the block is missing). */
+async function freeReportsCap(baseURL: string): Promise<number | null> {
+  const token = process.env.STATUS_FULL_TOKEN || process.env.CRON_SECRET || "";
+  if (!token) return null;
+  const anon = await anonRequest(baseURL);
+  try {
+    const r = await json<{ free_reports?: { cap?: unknown } }>(anon, "GET", "/api/status", undefined, { Authorization: `Bearer ${token}` });
+    const cap = r.body.free_reports?.cap;
+    return r.status === 200 && typeof cap === "number" ? cap : null;
+  } finally {
+    await anon.dispose();
+  }
+}
+
+/** G37: the quote label — "Full A$9.99 inc. GST" (any A$ amount, cents optional). */
+const FULL_QUOTE_LABEL = /^Full A\$\d+(\.\d{2})? inc\. GST$/;
+
 const IDEA = { text: "A marketplace for surplus building materials in regional NSW — contractors list leftover stock, builders buy at a discount." };
 
 test.describe("43 — free allowance (G25-C)", () => {
@@ -112,6 +137,8 @@ test.describe("43 — free allowance (G25-C)", () => {
   // goes out. Spend: two standard-tier runs (~US$0.07 each) — behind the flag.
   test("with LIVE_QA_SPEND_OK: signed-in first run → free report 1 of 2 = the v3 document (poll, PDF, ledger sent); second → 2 of 2 (real runs)", async ({ api, qa, credits }, testInfo) => {
     test.skip(!env.spendOk, "LIVE_QA_SPEND_OK unset — a real free run writes a full Trusted Business Report (model spend)");
+    const cap = await freeReportsCap(qa.baseURL);
+    test.skip(cap === null || cap === 0, `G37 D31: free reports are off (cap ${cap ?? "unknown"}) — the free run only exists under a FREE_REPORTS_DAILY_CAP override`);
     test.setTimeout(20 * 60_000);
     const before = await credits.snapshot();
     const first = await post<IntakeReply>(api, "/api/intake", { ...IDEA, tier: "free" }, { timeoutMs: 120_000 });
@@ -196,6 +223,32 @@ test.describe("43 — free allowance (G25-C)", () => {
     }
   });
 
+  test("G37 D31: with the cap at 0 a guest address is quoted the Full report — 200 free_allowance_used, used 0, no run, no ledger row", async ({ qa, credits }, testInfo) => {
+    const cap = await freeReportsCap(qa.baseURL);
+    test.skip(cap === null, "needs STATUS_FULL_TOKEN or CRON_SECRET to read the free-report cap (a cap > 0 would run a real report)");
+    test.skip(cap !== 0, `free reports are on (cap ${cap}) — an operator override; the first run would be free`);
+    const before = await credits.snapshot();
+    const anon = await anonRequest(qa.baseURL);
+    const ledger = () => (dbAllowed() && freeReportGrantsTableExists() ? countFreeReportGrants(qa.email) : null);
+    const rowsBefore = ledger();
+    try {
+      const on = await paygEnabled(anon);
+      const r = await post<IntakeReply>(anon, "/api/intake", { ...IDEA, tier: "free", email: qa.email });
+      await evidence(testInfo, "cap 0 → the quote", { cap, payg: on, status: r.status, body: r.body });
+      expect(r.status).toBe(200);
+      expect(r.body.ok).toBe(false);
+      expect(r.body.reason).toBe("free_allowance_used");
+      expect(r.body.used).toBe(0);
+      expect(r.body.next).toBe("pay");
+      expect(r.body.analysisId ?? null).toBeNull();
+      if (on) expect(r.body.price).toMatchObject({ sku: "report_full", label: expect.stringMatching(FULL_QUOTE_LABEL) });
+      expect(ledger(), "no grant is reserved when nothing is free").toBe(rowsBefore);
+    } finally {
+      await anon.dispose();
+    }
+    await credits.assertUnchanged(before, "the cap-0 quote spends nothing");
+  });
+
   test("third run → 200 free_allowance_used with the report quote (legacy OFF / Full ON), as a guest AND as the account (never double-granted); nothing runs", async ({ api, qa, credits }, testInfo) => {
     test.skip(!dbAllowed(), "LIVE_QA_ALLOW_DB unset — the two free reports are seeded in the ledger, not run");
     test.skip(!freeReportGrantsTableExists(), "free_report_grants is not in the database yet — apply supabase/migrations/0439_free_report_grants.sql");
@@ -213,10 +266,11 @@ test.describe("43 — free allowance (G25-C)", () => {
         expect(r.status).toBe(200);
         expect(r.body.ok).toBe(false);
         expect(r.body.reason).toBe("free_allowance_used");
-        expect(r.body.used).toBe(2);
+        // G37 D31: cap 0 (the default) answers before the ledger is read → used 0; a cap override → 2.
+        expect([0, 2]).toContain(r.body.used);
         expect(r.body.next).toBe("pay");
         // G35 P5: OFF → the legacy quote; ON → the Full PAYG tier (freeReportPayQuote(view)).
-        if (on) expect(r.body.price).toMatchObject({ sku: "report_full", label: expect.stringMatching(/^Full A\$\d+ inc\. GST$/) });
+        if (on) expect(r.body.price).toMatchObject({ sku: "report_full", label: expect.stringMatching(FULL_QUOTE_LABEL) });
         else expect(r.body.price).toEqual({ sku: "sku_trust_report_5aud", amount_cents: 300, label: "A$3 inc. GST" });
         expect(r.body.payHref).toBe("/workspace/reports/business");
         expect(r.body.analysisId ?? null).toBeNull();

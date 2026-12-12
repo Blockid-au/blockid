@@ -22,7 +22,7 @@ import {
   stateLabel,
   type GrantFilters,
 } from "./directory";
-import { fitDescription, fitTitle, fitTitleKeepTail, SITE_URL, TITLE_MAX } from "@/lib/seo/page-meta";
+import { BRAND_SUFFIX, fitDescription, fitTitle, fitTitleKeepTail, SITE_URL, TITLE_MAX } from "@/lib/seo/page-meta";
 import { PAYG_OFF_VIEW, type PaygView } from "@/lib/pricing/payg-copy";
 
 /**
@@ -382,7 +382,10 @@ export function landingDescription(view: SeoPriceView = PAYG_OFF_VIEW): string {
 export const LANDING_DESCRIPTION = landingDescription();
 
 export function demoTitleCore(view: SeoPriceView = PAYG_OFF_VIEW): string {
-  return fitTitle(`Sample startup funding report — what ${view.funding} buys`);
+  // G37: "A$9.99" is two characters longer than "A$19" — drop "startup"
+  // rather than let fitTitle cut the price off.
+  const long = `Sample startup funding report — what ${view.funding} buys`;
+  return fitTitle(`${long}${BRAND_SUFFIX}`.length <= TITLE_MAX ? long : `Sample funding report — what ${view.funding} buys`);
 }
 export function demoDescriptionText(view: SeoPriceView = PAYG_OFF_VIEW): string {
   return fitDescription([

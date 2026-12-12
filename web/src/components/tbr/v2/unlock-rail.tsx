@@ -19,9 +19,10 @@
 // G19-S45: every label comes from lib/i18n/tbr-strings.ts (§v2.rail).
 //
 // G35 Pricing v5 (P3): with `payg` set (payg_enabled), buy mode reads
-// "Get the report — Snapshot, Full or Verified, from A$19 (one-off)" and the
-// CTA opens the tier picker; the owner of a Snapshot sees "Move up to Full —
-// A$30" plus a link to the Snapshot they own. Without `payg` → unchanged.
+// "Get the Full Business Report — A$9.99, one-off" (G37 D33) and the CTA
+// opens the review-and-pay picker; an older Snapshot owner still gets a link
+// to the Snapshot they own (upgrades are no longer sold). Without `payg` →
+// unchanged.
 
 import { Lock, Check, ArrowRight, Loader2 } from "lucide-react";
 import { legacyReportOrderPath, reportOrderPath } from "@/lib/paywall/report-delivery";

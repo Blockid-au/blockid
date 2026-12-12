@@ -29,23 +29,25 @@ describe("flag OFF — today's sentences, character-identical", () => {
 });
 
 describe("flag ON — v5 copy from the view", () => {
-  it("single report = the plan §6.7 sentence (EN) and its VI mirror", () => {
+  it("single report = the G37 one-offer sentence (EN) and its VI mirror", () => {
     expect(singleReportFaqSentence(PAYG_ON_VIEW)).toBe(
-      "Without a subscription, buy a single report: Snapshot A$19, Full A$49 or Verified A$149 (all AUD, GST-inclusive).",
+      "Without a subscription, buy a single Full Business Report for A$9.99 (AUD, GST-inclusive, one-off).",
     );
-    expect(singleReportFaqSentenceVi(PAYG_ON_VIEW)).toContain("Snapshot A$19, Full A$49 hoặc Verified A$149");
+    expect(singleReportFaqSentenceVi(PAYG_ON_VIEW)).toContain("Full Business Report với giá A$9.99");
   });
-  it("refund follows Terms v2.2 (Verified in review refunded in full); no A$3 left", () => {
+  it("refund follows Terms (auto-refund on a failed report; Verified clause only while Verified is sold); no A$3 left", () => {
     for (const s of [refundFaqAnswer(PAYG_ON_VIEW), refundFaqAnswerVi(PAYG_ON_VIEW)]) {
       expect(s).not.toMatch(/A\$3(?![\d,.])/);
       expect(s).toContain("/legal/terms#refunds");
     }
-    expect(refundFaqAnswer(PAYG_ON_VIEW)).toContain("a Verified report still in review is refunded in full on request");
+    expect(refundFaqAnswer(PAYG_ON_VIEW)).toContain("A report we fail to generate is refunded automatically.");
+    expect(refundFaqAnswer(PAYG_ON_VIEW)).not.toContain("Verified");
+    expect(refundFaqAnswer(paygView({ payg_enabled: true, payg_verified_max_open: 2 }))).toContain("A Verified report still in review is refunded in full on request");
     expect(refundFaqAnswer(PAYG_ON_VIEW)).toContain("Your Australian Consumer Law guarantees are never excluded.");
   });
   it("Money Finder at the D25 price; display prices follow platform_config", () => {
-    expect(moneyFinderFaqAnswer(PAYG_ON_VIEW)).toContain("A$19 = the full Money Finder report per startup");
+    expect(moneyFinderFaqAnswer(PAYG_ON_VIEW)).toContain("A$9.99 = the full Money Finder report per startup");
     const custom = paygView({ payg_enabled: true, payg_snapshot_cents: 2100, payg_full_cents: 5500, payg_verified_cents: 16000 });
-    expect(singleReportFaqSentence(custom)).toContain("Snapshot A$21, Full A$55 or Verified A$160");
+    expect(singleReportFaqSentence(custom)).toContain("Full Business Report for A$55");
   });
 });

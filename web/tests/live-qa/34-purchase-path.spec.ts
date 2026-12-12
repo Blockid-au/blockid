@@ -51,7 +51,13 @@
  *       checkout route (never a session, never 503);
  *   (j) `GET /api/admin/validation/<random>/proposal` anonymous → 401 / 403
  *       and as the QA founder → 403 (admin only); the old pilot kit path
- *       301s to the Cohort onboarding kit.
+ *       301s to the Cohort onboarding kit;
+ *   (k) G37 (payg_enabled only): `/one-click-report` shows the Full Business
+ *       Report card; the submit opens the review dialog (product, price inc.
+ *       GST, contents, wait, refund line, unticked "Keep me posted" box that
+ *       changes neither price nor Pay button); only Pay posts
+ *       `/api/guest-analysis/create-order {tier:"full"}` — intercepted and
+ *       aborted, no `followUp` when the box is unticked.
  *
  * Amounts come from `config/pricing/stripe-price-catalogue.json` (the
  * read-only Stripe audit) — never typed here — so a re-price fails this lane
@@ -60,7 +66,7 @@
  */
 import { test, expect } from "./fixtures";
 import type { Page } from "@playwright/test";
-import { anonRequest, evidence, fetchWithSwapRetry, post } from "./lib/api";
+import { anonRequest, evidence, fetchWithSwapRetry, paygEnabled, post } from "./lib/api";
 import catalogue from "../../src/config/pricing/stripe-price-catalogue.json";
 
 type CatalogueRow = { plan_id: string; amount_cents: number; interval: string; active: boolean };
@@ -598,5 +604,81 @@ test.describe("Purchase path — proposal route gate + retired kit path (no spen
       await anon.dispose();
     }
     await credits.assertUnchanged(before, "onboarding kit (never paid)");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// G37 D31/D33/D36 — the one-off Full Business Report (guest, review-before-pay)
+// ---------------------------------------------------------------------------
+
+test.describe("Purchase path — Full Business Report review dialog (no spend)", () => {
+  test("(k) /one-click-report: the submit opens the review dialog (Full report, price inc. GST, unticked 'Keep me posted'); only Pay posts create-order {tier:'full'} — aborted", async ({ browser, qa }, testInfo) => {
+    const anon = await anonRequest(qa.baseURL);
+    let on = false;
+    try {
+      on = await paygEnabled(anon);
+    } finally {
+      await anon.dispose();
+    }
+    test.skip(!on, "payg_enabled is off — /one-click-report still sells the legacy single report (lane 21 covers the A$3 path)");
+    const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    try {
+      const page = await ctx.newPage();
+      const posted: CapturedPost[] = [];
+      await interceptCheckoutRoutes(page, posted);
+      await page.route("**/api/guest-analysis/create-order", async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        posted.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
+        await route.abort("failed");
+      });
+      const res = await page.goto("/one-click-report", { waitUntil: "domcontentloaded" });
+      expect(res?.status()).toBe(200);
+      const tier = page.getByTestId("one-click-tier");
+      await expect(tier).toBeVisible({ timeout: 30_000 });
+      await expect(tier).toContainText("Full Business Report");
+      await expect(tier).toContainText(/A\$\d+(\.\d{2})? inc\. GST, one-off/);
+      await expect(page.locator("main")).not.toContainText(/Snapshot|Verified report/);
+
+      // The form opens on the pitch upload — switch to the website tab.
+      await page.getByRole("tab", { name: /website URL/i }).click();
+      const urlField = page.getByLabel("Website URL");
+      await urlField.fill("https://example.com");
+      await page.getByLabel("Your email (report is sent here)").fill(qa.email);
+      await page.getByLabel("I agree to receive my report by email.").check();
+      await page.getByRole("button", { name: /Review your order/ }).click();
+
+      const dialog = page.getByTestId("guest-paid-checkout");
+      await expect(dialog).toBeVisible({ timeout: 15_000 });
+      await expect(dialog).toHaveAttribute("data-payg", "on");
+      await expect(page.getByTestId("guest-review-product")).toContainText("Full Business Report");
+      const price = (await page.getByTestId("guest-review-price").innerText()).trim();
+      expect(price).toMatch(/^A\$\d+(\.\d{2})?/);
+      await expect(page.getByTestId("guest-review-contents")).toBeVisible();
+      await expect(page.getByTestId("guest-review-wait")).toBeVisible();
+      await expect(page.getByTestId("guest-review-refund")).toBeVisible();
+      const followUp = page.getByTestId("guest-review-follow-up");
+      await expect(followUp).not.toBeChecked();
+      expect(posted, "opening the review posts nothing").toEqual([]);
+
+      // Ticking the box changes neither the price nor the Pay button.
+      const pay = page.getByTestId("guest-paid-submit");
+      await expect(pay).toBeEnabled({ timeout: 15_000 });
+      const payLabel = (await pay.innerText()).trim();
+      await followUp.check();
+      await expect(pay).toBeEnabled();
+      expect((await pay.innerText()).trim()).toBe(payLabel);
+      expect((await page.getByTestId("guest-review-price").innerText()).trim()).toBe(price);
+      await followUp.uncheck();
+
+      await pay.click();
+      await expect.poll(() => posted.length, { timeout: 15_000 }).toBe(1);
+      await evidence(testInfo, "Full report review → Pay (aborted)", { price, payLabel, posted, url: page.url() });
+      expect(posted[0]!.path).toBe("/api/guest-analysis/create-order");
+      expect(posted[0]!.body).toMatchObject({ tier: "full", inputType: "website_url", inputValue: "https://example.com", email: qa.email.toLowerCase() });
+      expect(posted[0]!.body as Record<string, unknown>).not.toHaveProperty("followUp");
+      expect(page.url()).not.toMatch(/stripe\.com/);
+    } finally {
+      await ctx.close();
+    }
   });
 });

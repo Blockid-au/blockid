@@ -1,5 +1,5 @@
 // G35 Pricing v5 P3 — evaluator deal-flow: once the plan quota is used, a
-// full report is offered as the pay-as-you-go Full report (49 credits) or a
+// full report is offered as the pay-as-you-go Full report (10 credits, G37) or a
 // plan with more included reports; using the quota never charges; with PAYG
 // on, credits are never converted to A$ (D27). Flag off → copy unchanged.
 
@@ -11,21 +11,21 @@ import { reportCreditCosts, reportKindFeature } from "@/lib/evaluations/report-q
 
 const base: ReportCostPreview = {
   via: "credits",
-  credits: 49,
-  list_credits: 49,
+  credits: 10,
+  list_credits: 10,
   balance: 100,
   remaining_quota: 0,
   quota: { limit: 10, used: 10, remaining: 0, unlimited: false },
   trial: null,
 };
-const PAYG = { enabled: true, full_price_label: "A$49", full_credits: 49 };
+const PAYG = { enabled: true, full_price_label: "A$9.99", full_credits: 10 };
 
 describe("paygQuotaExhaustedOffer", () => {
   it("quota used + PAYG on → PAYG Full (credits) or a plan change", () => {
     const offer = paygQuotaExhaustedOffer("full", { ...base, payg: PAYG });
     expect(offer?.title).toBe("Your included reports are used");
-    expect(offer?.body).toContain("49 credits");
-    expect(offer?.body).toContain("A$49 one-off, inc. GST");
+    expect(offer?.body).toContain("10 credits");
+    expect(offer?.body).toContain("A$9.99 one-off, inc. GST");
     expect(offer?.body).toContain("never charged");
   });
 
@@ -82,11 +82,11 @@ describe("describeCost under PAYG", () => {
 });
 
 describe("report-quota — PAYG feature + costs", () => {
-  it("full beyond quota = report_full (49) when on; trust_report (3) when off; re-score unchanged", () => {
+  it("full beyond quota = report_full (10, G37) when on; trust_report (3) when off; re-score unchanged", () => {
     expect(reportKindFeature("full", true)).toBe("report_full");
     expect(reportKindFeature("full", false)).toBe("trust_report");
     expect(reportKindFeature("rescore", true)).toBe("trust_report_rescore");
-    expect(reportCreditCosts(true)).toEqual({ full: 49, rescore: 1 });
+    expect(reportCreditCosts(true)).toEqual({ full: 10, rescore: 1 });
     expect(reportCreditCosts(false)).toEqual({ full: 3, rescore: 1 });
   });
 });

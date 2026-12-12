@@ -43,7 +43,7 @@ describe("freeReportCopy — EN / VI from the catalogue", () => {
     expect(enOn.pay.body).toContain(`${PAYG_ON_VIEW.full} inc. GST`);
     expect(viOn.pay.body).toContain(`${PAYG_ON_VIEW.full} inc. GST`);
     expect(enOn.pay.body).not.toMatch(/A\$3(?!\d)/);
-    expect({ ...enOn, pay: { ...enOn.pay, body: EN.pay.body } }).toEqual(EN);
+    expect({ ...enOn, pay: { ...enOn.pay, body: EN.pay.body, cardCta: EN.pay.cardCta } }).toEqual(EN);
   });
 
   it("carries the approved data-principle sentence verbatim (EN = the constant) and the Spam Act lines", () => {
@@ -212,5 +212,44 @@ describe("guestInputTypeForSubmission — the third run has no classified intake
     expect(guestInputTypeForSubmission({ variant: "url", url: "https://example.com" } as never)).toBe("website_url");
     expect(guestInputTypeForSubmission({ variant: "idea", text: "a marketplace" } as never)).toBeNull();
     expect(guestInputTypeForSubmission(null)).toBeNull();
+  });
+});
+
+describe("G37 — free reports off: the paid copy and the signed-in card path", () => {
+  const enPaid = freeReportCopy(getMessagesSync("en"), "en", PAYG_ON_VIEW, { freeAvailable: false });
+  const viPaid = freeReportCopy(getMessagesSync("vi"), "vi", PAYG_ON_VIEW, { freeAvailable: false });
+  const base = { quote: { sku: "report_full", amount_cents: 999, label: "Full A$9.99 inc. GST" }, payHref: "/workspace/reports/business" };
+
+  it("never promises a free report; sells the Full Business Report at A$9.99 (EN / VI)", () => {
+    expect(enPaid.freeAvailable).toBe(false);
+    for (const line of [enPaid.email.body, enPaid.email.cta, enPaid.pay.heading, enPaid.pay.body, enPaid.intakeBanner]) {
+      expect(line).not.toMatch(/free/i);
+    }
+    expect(enPaid.pay.heading).toBe("Get your Full Business Report");
+    expect(enPaid.pay.body).toContain("A$9.99 inc. GST");
+    expect(enPaid.pay.cardCta).toBe("Pay A$9.99 by card");
+    expect(enPaid.intakeBanner).toContain("Full Business Report");
+    expect(viPaid.pay.body).toContain("A$9.99 inc. GST");
+    expect(viPaid.intakeBanner).not.toMatch(/miễn phí/i);
+  });
+
+  it("signed-in with no credits: card is the primary button; with credits it sits beside the credits run", () => {
+    const short = html(<FreeReportPayPanel {...base} copy={enPaid.pay} authenticated guestSellable onCardCheckout={() => {}} />);
+    expect(short).toContain('data-testid="analyze-free-report-card-cta"');
+    expect(short).toContain("Pay A$9.99 by card");
+    expect(short).toContain('href="/workspace/billing#credits"');
+    const rich = html(
+      <FreeReportPayPanel
+        {...base}
+        copy={enPaid.pay}
+        authenticated
+        guestSellable
+        credits={{ feature: "report_full", cost: 10, balance: 40, canAfford: true }}
+        onPayWithCredits={() => {}}
+        onCardCheckout={() => {}}
+      />,
+    );
+    expect(rich).toContain('data-testid="analyze-free-report-credits-cta"');
+    expect(rich).toContain('data-testid="analyze-free-report-card-cta"');
   });
 });

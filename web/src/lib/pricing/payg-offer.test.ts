@@ -22,80 +22,51 @@ describe("buildPaygOffer", () => {
     expect(buildPaygOffer({ config: null, orders: [], openVerifiedCount: 0 })).toEqual({ enabled: false });
   });
 
-  it("flag on → three tiers with included bullets, display price, one-off GST note and delivery", () => {
+  it("G37 D33: flag on → ONE public tier, Full A$9.99, 10 credits, ~5 minutes; no Snapshot, no upgrades", () => {
     const offer = buildPaygOffer({ config: ON, orders: [], openVerifiedCount: 0 });
     if (!offer.enabled) throw new Error("expected enabled");
     expect(offer.billingNote).toBe(PAYG_BILLING_NOTE);
     expect(offer.billingNote).toBe("One-off, inc. GST.");
     expect(offer.tiers.map((t) => [t.tier, t.sku, t.amountCents, t.priceLabel, t.creditCost])).toEqual([
-      ["snapshot", "report_snapshot", 1900, "A$19", 19],
-      ["full", "report_full", 4900, "A$49", 49],
-      ["verified", "report_verified", 14900, "A$149", null],
+      ["full", "report_full", 999, "A$9.99", 10],
     ]);
-    expect(offer.tiers[2].delivery).toBe("Within 2 business days (team review)");
-    expect(offer.tiers[0].delivery).toMatch(/within an hour/);
+    expect(offer.tiers[0].delivery).toBe("About 5 minutes, at most 10");
     expect(offer.tiers.every((t) => t.available && t.included.length >= 4)).toBe(true);
     expect(offer.upgrades).toEqual([]);
     expect(offer.owned).toBeNull();
   });
 
   it("display prices come from platform_config (charged amount stays the Stripe Price)", () => {
-    const offer = buildPaygOffer({ config: { ...ON, payg_full_cents: 5500, verified_sla_business_days: 3 }, orders: [], openVerifiedCount: 0 });
+    const offer = buildPaygOffer({ config: { ...ON, payg_full_cents: 5500 }, orders: [], openVerifiedCount: 0 });
     if (!offer.enabled) throw new Error("expected enabled");
-    expect(offer.tiers[1]).toMatchObject({ amountCents: 5500, priceLabel: "A$55" });
-    expect(offer.tiers[2].delivery).toBe("Within 3 business days (team review)");
+    expect(offer.tiers[0]).toMatchObject({ tier: "full", amountCents: 5500, priceLabel: "A$55" });
   });
 
-  it("D29: Verified is unavailable while open Verified work ≥ payg_verified_max_open (0 hides it)", () => {
-    const full = buildPaygOffer({ config: ON, orders: [], openVerifiedCount: 5 });
-    if (!full.enabled) throw new Error("expected enabled");
-    expect(full.tiers[2]).toMatchObject({ available: false, unavailableReason: VERIFIED_FULL_MESSAGE });
-    expect(full.tiers[1].available).toBe(true);
+  it("Verified is listed only while payg_verified_max_open > 0 (D29 capacity on top)", () => {
+    const open = buildPaygOffer({ config: { ...ON, payg_verified_max_open: 5, verified_sla_business_days: 3 }, orders: [], openVerifiedCount: 0 });
+    if (!open.enabled) throw new Error("expected enabled");
+    expect(open.tiers.map((t) => t.tier)).toEqual(["full", "verified"]);
+    expect(open.tiers[1]).toMatchObject({ available: true, delivery: "Within 3 business days (team review)" });
+    const busy = buildPaygOffer({ config: { ...ON, payg_verified_max_open: 5 }, orders: [], openVerifiedCount: 5 });
+    if (!busy.enabled) throw new Error("expected enabled");
+    expect(busy.tiers[1]).toMatchObject({ available: false, unavailableReason: VERIFIED_FULL_MESSAGE });
     const zero = buildPaygOffer({ config: { ...ON, payg_verified_max_open: 0 }, orders: [], openVerifiedCount: 0 });
     if (!zero.enabled) throw new Error("expected enabled");
-    expect(zero.tiers[2].available).toBe(false);
-    expect(verifiedCapacityLeft(ON, 4)).toBe(true);
-    expect(verifiedCapacityLeft(ON, Number.POSITIVE_INFINITY)).toBe(false);
+    expect(zero.tiers.map((t) => t.tier)).toEqual(["full"]);
+    expect(verifiedCapacityLeft({ payg_verified_max_open: 5 }, 4)).toBe(true);
+    expect(verifiedCapacityLeft({ payg_verified_max_open: 5 }, Number.POSITIVE_INFINITY)).toBe(false);
+    expect(verifiedCapacityLeft(ON, 0)).toBe(false); // default cap 0
   });
 
-  it("D28: a delivered Snapshot owner is offered Snapshot → Full at the price difference", () => {
+  it("G37 D33: no upgrade is offered, even to a delivered Snapshot or Full owner", () => {
     const offer = buildPaygOffer({
-      config: ON,
-      orders: [{ id: "snap-1", status: "READY", product_sku: "report_snapshot" }],
+      config: { ...ON, payg_verified_max_open: 5 },
+      orders: [{ id: "snap-1", status: "READY", product_sku: "report_snapshot" }, { id: "a3", status: "READY", product_sku: "sku_trust_report_5aud" }],
       openVerifiedCount: 0,
     });
     if (!offer.enabled) throw new Error("expected enabled");
-    expect(offer.upgrades).toEqual([
-      expect.objectContaining({ from: "snapshot", to: "full", sku: "upgrade_snapshot_full", amountCents: 3000, priceLabel: "A$30", orderId: "snap-1", available: true }),
-    ]);
-    expect(offer.owned).toEqual({ orderId: "snap-1", tier: "snapshot", status: "READY" });
-  });
-
-  it("D28: a delivered Full owner (incl. legacy A$3) is offered Full → Verified A$100, hidden when Verified is full", () => {
-    const legacy = [{ id: "a3", status: "READY", product_sku: "sku_trust_report_5aud" }];
-    const offer = buildPaygOffer({ config: ON, orders: legacy, openVerifiedCount: 0 });
-    if (!offer.enabled) throw new Error("expected enabled");
-    expect(offer.upgrades).toEqual([expect.objectContaining({ from: "full", to: "verified", amountCents: 10000, orderId: "a3", available: true })]);
-    const busy = buildPaygOffer({ config: ON, orders: legacy, openVerifiedCount: 9 });
-    if (!busy.enabled) throw new Error("expected enabled");
-    expect(busy.upgrades[0]).toMatchObject({ available: false, unavailableReason: VERIFIED_FULL_MESSAGE });
-  });
-
-  it("no upgrade while the lower tier is still being prepared, or once a higher tier is held", () => {
-    const preparing = buildPaygOffer({ config: ON, orders: [{ id: "s", status: "GENERATING", product_sku: "report_snapshot" }], openVerifiedCount: 0 });
-    if (!preparing.enabled) throw new Error("expected enabled");
-    expect(preparing.upgrades).toEqual([]);
-    const both = buildPaygOffer({
-      config: ON,
-      orders: [
-        { id: "s", status: "READY", product_sku: "report_snapshot" },
-        { id: "u", status: "READY", product_sku: "upgrade_snapshot_full" },
-      ],
-      openVerifiedCount: 0,
-    });
-    if (!both.enabled) throw new Error("expected enabled");
-    // Snapshot was lifted to Full by the upgrade order → only Full → Verified remains.
-    expect(both.upgrades.map((u) => [u.sku, u.orderId])).toEqual([["upgrade_full_verified", "u"]]);
+    expect(offer.upgrades).toEqual([]);
+    expect(offer.owned).toEqual({ orderId: "a3", tier: "full", status: "READY" });
   });
 });
 
@@ -119,6 +90,7 @@ describe("labels", () => {
     expect(paygTierLabel("verified")).toBe("Verified report");
     expect(paygDeliveryText("verified", 1)).toBe("Within 1 business day (team review)");
     expect(paygDeliveryText("verified", 0)).toBe("Within 2 business days (team review)");
+    expect(paygDeliveryText("full", 2)).toBe("About 5 minutes, at most 10");
     expect(priceLabelCents(1900)).toBe("A$19");
     expect(priceLabelCents(1950)).toBe("A$19.50");
   });

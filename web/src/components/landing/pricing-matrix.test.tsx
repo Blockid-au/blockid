@@ -180,11 +180,11 @@ describe("Pricing v5 P5 — payg_enabled view on the founder tab", () => {
     }
   });
 
-  it("flag ON: the footnote names Snapshot / Full / Verified from the view and the Free bullet follows", async () => {
+  it("flag ON (G37): the footnote names the Full Business Report from the view and the Free bullet follows", async () => {
     const { PAYG_ON_VIEW } = await import("@/lib/pricing/payg-copy");
     const out = renderToStaticMarkup(<PricingMatrix segment="founder" payg={PAYG_ON_VIEW} />);
-    expect(out).toContain("Single reports: Snapshot A$19 · Full A$49 · Verified A$149 — pay as you go, no subscription needed.");
-    expect(out).toContain("Single reports from A$19 (Snapshot, Full, Verified) — pay as you go");
+    expect(out).toContain("Single report: the Full Business Report, A$9.99 one-off — pay as you go, no subscription needed.");
+    expect(out).toContain("Full Business Report A$9.99 one-off — pay as you go");
     expect(out).not.toMatch(/A\$3(?![\d,.])/);
   });
 

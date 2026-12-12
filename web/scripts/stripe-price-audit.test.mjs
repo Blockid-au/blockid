@@ -171,7 +171,7 @@ describe("runAudit — G35 P1 Pricing v5 rows (founder_mints)", () => {
   it("the catalogue carries exactly the six v5 rows as founder_mints, one-off, inclusive, at the v5 amounts", () => {
     const pending = Object.entries(CATALOGUE.prices).filter(([, v]) => v.founder_mints).map(([k]) => k);
     expect(pending.sort()).toEqual([...V5].sort());
-    expect(V5.map((k) => CATALOGUE.prices[k].amount_cents)).toEqual([1900, 4900, 14900, 3000, 10000, 1900]);
+    expect(V5.map((k) => CATALOGUE.prices[k].amount_cents)).toEqual([1900, 999, 14900, 3000, 10000, 999]);
     for (const k of V5) {
       expect(CATALOGUE.prices[k].interval, k).toBe("one_off");
       expect(CATALOGUE.prices[k].tax_behavior, k).toBe("inclusive");
@@ -194,6 +194,6 @@ describe("runAudit — G35 P1 Pricing v5 rows (founder_mints)", () => {
     expect(res.ok).toBe(false);
     const row = res.rows.find((r) => r.env_var === "STRIPE_PRICE_REPORT_FULL");
     expect(row.status).toBe("drift");
-    expect(row.problems).toEqual(["amount 5900 ≠ 4900", "tax_behavior exclusive ≠ inclusive"]);
+    expect(row.problems).toEqual(["amount 5900 ≠ 999", "tax_behavior exclusive ≠ inclusive"]);
   });
 });

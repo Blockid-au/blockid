@@ -783,17 +783,17 @@ describe("planFeaturesForView() (Pricing v5 P5)", () => {
     expect(planFeaturesForView(free, PAYG_OFF_VIEW)).toContain("Trusted Business Report A$3 pay-as-you-go");
   });
 
-  it("flag ON: the Free bullet becomes the v5 three-tier line priced from the view; nothing else moves", () => {
+  it("flag ON (G37): the Free bullet becomes the Full Business Report line priced from the view; nothing else moves", () => {
     const on = planFeaturesForView(free, PAYG_ON_VIEW);
-    expect(on).toContain("Single reports from A$19 (Snapshot, Full, Verified) — pay as you go");
+    expect(on).toContain("Full Business Report A$9.99 one-off — pay as you go");
     expect(on.join(" ")).not.toMatch(/A\$3(?!\d)/);
     expect(on).toHaveLength(free.features.length);
     for (const p of PLANS_V2.filter((x) => x.id !== "founder_free")) expect(planFeaturesForView(p, PAYG_ON_VIEW)).toEqual(p.features);
   });
 
   it("flag ON: the price follows platform_config display cents", () => {
-    const view = paygView({ payg_enabled: true, payg_snapshot_cents: 2500 });
-    expect(paygFeatureLine(view)).toBe("Single reports from A$25 (Snapshot, Full, Verified) — pay as you go");
+    const view = paygView({ payg_enabled: true, payg_full_cents: 1299 });
+    expect(paygFeatureLine(view)).toBe("Full Business Report A$12.99 one-off — pay as you go");
     expect(planFeaturesForView(free, view)).toContain(paygFeatureLine(view));
   });
 });

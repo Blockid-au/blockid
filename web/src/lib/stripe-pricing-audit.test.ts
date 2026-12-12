@@ -651,7 +651,7 @@ describe("stripe-pricing-audit — G35 P1 Pricing v5 PAYG rows", () => {
       ...makeConfig(),
       payg_enabled: false,
       payg_snapshot_cents: 1900,
-      payg_full_cents: 4900,
+      payg_full_cents: 999, // G37 D31
       payg_verified_cents: 14900,
       ...overrides,
     } as unknown as Awaited<ReturnType<typeof getPlatformConfigMock>>;
@@ -664,11 +664,11 @@ describe("stripe-pricing-audit — G35 P1 Pricing v5 PAYG rows", () => {
     const v5 = rows.filter((r) => r.pricingVersion === "v5");
     expect(v5.map((r) => [r.planId, r.expectedCents])).toEqual([
       ["report_snapshot", 1900],
-      ["report_full", 4900],
+      ["report_full", 999],
       ["report_verified", 14900],
       ["upgrade_snapshot_full", 3000],
       ["upgrade_full_verified", 10000],
-      ["report_funding", 1900],
+      ["report_funding", 999],
     ]);
     for (const r of v5) expect(r.cadence).toBe("one-off");
     // v5 rows come last.
@@ -696,20 +696,20 @@ describe("stripe-pricing-audit — G35 P1 Pricing v5 PAYG rows", () => {
 
   it("a minted v5 Price matching both the catalogue and the display price is clean", async () => {
     process.env.STRIPE_PRICE_REPORT_FULL = "price_full";
-    const { stripe } = makeStripe({ prices: { price_full: { unit_amount: 4900, currency: "aud", active: true, type: "one_time" } } });
+    const { stripe } = makeStripe({ prices: { price_full: { unit_amount: 999, currency: "aud", active: true, type: "one_time" } } });
     getStripeMock.mockReturnValue(stripe);
     getPlatformConfigMock.mockResolvedValue(paygConfig());
     const result = await runStripePricingAudit();
     const full = rowFor(result.rows, "report_full");
     expect(full.status).toBe("match");
-    expect(full.displayCents).toBe(4900);
+    expect(full.displayCents).toBe(999);
     expect(full.displayDrift).toBe(false);
     expect(result.hasDisplayDrift).toBe(false);
   });
 
   it("flags display drift when platform_config shows a different price than Stripe charges", async () => {
     process.env.STRIPE_PRICE_REPORT_FULL = "price_full";
-    const { stripe } = makeStripe({ prices: { price_full: { unit_amount: 4900, currency: "aud", active: true, type: "one_time" } } });
+    const { stripe } = makeStripe({ prices: { price_full: { unit_amount: 999, currency: "aud", active: true, type: "one_time" } } });
     getStripeMock.mockReturnValue(stripe);
     getPlatformConfigMock.mockResolvedValue(paygConfig({ payg_full_cents: 5900 }));
     const result = await runStripePricingAudit();

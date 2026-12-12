@@ -1038,7 +1038,7 @@ describe("public payload redaction", () => {
       expect(status).toBe(200);
       const fr = (body as unknown as { free_reports: { submitted: number; cap: number; last_7_days: unknown[] } }).free_reports;
       expect(fr.submitted).toBe(0);
-      expect(fr.cap).toBe(50);
+      expect(fr.cap).toBe(0); // G37 D31: free reports off by default (FREE_REPORTS_DAILY_CAP unset)
       expect(fr.last_7_days.length).toBe(7);
     } finally {
       freeReportsState.throwErr = false;

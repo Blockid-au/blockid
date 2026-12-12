@@ -200,20 +200,21 @@ describe("homepageTiers(view) — Pricing v5 P5", () => {
     expect(heroTierChips(PAYG_OFF_VIEW).map((c) => c.label)).toEqual(["Free", "A$3", "A$29/mo"]);
   });
 
-  it("flag ON: the report rung is the Snapshot entry 'from A$19', one-off inc. GST, pointing at the PAYG block", () => {
+  it("flag ON (G37 D33): the report rung is the Full Business Report A$9.99, one-off inc. GST, straight to the review step", () => {
     const tiers = homepageTiers(PAYG_ON_VIEW);
     expect(tiers.map((t) => t.id)).toEqual(["free", "report", "workspace"]);
     const report = tiers.find((t) => t.id === "report")!;
-    expect(report.price).toBe("from A$19");
+    expect(report.name).toBe("Full Business Report");
+    expect(report.price).toBe("A$9.99");
     expect(report.priceSuffix).toBe("one-off, inc. GST");
-    expect(report.cta.href).toBe("/pricing#pay-as-you-go");
+    expect(report.cta.href).toBe("/analyze?tier=paid");
     const text = JSON.stringify(report);
-    for (const price of ["A$19", "A$49", "A$149"]) expect(text).toContain(price);
+    expect(text).not.toMatch(/Snapshot|Verified|A\$19|A\$49|A\$149/);
     expect(text).not.toMatch(/A\$3(?![\d,.])/);
     // Free + workspace rungs are untouched.
     expect(tiers[0]).toBe(HOMEPAGE_TIERS[0]);
     expect(tiers[2]).toBe(HOMEPAGE_TIERS[2]);
-    expect(heroTierChips(PAYG_ON_VIEW).map((c) => c.label)).toEqual(["Free", "from A$19", "A$29/mo"]);
+    expect(heroTierChips(PAYG_ON_VIEW).map((c) => c.label)).toEqual(["Free", "A$9.99", "A$29/mo"]);
   });
 
   it("flag ON: still exactly one emphasised rung and no scarcity language", () => {

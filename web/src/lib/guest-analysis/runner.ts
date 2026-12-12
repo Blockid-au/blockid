@@ -41,6 +41,7 @@ import { computeCohortPercentile } from "@/lib/agents/cohort-percentile";
 import { evaluateAntlerSignals } from "@/lib/agents/antler-signals";
 import { SVIReportPDF } from "@/lib/pdf/svi-report-pdf";
 import { sendGuestReport } from "@/lib/email";
+import { PAYG_SKUS } from "@/lib/pricing/v5-payg";
 import { guestPaygStamp, guestPdfTier, guestTierLabel, type GuestPaygStamp } from "./payg-stamp";
 
 // ── Constants ──────────────────────────────────────────────────────────────
@@ -212,7 +213,7 @@ export async function runGuestAnalysis(
   const { data: row, error: fetchErr } = await supabase
     .from("guest_analyses")
     .select(
-      "id, email, input_type, input_value, input_filename, status, report_data, paid_amount_aud_cents, amount_paid_aud_cents",
+      "id, email, input_type, input_value, input_filename, status, report_data, paid_amount_aud_cents, amount_paid_aud_cents, user_id",
     )
     .eq("id", guestAnalysisId)
     .maybeSingle();
@@ -242,7 +243,9 @@ export async function runGuestAnalysis(
   // (create-order); absent on the A$3 SKU → the runner is unchanged.
   const paygStamp = guestPaygStamp(row.report_data);
   const paidCents = Number(row.paid_amount_aud_cents ?? row.amount_paid_aud_cents ?? 0) || null;
-  const inputType = row.input_type as "pitch_file" | "website_url";
+  const inputType = row.input_type as "pitch_file" | "website_url" | "description";
+  // G37: a signed-in buyer (create-order stamped user_id) gets the report on the account.
+  const buyerUserId = typeof row.user_id === "string" && row.user_id ? row.user_id : null;
   const inputValue = String(row.input_value ?? "");
   const inputFilename = row.input_filename
     ? String(row.input_filename)
@@ -276,7 +279,7 @@ export async function runGuestAnalysis(
   }
 
   try {
-    // G35 D26: a guest Full order (A$49, `report_full`) gets the real
+    // G35 D26: a guest Full order (A$9.99 since G37, `report_full`) gets the real
     // 16-section Trusted Business Report — handed to the /analyze ReportV2
     // job (full-report.ts) instead of the SVI summary PDF below. Only a row
     // create-order stamped while `payg_enabled` was ON reaches this branch;
@@ -290,6 +293,7 @@ export async function runGuestAnalysis(
         inputFilename,
         paygStamp,
         paidCents,
+        userId: buyerUserId,
         t0,
       });
     }
@@ -628,13 +632,26 @@ export async function runGuestAnalysis(
       "[blockid:guest-analysis] runner FAILED",
       { id: guestAnalysisId, msg },
     );
+    // G37 Lane A item 6: a paid Full order whose hand-off failed never gets
+    // a report — refund it automatically (claim-first, shared Stripe helper).
+    if (paygStamp?.tier === "full") {
+      try {
+        const { refundGuestFullOrder } = await import("./full-settle");
+        const outcome = await refundGuestFullOrder(guestAnalysisId, { analysisId: null, error: `handoff_failed: ${msg}` });
+        if (outcome !== "error") return { success: false, error: msg };
+      } catch (refundErr) {
+        console.error("[blockid:guest-analysis] auto-refund threw", refundErr instanceof Error ? refundErr.message : String(refundErr));
+      }
+    }
+    // Guarded: never overwrite a row the refund path already moved on.
     await supabase
       .from("guest_analyses")
       .update({
         status: "failed",
         error_message: msg.slice(0, 500),
       })
-      .eq("id", guestAnalysisId);
+      .eq("id", guestAnalysisId)
+      .eq("status", "analyzing");
     return { success: false, error: msg };
   }
 }
@@ -642,7 +659,7 @@ export async function runGuestAnalysis(
 // ── G35 D26: guest Full → TBR v2 ───────────────────────────────────────────
 
 /** `report_full` catalogue amount (v5-payg.ts) — only used when the row carries no paid amount. */
-const GUEST_FULL_FALLBACK_CENTS = 4900;
+const GUEST_FULL_FALLBACK_CENTS = PAYG_SKUS.report_full.amountCents;
 
 /**
  * Hand a paid guest Full order to the ReportV2 job. The guest order STAYS
@@ -662,11 +679,12 @@ async function runGuestFullOrder(
   args: {
     guestAnalysisId: string;
     email: string;
-    inputType: "pitch_file" | "website_url";
+    inputType: "pitch_file" | "website_url" | "description";
     inputValue: string;
     inputFilename: string | null;
     paygStamp: GuestPaygStamp;
     paidCents: number | null;
+    userId: string | null;
     t0: number;
   },
 ): Promise<RunResult> {
@@ -677,6 +695,7 @@ async function runGuestFullOrder(
     inputType: args.inputType,
     inputValue: args.inputValue,
     inputFilename: args.inputFilename,
+    userId: args.userId,
   });
 
   const now = new Date().toISOString();

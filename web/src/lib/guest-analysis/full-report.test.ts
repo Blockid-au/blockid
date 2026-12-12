@@ -128,6 +128,32 @@ describe("handOffGuestFullReport", () => {
   });
 });
 
+describe("G37 — typed description + signed-in buyer", () => {
+  it("a typed description is analysed exactly as /api/intake's `text` and produces the same Full hand-off", async () => {
+    const { d, saved, started, analyzed } = deps();
+    const text = "A marketplace connecting Australian farmers with restaurants for surplus produce, 40 paying customers";
+    const out = await handOffGuestFullReport({ ...ORDER, inputType: "description", inputValue: `  ${text}  ` }, d);
+    expect(analyzed[0].input).toEqual({ text });
+    expect(saved[0].url).toBeNull();
+    expect(saved[0].filename).toBeNull();
+    expect(saved[0].fullReportEmail).toBe("founder@acme.com.au");
+    expect(started).toEqual([out.analysisId]);
+    expect(out.uploadedTmpPath).toBeNull();
+  });
+
+  it("an empty description never starts a job", async () => {
+    const { d, started } = deps();
+    await expect(handOffGuestFullReport({ ...ORDER, inputType: "description", inputValue: "   " }, d)).rejects.toThrow("empty_description");
+    expect(started).toHaveLength(0);
+  });
+
+  it("a signed-in buyer's analyses row is born on the account", async () => {
+    const { d, saved } = deps();
+    await handOffGuestFullReport({ ...ORDER, userId: "user-1" }, d);
+    expect(saved[0].userId).toBe("user-1");
+  });
+});
+
 describe("intake input mapping", () => {
   it("adds a scheme to a bare domain", async () => {
     const r = await intakeInputFor({ inputType: "website_url", inputValue: "acme.com.au", inputFilename: null }, async () => Buffer.alloc(0));

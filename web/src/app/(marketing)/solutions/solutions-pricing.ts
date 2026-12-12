@@ -185,30 +185,31 @@ export type PriceLang = "en" | "vi";
  */
 export function solutionPriceTokens(
   view: PaygView = PAYG_OFF_VIEW,
-  lang: PriceLang = "en",
+  // Kept for callers; G37 prices both languages the same (no "from").
+  _lang: PriceLang = "en",
 ): Readonly<Record<string, string>> {
+  void _lang;
   if (!view.enabled) return SOLUTION_PRICE_TOKENS;
   return {
     ...SOLUTION_PRICE_TOKENS,
-    reportPrice: lang === "vi" ? `từ ${view.snapshot}` : reportFromLabel(view),
+    // G37 D33: one public single report (Full) — no "from" in either language.
+    reportPrice: reportFromLabel(view),
     fullReportPrice: view.full,
   };
 }
 
 /**
- * Flag-ON phrase fixes applied before substitution, so "from A$19" reads as
- * English (no "at from A$19") and the full report is never quoted at the
- * Snapshot price. Each pattern matches catalogue copy in en.json / vi.json.
+ * Flag-ON phrase fixes applied before substitution, so the full report is
+ * always quoted at {fullReportPrice}. (G37: {reportPrice} is one price, the
+ * Full Business Report, so "at {reportPrice}" no longer needs rewriting.) Each pattern matches catalogue copy in en.json / vi.json.
  */
 const PAYG_PHRASE_REWRITES: ReadonlyArray<readonly [RegExp, string]> = [
   [/What do I get for \{reportPrice\}\?/g, "What do I get for {fullReportPrice}?"],
   [/the full report is \{reportPrice\}/g, "the full report is {fullReportPrice}"],
   [/\{reportPrice\} for a full /g, "{fullReportPrice} for a full "],
-  [/\bat \{reportPrice\}/g, "{reportPrice}"],
   [/Tôi nhận được gì với \{reportPrice\}\?/g, "Tôi nhận được gì với {fullReportPrice}?"],
   [/báo cáo đầy đủ là \{reportPrice\}/g, "báo cáo đầy đủ là {fullReportPrice}"],
   [/\{reportPrice\} cho một Trusted Business Report đầy đủ/g, "{fullReportPrice} cho một Trusted Business Report đầy đủ"],
-  [/với \{reportPrice\}/g, "{reportPrice}"],
 ];
 
 /**

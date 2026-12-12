@@ -190,7 +190,7 @@ export function SVISummaryPDF({
     ? `What the full written report adds — Full ${payg.full}, one payment`
     : `What the full written report adds — ${legacyPrice}, one payment`;
   const upsellBuyLine = payg.enabled
-    ? `blockid.au/one-click-report — Snapshot ${payg.snapshot} or Full ${payg.full} inc. GST, no account, no subscription.`
+    ? `blockid.au/analyze — Full Business Report ${payg.full} inc. GST, one-off, no subscription.`
     : `blockid.au/one-click-report — A$${(LEGACY_REPORT_CENTS / 100).toFixed(2)} inc. GST, no account, no subscription.`;
   const name = startupName?.trim() || "Your startup";
   const date =

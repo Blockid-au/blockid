@@ -30,7 +30,7 @@ describe("trust-report-price (G16-B copy truth)", () => {
   it("does not couple the credit cost to the A$ price (D27)", () => {
     expect(typeof FEATURE_COSTS.trust_report).toBe("number");
     expect(FEATURE_COSTS.report_snapshot).toBe(19);
-    expect(FEATURE_COSTS.report_full).toBe(49);
+    expect(FEATURE_COSTS.report_full).toBe(10); // G37 D33
   });
 
   it("formats through plans-v2 formatAud (no literal in the helper)", () => {

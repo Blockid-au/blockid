@@ -4,15 +4,16 @@
  * price may appear because it IS the checkout landing (the price is the
  * offer). React-free.
  *
- * Pricing v5 P5 (D26): with `platform_config.payg_enabled` on, the page is
- * the guest pay-as-you-go entry — the visitor picks Snapshot or Full (e-mail
- * required, claimable into an account later); Verified needs sign-in. Every
+ * Pricing v5 P5 (D26) / G37 D31–D33: with `platform_config.payg_enabled`
+ * on, the page is the guest entry for the ONE product on sale — the Full
+ * Business Report (e-mail required, review dialog before pay, claimable
+ * into an account later); Snapshot / Verified are not offered here. Every
  * builder takes the PaygView; the `ONE_CLICK_*` constants are the flag-OFF
  * copy (today's page). Amounts are read from the view, never typed.
  */
 
 import { PAYG_OFF_VIEW, type PaygView } from "@/lib/pricing/payg-copy";
-import { PAYG_SKUS } from "@/lib/pricing/v5-payg";
+import { FULL_REPORT_PAGES, FULL_REPORT_PRODUCT_NAME, FULL_REPORT_WAIT_MINUTES, fullReportContents } from "@/lib/pricing/full-report-offer";
 
 export type OneClickIcon = "upload" | "credit-card" | "mail";
 
@@ -32,8 +33,8 @@ export function oneClickSteps(view: PaygView): readonly OneClickStep[] {
     view.enabled
       ? {
           icon: "credit-card",
-          title: "Pick Snapshot or Full",
-          body: `Snapshot ${view.snapshot} or Full ${view.full} inc. GST. You confirm the price before secure checkout via Stripe, and an ATO tax invoice is emailed automatically.`,
+          title: "Review your order",
+          body: `${FULL_REPORT_PRODUCT_NAME}, ${view.full} inc. GST, one-off. You review what is inside, the estimated length and wait before secure checkout via Stripe, and an ATO tax invoice is emailed automatically.`,
         }
       : {
           icon: "credit-card",
@@ -44,7 +45,7 @@ export function oneClickSteps(view: PaygView): readonly OneClickStep[] {
       icon: "mail",
       title: "Report emailed",
       body: view.enabled
-        ? "Your report arrives by email, usually within minutes. Create an account later with the same email to keep it."
+        ? `Usually ready in about ${FULL_REPORT_WAIT_MINUTES.typical} minutes (at most ${FULL_REPORT_WAIT_MINUTES.max}) — watch it being written, then get the PDF by e-mail. Create an account later with the same e-mail to keep it.`
         : "Your full SVI investor brief arrives in ~2 minutes. Score, dimensions, valuation range, action list.",
     },
   ];
@@ -60,16 +61,10 @@ export const ONE_CLICK_DELIVERABLES: readonly string[] = [
   "Comparable Australian exits pattern (anonymised)",
 ];
 
-/** Flag ON: what each guest tier contains, from the PAYG catalogue. */
+/** Flag ON (G37 D33): what the Full Business Report contains — the review step's list. */
 export function oneClickDeliverables(view: PaygView): readonly string[] {
   if (!view.enabled) return ONE_CLICK_DELIVERABLES;
-  const snapshot = PAYG_SKUS.report_snapshot.included;
-  const fullOnly = PAYG_SKUS.report_full.included.filter((l) => !snapshot.includes(l));
-  return [
-    `Snapshot (${view.snapshot}): ${snapshot.join(" · ")}`,
-    `Full (${view.full}): the Snapshot's score and risks, plus ${fullOnly.join(" · ")}`,
-    `Verified (${view.verified}) adds a review of the evidence by the BlockID team — sign in to order it`,
-  ];
+  return fullReportContents("en");
 }
 
 export const ONE_CLICK_TRUST: readonly string[] = [
@@ -77,6 +72,12 @@ export const ONE_CLICK_TRUST: readonly string[] = [
   "Emailed in ~2 min",
   "No signup required",
 ];
+
+/** Flag ON (G37): the trust strip names the real wait, not the legacy "~2 min". */
+export function oneClickTrust(view: PaygView): readonly string[] {
+  if (!view.enabled) return ONE_CLICK_TRUST;
+  return ["GST tax invoice", `Usually ready in about ${FULL_REPORT_WAIT_MINUTES.typical} min`, "Automatic refund if it cannot be produced", "No signup required"];
+}
 
 export interface OneClickFaqCopy {
   refundQ: string;
@@ -120,15 +121,16 @@ export function oneClickFaq(view: PaygView): OneClickFaqCopy {
   }
   return {
     refundQ: "What if I need my money back?",
-    refundText: "If your report doesn't arrive or the analysis clearly failed, email admin@blockid.au and we'll refund it in full.",
+    refundText:
+      "If we can't generate your report, you are refunded automatically — nothing to ask for. Once it is delivered it is non-refundable, except where the Australian Consumer Law requires. Questions: email admin@blockid.au.",
     rest: [
       {
-        q: "Snapshot or Full — which should I pick?",
-        a: `The Snapshot (${view.snapshot}) is the score, the 8-dimension radar, your top three strengths and risks and how confident the evidence is, on one page. The Full report (${view.full}) is all 16 sections — Australian comparables, the evidence register and the questions an investor will ask next. Both are one-off, inc. GST.`,
+        q: "What is in the Full Business Report?",
+        a: `All 16 sections for ${view.full}, one-off inc. GST: your Startup Value Index across 8 dimensions, a valuation as at today, a risk matrix, a competitor comparison, KPI targets for 30/60/90 days and a 90-day action plan. It runs to ${FULL_REPORT_PAGES.min}–${FULL_REPORT_PAGES.max} pages depending on how much you give us — a pitch deck or website makes it deeper.`,
       },
       {
-        q: "Can I get a Verified report without an account?",
-        a: `No. Verified (${view.verified}) has the evidence reviewed by the BlockID team within ${view.slaDays} business days, so it is tied to an account — sign in first, then order it.`,
+        q: "How long does it take?",
+        a: `Usually about ${FULL_REPORT_WAIT_MINUTES.typical} minutes, at most ${FULL_REPORT_WAIT_MINUTES.max}. You can watch each stage being written, and the PDF arrives by e-mail when it is done.`,
       },
       ...DATA_FAQ,
       {
@@ -158,11 +160,11 @@ export function oneClickPageCopy(view: PaygView): {
     };
   }
   return {
-    heroSub: `Upload your pitch deck or paste your website, then pick a Snapshot (${view.snapshot} inc. GST) or the Full Trusted Business Report (${view.full} inc. GST) — your Startup Value Index score across 8 dimensions, in your inbox. No signup; keep it in an account later.`,
-    ctaLede: `Snapshot ${view.snapshot} or Full ${view.full} inc. GST, with an ATO tax invoice. No signup — just your email.`,
-    metaTitle: `Trusted Business Report — from ${view.snapshot}, no signup`,
+    heroSub: `Upload your pitch deck or paste your website and get the ${FULL_REPORT_PRODUCT_NAME} (${view.full} inc. GST, one-off) — your Startup Value Index across 8 dimensions, valuation, risks and a 90-day plan, in about ${FULL_REPORT_WAIT_MINUTES.typical} minutes. No signup; keep it in an account later.`,
+    ctaLede: `${FULL_REPORT_PRODUCT_NAME} ${view.full} inc. GST, one-off, with an ATO tax invoice. No signup — just your email.`,
+    metaTitle: `${FULL_REPORT_PRODUCT_NAME} — ${view.full}, no signup`,
     metaDescription:
-      "How investors see your startup: upload a pitch or paste a URL and get a Snapshot or Full Trusted Business Report — SVI score and evidence — by e-mail.",
+      "How investors see your startup: upload a pitch or paste a URL and get the Full Business Report — SVI score, valuation, risks and a 90-day plan — by e-mail.",
   };
 }
 

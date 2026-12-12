@@ -169,7 +169,8 @@ function allPlans(): PlanExpectation[] {
 function decoratePayg(row: PlanAuditRow, sku: PaygSkuId, cfg: Awaited<ReturnType<typeof getPlatformConfig>>): PlanAuditRow {
   const displayCents = displayPriceCents(sku, cfg);
   const chargedCents = row.stripeUnitAmount ?? row.expectedCents;
-  const displayDrift = displayCents !== chargedCents;
+  // G37 D33: upgrade SKUs are neither minted nor offered — no display to drift from.
+  const displayDrift = PAYG_SKUS[sku].kind !== "upgrade" && displayCents !== chargedCents;
   const pendingMint = row.status === "missing_price_id" && cfg.payg_enabled !== true;
   let remediation = row.remediation;
   if (row.status === "missing_price_id") {

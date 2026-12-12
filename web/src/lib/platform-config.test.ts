@@ -224,13 +224,13 @@ describe("CONFIG_DEFAULTS — canonical fixture", () => {
     }
   });
 
-  it("G35 P1: pins the Pricing v5 PAYG keys — flag OFF, display A$19 / A$49 / A$149, SLA 2 business days, Verified cap 5", () => {
+  it("G35 P1 / G37 D31+D33: pins the PAYG keys — flag OFF, display Full A$9.99 (Snapshot A$19 / Verified A$149 not sold), SLA 2 business days, Verified cap 0 (hidden)", () => {
     expect(CONFIG_DEFAULTS.payg_enabled).toBe(false);
     expect(CONFIG_DEFAULTS.payg_snapshot_cents).toBe(1900);
-    expect(CONFIG_DEFAULTS.payg_full_cents).toBe(4900);
+    expect(CONFIG_DEFAULTS.payg_full_cents).toBe(999);
     expect(CONFIG_DEFAULTS.payg_verified_cents).toBe(14900);
     expect(CONFIG_DEFAULTS.verified_sla_business_days).toBe(2);
-    expect(CONFIG_DEFAULTS.payg_verified_max_open).toBe(5);
+    expect(CONFIG_DEFAULTS.payg_verified_max_open).toBe(0);
   });
 
   it("G35 P1: an admin override of payg_enabled / a display price merges like any other key", async () => {

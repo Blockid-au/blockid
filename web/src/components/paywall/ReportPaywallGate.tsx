@@ -207,12 +207,14 @@ export function ReportPaywallGate({
         data-payg="on"
       >
         <div className="flex max-h-[85vh] flex-col gap-4 overflow-y-auto px-6 py-6">
+          {/* G37 D33: one tier on sale (Full) reads as a review, not a choice. */}
           <h2 id="paywall-heading" className="font-display text-xl font-semibold tracking-tight">
-            Choose your report
+            {payg.tiers.length > 1 ? "Choose your report" : "Review your report"}
           </h2>
           <p className="text-sm leading-relaxed text-secondary">
-            Every tier reviews the business across eight assessment areas. Pick one, check what is included and the
-            price, then confirm — nothing is charged until you press Pay.
+            {payg.tiers.length > 1
+              ? "Every tier reviews the business across eight assessment areas. Pick one, check what is included and the price, then confirm — nothing is charged until you press Pay."
+              : "The report reviews the business across eight assessment areas. Check what is included and the price, then confirm — nothing is charged until you press Pay."}
           </p>
           {open ? (
             <PaygTierPicker

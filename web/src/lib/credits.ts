@@ -216,11 +216,14 @@ export const FEATURE_COSTS: Record<string, number> = {
   // price (D27: no credit ↔ A$ conversion is ever shown); must equal
   // `PAYG_SKUS.<sku>.creditCost` in lib/pricing/v5-payg.ts (pinned by its
   // test). Verified is card-only — deliberately no key.
+  // G37 D33 (founder 12/12/2026): Full 10 credits (A$9.99 one-off); Snapshot
+  // keeps its key for historic orders but is no longer sold.
   report_snapshot: 19,
-  report_full: 49,
+  report_full: 10,
   // D25 Money Finder full report, credits rail (POST /api/funding/report) once
   // payg_enabled flips; until then that rail keeps charging `grant_match`.
-  report_funding: 19,
+  // G37 D33: same entry point as Full — 10 credits.
+  report_funding: 10,
 
   // ── Per-Criterion AI Analysis ───────────────────────────────────────
   criterion_ai_score: 0.25,         // Score one criterion with AI

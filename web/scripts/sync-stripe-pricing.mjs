@@ -102,11 +102,11 @@ const PLANS = [
   // are keyed by metadata.sku and minted only by scripts/stripe/mint-payg-v5.mjs
   // (test mode first, refuses to mutate an existing Price).
   { planId: "report_snapshot",       label: "PAYG Snapshot (v5)",           configCents: 1900,  cadence: "one-off", envVar: "STRIPE_PRICE_REPORT_SNAPSHOT",       taxBehavior: "inclusive", mintVia: "mint-payg-v5" },
-  { planId: "report_full",           label: "PAYG Full (v5)",               configCents: 4900,  cadence: "one-off", envVar: "STRIPE_PRICE_REPORT_FULL",           taxBehavior: "inclusive", mintVia: "mint-payg-v5" },
+  { planId: "report_full",           label: "PAYG Full (v5)",               configCents: 999,   cadence: "one-off", envVar: "STRIPE_PRICE_REPORT_FULL",           taxBehavior: "inclusive", mintVia: "mint-payg-v5" },
   { planId: "report_verified",       label: "PAYG Verified (v5)",           configCents: 14900, cadence: "one-off", envVar: "STRIPE_PRICE_REPORT_VERIFIED",       taxBehavior: "inclusive", mintVia: "mint-payg-v5" },
   { planId: "upgrade_snapshot_full", label: "PAYG Upgrade Snapshot→Full",   configCents: 3000,  cadence: "one-off", envVar: "STRIPE_PRICE_UPGRADE_SNAPSHOT_FULL", taxBehavior: "inclusive", mintVia: "mint-payg-v5" },
   { planId: "upgrade_full_verified", label: "PAYG Upgrade Full→Verified",   configCents: 10000, cadence: "one-off", envVar: "STRIPE_PRICE_UPGRADE_FULL_VERIFIED", taxBehavior: "inclusive", mintVia: "mint-payg-v5" },
-  { planId: "report_funding",        label: "Money Finder report (v5)",     configCents: 1900,  cadence: "one-off", envVar: "STRIPE_PRICE_REPORT_FUNDING",        taxBehavior: "inclusive", mintVia: "mint-payg-v5" },
+  { planId: "report_funding",        label: "Money Finder report (v5)",     configCents: 999,   cadence: "one-off", envVar: "STRIPE_PRICE_REPORT_FUNDING",        taxBehavior: "inclusive", mintVia: "mint-payg-v5" },
 ];
 
 // Stripe cadence for a plan row: one-off → "one_time"; monthly / yearly →

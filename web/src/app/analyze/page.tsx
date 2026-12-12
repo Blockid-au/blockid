@@ -25,6 +25,7 @@ import { parseClaimedParam } from "@/lib/analyses/summary";
 import { getLocale } from "@/lib/i18n";
 import { getMessages } from "@/lib/i18n/t";
 import { freeReportCopy } from "@/lib/reports/free-report-copy";
+import { freeReportsDailyCap } from "@/lib/reports/free-grants-rules";
 import { getPaygView } from "@/lib/pricing/payg-view.server";
 
 export const metadata: Metadata = pageMetadata({
@@ -72,7 +73,8 @@ export default async function AnalyzePage({
   // G25-C — the free-allowance copy (EN / VI), resolved once here so the
   // client tree never carries the catalogues. G35 P5: + the Pricing v5 view.
   const [user, locale, payg] = await Promise.all([getCurrentUser(), getLocale(), getPaygView()]);
-  const copy = freeReportCopy(await getMessages(locale), locale, payg);
+  // G37 D31: free reports are off unless FREE_REPORTS_DAILY_CAP > 0.
+  const copy = freeReportCopy(await getMessages(locale), locale, payg, { freeAvailable: freeReportsDailyCap() > 0 });
   return (
     <MarketingShell>
       <section
@@ -98,6 +100,8 @@ export default async function AnalyzePage({
             tier={tier as "free" | "paid"}
             freeReportCopy={copy}
             authenticated={Boolean(user)}
+            accountEmail={user?.email ?? undefined}
+            locale={locale === "vi" ? "vi" : "en"}
             initialQuery={initialQuery}
             initialKind={initialKind}
             resumedFromSignup={resumedFromSignup}

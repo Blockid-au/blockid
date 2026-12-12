@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/analytics", () => ({ trackEvent: () => undefined }));
 
-import { REPORTS_EMPTY, YourReports, reportTitle } from "./your-reports";
+import { REPORTS_EMPTY, YourReports, reportTitle, reportsEmptyCopy } from "./your-reports";
+import { PAYG_ON_VIEW } from "@/lib/pricing/payg-copy";
 
 const ctx = { phase: "vision", plan: "founder_free", persona: "founder" };
 
@@ -16,6 +17,13 @@ describe("YourReports", () => {
     expect(html).toContain(REPORTS_EMPTY);
     expect(html).toContain('href="/workspace/reports/business"');
     expect(html).toContain(">Generate<");
+  });
+
+  it("G37 D31: payg ON → a free preview, then the Full Business Report at A$9.99 — no free full report", () => {
+    expect(reportsEmptyCopy()).toBe(REPORTS_EMPTY);
+    const html = renderToStaticMarkup(<YourReports ctx={ctx} reports={[]} payg={PAYG_ON_VIEW} />);
+    expect(html).toContain("Start with a free preview of your Business Report — the Full Business Report is A$9.99, one-off.");
+    expect(html).not.toContain("free (10 pages)");
   });
 
   it("lists at most three artefacts with links and Open reports → /workspace/reports", () => {

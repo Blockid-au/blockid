@@ -55,7 +55,7 @@ export const LEGACY_PRICE_ALLOWLIST: Readonly<Record<string, LegacyPriceEntry>> 
   "src/lib/i18n/messages/en.json": { kind: "legacy-gated", note: "hero.v3.cta.secondary / solutions.advisor.headline — the `.payg` sibling keys render when ON" },
   "src/lib/i18n/messages/vi.json": { kind: "legacy-gated", note: "hero.v3.cta.secondary — the `.payg` sibling key renders when ON" },
   "src/lib/plans-v2.ts": { kind: "legacy-gated", note: "Free plan catalogue bullet; planFeaturesForView() swaps it for the v5 line when ON" },
-  "src/lib/plans/trial-copy.ts": { kind: "legacy-gated", note: "evaluator trial headline; evaluatorTrialHeadlines(view) renders \"from A$19\" when ON" },
+  "src/lib/plans/trial-copy.ts": { kind: "legacy-gated", note: "evaluator trial headline; evaluatorTrialHeadlines(view) renders the Full price when ON" },
 
   // ── legacy catalogue (resolution, receipts) ──────────────────────────────
   "src/config/pricing/stripe-price-catalogue.json": { kind: "legacy-catalogue", note: "names of the retired one-off Stripe Prices kept for audit + late webhooks" },

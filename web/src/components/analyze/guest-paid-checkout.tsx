@@ -1,70 +1,91 @@
 "use client";
 
 /**
- * <GuestPaidCheckout /> — the A$3 guest purchase step for `/analyze?tier=paid`.
+ * <GuestPaidCheckout /> — the review-before-pay dialog for the one-off report
+ * bought from `/analyze` (guest or signed-in, by card).
  *
- * Background (2026-09-08 revenue repair): `/one-click-report` is the only page
- * that ever POSTed to `/api/guest-analysis/create-order`. When `/analyze` was
- * introduced as the unified entry point, `?tier=paid` rendered nothing but the
- * string "Paid tier pre-selected" — an unauthenticated visitor arriving with a
- * paid intent had no way to buy. This dialog closes that gap by driving the
- * exact same two-step contract `one-click-form.tsx` uses:
+ * History: 2026-09-08 revenue repair (the A$3 guest checkout for
+ * `/analyze?tier=paid`); G35 D26 added the Snapshot / Full picker.
  *
- *   1. `pitch_file` → POST FormData to `/api/guest-analysis/upload-pitch`,
- *      which returns `{ inputValue, filename }` (a server-side storage path).
- *   2. POST JSON `{ email, inputType, inputValue, inputFilename? }` to
- *      `/api/guest-analysis/create-order`, then hard-navigate to
- *      `checkoutUrl` (Stripe hosted checkout, automatic_tax + ATO invoice).
+ * G37 (founder 12/12/2026, docs/plans/g37-one-time-full-report-2026-12-12.md
+ * D31–D33, Lane A item 4) — with `payg_enabled` ON this is the review step
+ * for the ONE public offer, the Full Business Report at A$9.99:
  *
- * The guest API only accepts `pitch_file` and `website_url`, so a typed idea
- * cannot be sold this way — the caller is responsible for only rendering this
- * dialog for deck/site inputs.
+ *   - product name, "what's inside" (16 sections: 8 dimensions, risk
+ *     matrix, valuation as at today, competitor comparison, KPI targets,
+ *     90-day plan …) from `lib/pricing/full-report-offer.ts`;
+ *   - an estimated length of 10–25 pages from the input's completeness
+ *     (a meter + the tip "add your website or pitch deck");
+ *   - the estimated wait ("about 5 minutes, at most 10");
+ *   - the delivery e-mail (locked to the account address when signed in);
+ *   - the price "A$9.99 inc. GST · one-off" and the refund line;
+ *   - one explicit "Pay A$9.99" button — the ONLY thing that posts to
+ *     `/api/guest-analysis/create-order` (G25-D guard allow-list).
  *
- * G35 D26 (Pricing v5, GET /api/pricing/payg): with `payg_enabled` on the
- * guest chooses Snapshot or Full (name, what is included, price "one-off,
- * inc. GST", delivery) before the explicit Pay button; Verified needs an
- * account, so it shows a sign-in link instead. While the price loads the Pay
- * button is disabled. Flag off → the A$3 dialog, unchanged.
+ * Inputs it can sell: a pitch deck (uploaded first via
+ * `/api/guest-analysis/upload-pitch`), a website URL, or (G37, flag ON only)
+ * the typed description itself — so nobody re-enters what they already
+ * typed. Flag OFF → the legacy single-report dialog for deck / site, as
+ * before. While the price loads (or cannot be read) the Pay button is
+ * disabled: a legacy price is never shown when v5 may be charging.
  */
 
 import * as React from "react";
-import { ArrowRight, Check, Loader2, X } from "lucide-react";
-import { usePaygPricing } from "@/lib/pricing/use-payg-pricing";
+import { ArrowRight, Check, Clock, FileText, Loader2, Mail, X } from "lucide-react";
+import { usePaygPricing, type PublicPaygPricing } from "@/lib/pricing/use-payg-pricing";
 import { LEGACY_REPORT_CENTS, audFromCents } from "@/lib/pricing/payg-copy";
+import { emitClientEvent } from "@/lib/analytics/client-emit";
+import { REPORT_CHECKOUT_CONSENT_LABEL } from "@/lib/email/marketing-consent-copy";
+import type { PaygTierOffer } from "@/lib/pricing/payg-offer";
+import {
+  estimateInputCompleteness,
+  fullReportContents,
+  fullReportReviewCopy,
+  type OfferLocale,
+} from "@/lib/pricing/full-report-offer";
 
 /** Flag-OFF price copy — the legacy one-off report price, derived (never typed). */
 const LEGACY_PRICE_LABEL = audFromCents(LEGACY_REPORT_CENTS);
-import { emitClientEvent } from "@/lib/analytics/client-emit";
-import type { PaygTierOffer } from "@/lib/pricing/payg-offer";
 
-export type GuestPaygTier = "snapshot" | "full";
+/** G37 D33: the only tier sold to a guest is Full. Kept as a type for the /pricing deep links. */
+export type GuestPaygTier = "full";
 
-/** Pure: the tiers a guest can buy (Snapshot / Full) and the Verified card (sign-in only). */
+/** Pure: the tier a guest can buy (Full) and the Verified card (sign-in only, when on sale). */
 export function guestPaygTiers(tiers: readonly PaygTierOffer[] | undefined): { buyable: PaygTierOffer[]; verified: PaygTierOffer | null } {
   const list = tiers ?? [];
   return {
-    buyable: list.filter((t) => t.tier === "snapshot" || t.tier === "full"),
+    buyable: list.filter((t) => t.tier === "full"),
     verified: list.find((t) => t.tier === "verified") ?? null,
   };
 }
 
-export type GuestInputType = "pitch_file" | "website_url";
+export type GuestInputType = "pitch_file" | "website_url" | "description";
 
 export interface GuestPaidCheckoutProps {
   open: boolean;
   onClose: () => void;
-  /** Which guest SKU input we are selling. */
+  /** Which input we are selling. `description` needs payg_enabled (G37). */
   inputType: GuestInputType;
   /** Required when inputType === "pitch_file". */
   file?: File | null;
   /** Required when inputType === "website_url". */
   url?: string;
-  /** Price copy, inc. GST. */
+  /** Required when inputType === "description" — the text the visitor typed. */
+  description?: string;
+  /** Flag-OFF price copy, inc. GST. */
   priceLabel?: string;
-  /** Pre-filled address (the one given for the free report). */
+  /** Pre-filled address (the one given on the e-mail step, or the account address). */
   initialEmail?: string;
-  /** G35 P5: the tier the visitor came for (`/analyze?payg=snapshot|full`) — preselected in the picker. */
-  initialTier?: GuestPaygTier;
+  /** Signed-in buyer: the address is the account's and cannot be edited here. */
+  emailLocked?: boolean;
+  /** Kept for the /pricing `?payg=` links; G37 sells Full only. */
+  initialTier?: GuestPaygTier | "snapshot";
+  /** Review copy language. */
+  locale?: OfferLocale;
+  /** "Add more detail" — back to the input box (the dialog closes). */
+  onEdit?: () => void;
+  /** Tests / previews: skip the /api/pricing/payg read. */
+  pricingOverride?: PublicPaygPricing | null;
 }
 
 interface UploadResponse {
@@ -81,17 +102,21 @@ interface CreateOrderResponse {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Exported for tests — same request shape as one-click-form.tsx. */
+/** Exported for tests — the request shape /api/guest-analysis/create-order validates. */
 export async function startGuestCheckout(opts: {
   email: string;
   inputType: GuestInputType;
   file?: File | null;
   url?: string;
-  /** G35 D26: Pricing v5 tier (only sent when payg_enabled). */
+  description?: string;
+  /** Pricing v5 tier (only sent when payg_enabled). */
   tier?: GuestPaygTier;
+  /** G37 D36: the optional "Keep me posted" box was ticked (recorded by the webhook after payment). */
+  followUp?: boolean;
 }): Promise<string> {
-  let inputValue: string;
+  let inputValue: string | undefined;
   let inputFilename: string | undefined;
+  let description: string | undefined;
 
   if (opts.inputType === "pitch_file") {
     if (!opts.file) throw new Error("No pitch file to upload.");
@@ -103,15 +128,16 @@ export async function startGuestCheckout(opts: {
     });
     const uploadData = (await uploadRes.json()) as UploadResponse;
     if (!uploadRes.ok || !uploadData.inputValue) {
-      throw new Error(
-        uploadData.error || "Couldn't upload your pitch. Please try again.",
-      );
+      throw new Error(uploadData.error || "Couldn't upload your pitch. Please try again.");
     }
     inputValue = uploadData.inputValue;
     inputFilename = uploadData.filename;
-  } else {
+  } else if (opts.inputType === "website_url") {
     inputValue = (opts.url ?? "").trim();
     if (!inputValue) throw new Error("No website URL to analyse.");
+  } else {
+    description = (opts.description ?? "").trim();
+    if (!description) throw new Error("No description to analyse.");
   }
 
   const orderRes = await fetch("/api/guest-analysis/create-order", {
@@ -120,19 +146,27 @@ export async function startGuestCheckout(opts: {
     body: JSON.stringify({
       email: opts.email.trim().toLowerCase(),
       inputType: opts.inputType,
-      inputValue,
-      inputFilename,
+      ...(inputValue !== undefined ? { inputValue } : {}),
+      ...(inputFilename ? { inputFilename } : {}),
+      ...(description !== undefined ? { description } : {}),
       ...(opts.tier ? { tier: opts.tier } : {}),
+      ...(opts.followUp === true ? { followUp: { consent: true } } : {}),
     }),
   });
   const orderData = (await orderRes.json()) as CreateOrderResponse;
   if (!orderRes.ok || !orderData.checkoutUrl) {
-    throw new Error(
-      orderData.error ||
-        "Couldn't create your order. Please try again in a moment.",
-    );
+    throw new Error(orderData.error || "Couldn't create your order. Please try again in a moment.");
   }
   return orderData.checkoutUrl;
+}
+
+/** The completeness estimate for what this dialog is selling (pure; exported for tests). */
+export function completenessForInput(props: Pick<GuestPaidCheckoutProps, "inputType" | "url" | "description" | "file">) {
+  return estimateInputCompleteness({
+    description: props.description ?? null,
+    websiteUrl: props.inputType === "website_url" ? (props.url ?? null) : null,
+    hasPitchDeck: props.inputType === "pitch_file" && Boolean(props.file),
+  });
 }
 
 export function GuestPaidCheckout({
@@ -141,32 +175,39 @@ export function GuestPaidCheckout({
   inputType,
   file,
   url,
+  description,
   priceLabel = LEGACY_PRICE_LABEL,
   initialEmail,
-  initialTier = "full",
+  emailLocked = false,
+  locale = "en",
+  onEdit,
+  pricingOverride,
 }: GuestPaidCheckoutProps) {
-  // G25-C: the address the visitor already gave for the free report is
-  // pre-filled — they are never asked for the same thing twice.
   const [email, setEmail] = React.useState(initialEmail ?? "");
   const [consent, setConsent] = React.useState(false);
+  // G37 D36 — optional, unticked, independent of price / button / checkout.
+  const [followUp, setFollowUp] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
-  // G35 D26: Pricing v5 tiers (null = PAYG off / unreadable → the A$3 dialog).
-  const pricing = usePaygPricing();
+  const fetched = usePaygPricing();
+  const pricing = pricingOverride !== undefined ? (pricingOverride ? { status: "ready" as const, pricing: pricingOverride } : { status: "error" as const }) : fetched;
   const payg = pricing.status === "ready" && pricing.pricing.enabled ? pricing.pricing : null;
-  const { buyable, verified } = guestPaygTiers(payg?.tiers);
-  const [tier, setTier] = React.useState<GuestPaygTier>(initialTier);
-  const chosen = buyable.find((t) => t.tier === tier) ?? buyable[0] ?? null;
+  const { buyable } = guestPaygTiers(payg?.tiers);
+  const chosen = buyable[0] ?? null;
   const priceLoading = pricing.status === "loading";
+  // A typed description is sold only as the v5 Full report.
+  const sellable = inputType !== "description" || Boolean(payg && chosen);
   const shownPrice = payg && chosen ? chosen.priceLabel : priceLabel;
+  const copy = fullReportReviewCopy(locale);
+  const completeness = completenessForInput({ inputType, url, description, file });
+  const contents = fullReportContents(locale);
   const viewedRef = React.useRef(false);
+
   React.useEffect(() => {
-    if (!open || !payg || viewedRef.current) return;
+    if (!open || !payg || !chosen || viewedRef.current) return;
     viewedRef.current = true;
-    for (const t of buyable) {
-      void emitClientEvent("payg_tier_viewed", { tier: t.tier, sku: t.sku, surface: "analyze_guest", amount_cents: t.amountCents });
-    }
-  }, [open, payg, buyable]);
+    void emitClientEvent("payg_tier_viewed", { tier: chosen.tier, sku: chosen.sku, surface: "analyze_guest", amount_cents: chosen.amountCents });
+  }, [open, payg, chosen]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -183,14 +224,14 @@ export function GuestPaidCheckout({
     e.preventDefault();
     if (submitting) return;
     if (!email.trim() || !EMAIL_RE.test(email.trim())) {
-      setErrorMsg("Enter a valid email so we can send your report.");
+      setErrorMsg(copy.errors.email);
       return;
     }
     if (!consent) {
-      setErrorMsg("Please confirm you agree to receive your report by email.");
+      setErrorMsg(copy.errors.consent);
       return;
     }
-    if (priceLoading) return;
+    if (priceLoading || !sellable) return;
     setErrorMsg(null);
     setSubmitting(true);
     if (payg && chosen) {
@@ -208,109 +249,131 @@ export function GuestPaidCheckout({
         inputType,
         file,
         url,
-        ...(payg && chosen ? { tier: chosen.tier as GuestPaygTier } : {}),
+        description,
+        ...(payg && chosen ? { tier: "full" as const } : {}),
+        ...(payg && followUp ? { followUp: true } : {}),
       });
       window.location.assign(checkoutUrl);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Something went wrong. Try again.",
-      );
+      setErrorMsg(err instanceof Error ? err.message : copy.errors.generic);
       setSubmitting(false);
     }
   };
+
+  const meterPct = Math.max(4, completeness.score);
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="guest-paid-checkout-title"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4"
       data-testid="guest-paid-checkout"
+      data-payg={payg ? "on" : "off"}
       onClick={(e) => {
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
     >
-      <div className="relative w-full max-w-lg rounded-t-2xl border border-line-subtle bg-surface-raised p-5 text-left shadow-xl sm:rounded-2xl">
+      <div className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-line-subtle bg-surface-raised p-5 text-left shadow-xl sm:rounded-2xl sm:p-6">
         <button
           type="button"
           onClick={() => !submitting && onClose()}
           disabled={submitting}
-          aria-label="Close dialog"
-          className="absolute right-3 top-3 rounded-md p-1 text-tertiary transition-colors hover:bg-surface-hover"
+          aria-label={copy.close}
+          className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-md text-tertiary transition-colors hover:bg-surface-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
         >
           <X className="h-4 w-4" aria-hidden />
         </button>
 
-        <h2
-          id="guest-paid-checkout-title"
-          className="text-lg font-semibold text-primary"
-        >
-          {payg ? "Choose your report" : `Get your full report — ${priceLabel}`}
-        </h2>
-        <p className="mt-1 text-xs text-muted">
-          {payg
-            ? // G35 D26: Full = the 16-section report from the ReportV2 job (longer than the Snapshot PDF).
-              "One-off payment, inc. GST. No account needed. A Snapshot PDF arrives a couple of minutes after payment clears; a Full report (all 16 sections, with its PDF) is usually ready in about 10 minutes."
-            : "One-off payment, inc. GST. No account needed. We email the PDF a couple of minutes after payment clears."}
-        </p>
-
         {payg ? (
-          <fieldset className="mt-4 flex flex-col gap-2" data-testid="guest-payg-tiers">
-            <legend className="sr-only">Report tier</legend>
-            {buyable.map((t) => (
-              <label
-                key={t.tier}
-                htmlFor={`guest-tier-${t.tier}`}
-                className={`flex cursor-pointer flex-col gap-1.5 rounded-xl border px-3 py-2.5 text-sm ${chosen?.tier === t.tier ? "border-action bg-surface-sunken" : "border-line-subtle bg-surface"}`}
-              >
-                <span className="flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-2">
-                    <input
-                      id={`guest-tier-${t.tier}`}
-                      type="radio"
-                      name="guest-tier"
-                      checked={chosen?.tier === t.tier}
-                      onChange={() => setTier(t.tier as GuestPaygTier)}
-                      disabled={submitting}
-                      className="h-4 w-4"
-                    />
-                    <span className="font-semibold text-primary">{t.name} report</span>
-                  </span>
-                  <span className="text-right">
-                    <span className="font-mono font-semibold tabular-nums text-primary">{t.priceLabel}</span>
-                    <span className="block text-[11px] text-muted">{payg.billingNote}</span>
-                  </span>
-                </span>
-                <span className="text-xs text-secondary">Delivery: {t.delivery}</span>
-                <ul className="grid gap-0.5 text-xs text-secondary">
-                  {t.included.map((line) => (
-                    <li key={line} className="flex items-start gap-1.5">
-                      <Check className="mt-0.5 h-3 w-3 shrink-0 text-action" aria-hidden />
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ul>
-              </label>
-            ))}
-            {verified ? (
-              <p className="rounded-xl border border-dashed border-line-subtle px-3 py-2 text-xs text-secondary" data-testid="guest-payg-verified">
-                <strong className="text-primary">Verified report — {verified.priceLabel}</strong> ({verified.delivery.toLowerCase()}) needs a BlockID
-                account.{" "}
-                <a href="/auth/login?next=/analyze" className="font-semibold text-action underline">
-                  Sign in to choose Verified
-                </a>
-              </p>
-            ) : null}
-          </fieldset>
-        ) : null}
+          <>
+            <h2 id="guest-paid-checkout-title" className="pr-8 text-lg font-semibold text-primary">
+              {copy.title}
+            </h2>
 
-        <form onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
-          <div className="flex flex-col gap-2">
-            <label
-              htmlFor="guest-paid-email"
-              className="text-sm font-medium text-primary"
-            >
-              Your email (report is sent here)
+            {/* The product + the price, inc. GST, one-off. */}
+            <div className="mt-4 flex items-start justify-between gap-4 rounded-xl border border-line-subtle bg-surface p-4" data-testid="guest-review-product">
+              <div className="flex items-start gap-3">
+                <FileText className="mt-0.5 h-5 w-5 shrink-0 text-action" aria-hidden />
+                <p className="font-semibold text-primary">{copy.productName}</p>
+              </div>
+              <p className="text-right">
+                <span className="block font-mono text-xl font-semibold tabular-nums text-primary" data-testid="guest-review-price">
+                  {chosen ? chosen.priceLabel : "…"}
+                </span>
+                <span className="block text-xs text-muted">{copy.priceSuffix}</span>
+              </p>
+            </div>
+
+            {/* What's inside. */}
+            <h3 className="mt-5 text-sm font-semibold text-primary">{copy.insideHeading}</h3>
+            <ul className="mt-2 grid gap-1.5 text-sm text-secondary" data-testid="guest-review-contents">
+              {contents.map((line) => (
+                <li key={line} className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-action" aria-hidden />
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+
+            {/* Estimated length from input completeness. */}
+            <div className="mt-5 rounded-xl border border-line-subtle bg-surface-sunken p-4" data-testid="guest-review-estimate" data-pages={completeness.pages} data-score={completeness.score}>
+              <p className="text-sm font-semibold text-primary">{copy.pagesLine.replace("{pages}", String(completeness.pages))}</p>
+              <p className="text-xs text-muted">{copy.pagesRange}</p>
+              <div className="mt-3 flex items-center justify-between text-xs text-secondary">
+                <span id="guest-review-meter-label">{copy.completenessLabel}</span>
+                <span className="font-medium text-primary">{copy.levels[completeness.level]} · {completeness.score}%</span>
+              </div>
+              <div
+                role="meter"
+                aria-labelledby="guest-review-meter-label"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={completeness.score}
+                className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface"
+              >
+                <div className="h-full rounded-full bg-action transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${meterPct}%` }} />
+              </div>
+              {completeness.tips.length > 0 ? (
+                <p className="mt-2 text-xs text-secondary" data-testid="guest-review-tip">
+                  {copy.tip}
+                  {onEdit ? (
+                    <>
+                      {" "}
+                      <button type="button" onClick={onEdit} disabled={submitting} className="font-semibold text-action underline underline-offset-2">
+                        {copy.tipEdit}
+                      </button>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+            </div>
+
+            {/* Estimated wait. */}
+            <p className="mt-4 flex items-start gap-2 text-sm text-secondary" data-testid="guest-review-wait">
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-action" aria-hidden />
+              <span>
+                <span className="font-semibold text-primary">{copy.waitHeading}: </span>
+                {copy.waitLine}
+              </span>
+            </p>
+          </>
+        ) : (
+          <>
+            <h2 id="guest-paid-checkout-title" className="pr-8 text-lg font-semibold text-primary">
+              {`Get your full report — ${priceLabel}`}
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              One-off payment, inc. GST. No account needed. We email the PDF a couple of minutes after payment clears.
+            </p>
+          </>
+        )}
+
+        <form onSubmit={onSubmit} noValidate className="mt-5 space-y-4">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="guest-paid-email" className="flex items-center gap-1.5 text-sm font-medium text-primary">
+              <Mail className="h-4 w-4 text-tertiary" aria-hidden />
+              {payg ? copy.emailLabel : "Your email (report is sent here)"}
             </label>
             <input
               id="guest-paid-email"
@@ -318,15 +381,19 @@ export function GuestPaidCheckout({
               autoComplete="email"
               placeholder="founder@yourstartup.com.au"
               value={email}
+              readOnly={emailLocked}
+              aria-describedby={emailLocked ? "guest-paid-email-locked" : undefined}
               onChange={(e) => setEmail(e.target.value)}
-              className="h-10 w-full rounded-lg border border-line-subtle bg-surface px-3 text-sm text-primary outline-none focus-visible:ring-2 focus-visible:ring-action/50"
+              className="h-11 w-full rounded-lg border border-line-subtle bg-surface px-3 text-sm text-primary outline-none read-only:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-action/50"
             />
+            {emailLocked ? (
+              <p id="guest-paid-email-locked" className="text-xs text-muted">
+                {copy.emailLocked}
+              </p>
+            ) : null}
           </div>
 
-          <label
-            htmlFor="guest-paid-consent"
-            className="flex cursor-pointer items-start gap-3 text-sm text-secondary"
-          >
+          <label htmlFor="guest-paid-consent" className="flex cursor-pointer items-start gap-3 text-sm text-secondary">
             <input
               id="guest-paid-consent"
               type="checkbox"
@@ -334,36 +401,60 @@ export function GuestPaidCheckout({
               onChange={(e) => setConsent(e.target.checked)}
               className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer"
             />
-            <span>I agree to receive my report by email.</span>
+            <span>{payg ? copy.consent : "I agree to receive my report by email."}</span>
           </label>
+
+          {payg ? (
+            // G37 D36 — optional marketing consent, its own wording (v3) verbatim
+            // (the stored version must name the exact words shown). Recorded
+            // by the Stripe webhook only after payment, for this address.
+            <label htmlFor="guest-paid-follow-up" className="flex cursor-pointer items-start gap-3 text-sm text-secondary">
+              <input
+                id="guest-paid-follow-up"
+                type="checkbox"
+                checked={followUp}
+                onChange={(e) => setFollowUp(e.target.checked)}
+                data-testid="guest-review-follow-up"
+                className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer"
+              />
+              <span>{REPORT_CHECKOUT_CONSENT_LABEL}</span>
+            </label>
+          ) : null}
+
+          {payg ? (
+            <p className="rounded-lg border border-line-subtle bg-surface px-3 py-2 text-xs leading-relaxed text-secondary" data-testid="guest-review-refund">
+              {copy.refund}
+            </p>
+          ) : null}
 
           <button
             type="submit"
-            disabled={submitting || priceLoading}
+            disabled={submitting || priceLoading || !sellable}
             data-testid="guest-paid-submit"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-action px-4 py-2.5 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover disabled:opacity-60"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-action px-4 py-2.5 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 disabled:opacity-60"
           >
             {submitting ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                Starting checkout…
+                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />
+                {payg ? copy.paying : "Starting checkout…"}
+              </>
+            ) : payg ? (
+              <>
+                {copy.pay.replace("{price}", shownPrice)}
+                <ArrowRight className="h-4 w-4" aria-hidden />
               </>
             ) : (
               <>
-                Pay {shownPrice} &amp; get my {payg && chosen ? `${chosen.name} ` : ""}report
+                Pay {shownPrice} &amp; get my report
                 <ArrowRight className="h-4 w-4" aria-hidden />
               </>
             )}
           </button>
 
-          <p className="text-center text-xs text-muted">
-            Not financial advice. GST tax invoice included.
-          </p>
+          <p className="text-center text-xs text-muted">{payg ? copy.footnote : "Not financial advice. GST tax invoice included."}</p>
 
           <div role="alert" aria-live="polite" className="min-h-[1.25rem]">
-            {errorMsg ? (
-              <p className="text-sm text-bear">{errorMsg}</p>
-            ) : null}
+            {errorMsg ? <p className="text-sm text-bear">{errorMsg}</p> : null}
           </div>
         </form>
       </div>

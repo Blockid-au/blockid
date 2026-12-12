@@ -166,7 +166,7 @@ describe("GET /api/reports/access", () => {
     expect(body.payg).toEqual({ enabled: false });
   });
 
-  it("G35: flag on → three tiers + the Snapshot → Full upgrade for a Snapshot owner", async () => {
+  it("G37 D33: flag on → the Full Business Report only (A$9.99), no upgrade even for a Snapshot owner", async () => {
     paygConfig.current = { payg_enabled: true };
     getSupabaseAdminMock.mockReturnValue(
       fakeDb([{ id: "o-snap", status: "READY", business_id: P, user_id: "user-1", created_at: "2026-10-20", product_sku: "report_snapshot", report_id: "rpt" }]),
@@ -174,12 +174,8 @@ describe("GET /api/reports/access", () => {
     const body = await (await GET(req())).json();
     paygConfig.current = { payg_enabled: false };
     expect(body.payg.enabled).toBe(true);
-    expect(body.payg.tiers.map((t: { sku: string; amountCents: number }) => [t.sku, t.amountCents])).toEqual([
-      ["report_snapshot", 1900],
-      ["report_full", 4900],
-      ["report_verified", 14900],
-    ]);
-    expect(body.payg.upgrades).toEqual([expect.objectContaining({ sku: "upgrade_snapshot_full", amountCents: 3000, orderId: "o-snap" })]);
+    expect(body.payg.tiers.map((t: { sku: string; amountCents: number }) => [t.sku, t.amountCents])).toEqual([["report_full", 999]]);
+    expect(body.payg.upgrades).toEqual([]);
   });
 
   it("pickFounderOrders: newest Full / Verified wins; legacy credits SKU counts as Full", () => {

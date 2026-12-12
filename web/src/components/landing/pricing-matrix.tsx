@@ -325,7 +325,7 @@ export function PricingMatrix({ segment: overrideSegment, annualAvailable, purch
  */
 export function reportFootnoteLead(payg: PaygView): string {
   if (payg.enabled) {
-    return `Single reports: Snapshot ${payg.snapshot} · Full ${payg.full} · Verified ${payg.verified} — pay as you go, no subscription needed.`;
+    return `Single report: the Full Business Report, ${payg.full} one-off — pay as you go, no subscription needed.`;
   }
   const reportPrice = `A$${(TRUST_REPORT_5AUD.unit_amount_incl_gst_cents ?? 300) / 100}`;
   return `Trusted Business Report — ${reportPrice} per report, pay-as-you-go, no subscription needed.`;

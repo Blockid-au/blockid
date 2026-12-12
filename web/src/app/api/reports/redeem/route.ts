@@ -325,7 +325,7 @@ async function POST_handler(request: Request) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// G35 Pricing v5 — credits buy Snapshot (19) / Full (49); Verified card-only
+// G35 Pricing v5 — credits buy Full (10, G37 D33); Verified card-only
 // ─────────────────────────────────────────────────────────────────────────────
 
 type RedeemUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
@@ -338,8 +338,15 @@ async function redeemPaygTier(user: RedeemUser, body: RedeemBody, businessId: st
     );
   }
   const tier = body.tier;
+  // G37 D33: Snapshot is no longer sold — credits buy the Full report only.
+  if (tier === "snapshot") {
+    return NextResponse.json(
+      { ok: false, code: "not_on_sale", reason: "The Snapshot report is no longer sold — choose the Full report." },
+      { status: 400 },
+    );
+  }
   const sku = PAYG_SKUS[reportSkuForTier(tier)];
-  const featureKey = tier === "snapshot" ? "report_snapshot" : tier === "full" ? "report_full" : null;
+  const featureKey = tier === "full" ? "report_full" : null;
   const credits = featureKey ? FEATURE_COSTS[featureKey] : undefined;
   if (!featureKey || sku.creditCost === null || typeof credits !== "number" || credits <= 0) {
     return NextResponse.json(

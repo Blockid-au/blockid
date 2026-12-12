@@ -24,10 +24,23 @@ export const FOLLOW_UP_CONSENT_VERSION = "2026-12-12.v2";
 export const FOLLOW_UP_CONSENT_LABEL =
   "Keep me posted: BlockID may email me about the interest I picked (a demo, guides, reports or partnerships) plus occasional product news and offers. Optional — unsubscribe any time.";
 
+/**
+ * G37 D36 — the Full report review-before-pay box. The v2 sentence speaks of
+ * "the interest I picked", which the checkout has no picker for, so the box
+ * carries its own words under their own version (a stored version must name
+ * the exact text shown). Recorded with method `report_checkout`, interest
+ * "report", only after Stripe confirms payment.
+ */
+export const REPORT_CHECKOUT_CONSENT_VERSION = "2026-12-12.v3";
+
+export const REPORT_CHECKOUT_CONSENT_LABEL =
+  "Keep me posted about BlockID (product updates, demo invitations). Unsubscribe any time.";
+
 /** Every wording ever shown, by version — the stored version must resolve here. */
 export const MARKETING_CONSENT_WORDINGS: Readonly<Record<string, string>> = {
   [MARKETING_CONSENT_VERSION]: MARKETING_CONSENT_LABEL,
   [FOLLOW_UP_CONSENT_VERSION]: FOLLOW_UP_CONSENT_LABEL,
+  [REPORT_CHECKOUT_CONSENT_VERSION]: REPORT_CHECKOUT_CONSENT_LABEL,
 };
 
 export function isKnownConsentVersion(v: unknown): v is string {
@@ -41,7 +54,9 @@ export type MarketingConsentMethod =
   | "analyze_guest_email"
   | "contact_form"
   | "magic_link"
-  | "google";
+  | "google"
+  /** G37 D36 — the "Keep me posted" box in the Full report review-before-pay dialog; recorded only after Stripe confirms payment. */
+  | "report_checkout";
 
 /** G37 D36 — what the person said they want to hear about. Mirrors the leads.interest CHECK (0480). */
 export const FOLLOW_UP_INTERESTS = ["demo", "content", "report", "partnership", "other"] as const;

@@ -104,10 +104,26 @@ describe("/analyze — marketing shell (F4)", () => {
     expect(props.freeReportCopy.email.consent).toMatch(/unsubscribe any time/i);
     expect(props.freeReportCopy.email.consent).toMatch(/Auschain/);
     expect(props.freeReportCopy.pay.body).toContain("A$3 inc. GST");
-    expect(props.freeReportCopy.email.body).toContain("first 2 business reports");
+    // G37 D31: free reports are off by default (FREE_REPORTS_DAILY_CAP unset)
+    // — no line promises a free report.
+    expect(props.freeReportCopy.freeAvailable).toBe(false);
+    expect(props.freeReportCopy.email.body).not.toMatch(/free/i);
+    expect(props.freeReportCopy.intakeBanner).not.toMatch(/free/i);
     // G35 P5 — flag OFF: the view rides along disabled, tier defaults to Full.
     expect(props.payg.enabled).toBe(false);
     expect(props.paygTier).toBe("full");
+  });
+
+  it("G37: FREE_REPORTS_DAILY_CAP > 0 brings the free-allowance copy back", async () => {
+    vi.stubEnv("FREE_REPORTS_DAILY_CAP", "50");
+    try {
+      const out = await html(await AnalyzePage({ searchParams: Promise.resolve({}) }));
+      const props = JSON.parse(/data-props="([^"]+)"/.exec(out)![1].replace(/&quot;/g, '"'));
+      expect(props.freeReportCopy.freeAvailable).toBe(true);
+      expect(props.freeReportCopy.email.body).toContain("first 2 business reports");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("G35 P5: payg_enabled ON passes the v5 view + the ?payg tier, and the pay copy quotes the Full price", async () => {
@@ -117,7 +133,7 @@ describe("/analyze — marketing shell (F4)", () => {
       const props = JSON.parse(/data-props="([^"]+)"/.exec(out)![1].replace(/&quot;/g, '"'));
       expect(props.payg.enabled).toBe(true);
       expect(props.paygTier).toBe("snapshot");
-      expect(props.freeReportCopy.pay.body).toContain("A$49 inc. GST");
+      expect(props.freeReportCopy.pay.body).toContain("Full Business Report — A$9.99 inc. GST");
       expect(props.freeReportCopy.pay.body).not.toContain("A$3 inc. GST");
     } finally {
       paygState.enabled = false;

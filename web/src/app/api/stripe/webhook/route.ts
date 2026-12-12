@@ -1508,7 +1508,7 @@ export async function POST(request: Request) {
         ? session.payment_intent
         : null;
 
-    const { error: updErr } = await supabase
+    const { data: paidRows, error: updErr } = await supabase
       .from("guest_analyses")
       .update({
         status: "paid",
@@ -1523,7 +1523,10 @@ export async function POST(request: Request) {
         paid_amount_aud_cents: session.amount_total ?? null,
       })
       .eq("id", guestAnalysisId)
-      .eq("status", "pending");
+      .eq("status", "pending")
+      // G37 D36: the returned row says THIS delivery made the pending→paid
+      // transition (a replay returns none) — the consent below keys off it.
+      .select("id, email, user_id");
 
     if (updErr) {
       console.warn(
@@ -1536,6 +1539,18 @@ export async function POST(request: Request) {
     console.info(
       `[blockid:stripe] guest_analysis ${guestAnalysisId} → paid (session ${session.id})`,
     );
+
+    // G37 D36: the optional "Keep me posted" box from the review dialog —
+    // recorded only now that Stripe confirmed payment, for the buyer's
+    // address on the order row, and only on the delivery that flipped it.
+    const paidRow = Array.isArray(paidRows) ? (paidRows[0] as { id: string; email: string | null; user_id?: string | null } | undefined) : undefined;
+    if (paidRow && session.metadata?.follow_up_consent) {
+      await import("@/lib/guest-analysis/checkout-consent")
+        .then(({ recordCheckoutFollowUpConsent }) =>
+          recordCheckoutFollowUpConsent({ metadata: session.metadata as Record<string, string>, order: paidRow }),
+        )
+        .catch((err) => console.warn("[blockid:stripe] follow-up consent skipped", String(err)));
+    }
 
     // Fire-and-forget: runner handles its own error logging + status flips.
     import("@/lib/guest-analysis/runner").then(({ runGuestAnalysis }) => {

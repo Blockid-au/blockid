@@ -141,17 +141,17 @@ describe("priced descriptions follow payg_enabled (G35 P5, D25)", () => {
     for (const st of AU_STATES) {
       const off = grantsStateSeo(st).description;
       const on = grantsStateSeo(st, PAYG_ON_VIEW).description;
-      expect(on, st).toBe(off.replace(/is A\$3\.$/, "is A$19."));
+      expect(on, st).toBe(off.replace(/is A\$3\.$/, "is A$9.99."));
     }
   });
 
   it("flag ON quotes the D25 catalogue price and stays inside the title / description windows", () => {
     const land = landingDescription(PAYG_ON_VIEW);
-    expect(PAYG_ON_VIEW.funding).toBe("A$19");
+    expect(PAYG_ON_VIEW.funding).toBe("A$9.99");
     expect(land).not.toMatch(/A\$3(?![\d,])/);
     expect(inWindow(land), `${land.length} "${land}"`).toBe(true);
     const title = demoTitleCore(PAYG_ON_VIEW);
-    expect(title).toBe("Sample startup funding report — what A$19 buys");
+    expect(title).toBe("Sample funding report — what A$9.99 buys");
     expect(`${title}${BRAND_SUFFIX}`.length).toBeLessThanOrEqual(TITLE_MAX);
     const demo = demoDescriptionText(PAYG_ON_VIEW);
     expect(demo).not.toMatch(/A\$3(?![\d,])/);

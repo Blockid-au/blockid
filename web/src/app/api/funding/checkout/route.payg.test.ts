@@ -1,6 +1,6 @@
 // G35 D25 — POST /api/funding/checkout under Pricing v5.
 // flag off → the A$3 SKU exactly as before; flag on → `report_funding`
-// (A$19, STRIPE_PRICE_REPORT_FUNDING), metadata.sku = report_funding, ATO invoice.
+// (A$9.99 since G37, STRIPE_PRICE_REPORT_FUNDING), metadata.sku = report_funding, ATO invoice.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -68,11 +68,11 @@ describe("POST /api/funding/checkout — Pricing v5 (D25)", () => {
     expect(p.metadata.pricing_version).toBeUndefined();
   });
 
-  it("flag on: report_funding A$19 from STRIPE_PRICE_REPORT_FUNDING with the ATO invoice", async () => {
+  it("flag on: report_funding A$9.99 from STRIPE_PRICE_REPORT_FUNDING with the ATO invoice", async () => {
     paygConfig.current = { payg_enabled: true };
     const res = await POST(req(GOOD));
     expect(res.status).toBe(200);
-    expect(createPendingMock).toHaveBeenCalledWith(expect.objectContaining({ amountCents: 1900 }));
+    expect(createPendingMock).toHaveBeenCalledWith(expect.objectContaining({ amountCents: 999 }));
     const [p] = createSessionMock.mock.calls[0] as [SessionParams];
     expect(p.line_items).toEqual([{ price: "price_funding_v5", quantity: 1 }]);
     expect(p.metadata).toMatchObject({ scope: "funding_report", sku: "report_funding", pricing_version: "v5" });

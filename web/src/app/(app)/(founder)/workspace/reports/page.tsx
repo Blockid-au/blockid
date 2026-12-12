@@ -14,6 +14,7 @@ import { getCurrentProjectIsSandbox, getProjectScope } from "@/lib/projects";
 import { WorkspaceLayout } from "@/components/workspace/workspace-layout";
 import { loadAllReports, type ReportListItem } from "./load-reports";
 import { ReportTypeChip } from "./report-type-chip";
+import { getPaygView } from "@/lib/pricing/payg-view.server";
 
 export const metadata: Metadata = {
   title: "Reports | BlockID",
@@ -77,7 +78,7 @@ export default async function AllReportsPage() {
   // S18-B — member-aware: owner-keyed reads (weekly snapshots) resolve off
   // the OWNER's record; caller-keyed artefacts stay per caller.
   const scope = await getProjectScope("viewer");
-  const items = await loadAllReports(user, scope);
+  const [items, payg] = await Promise.all([loadAllReports(user, scope), getPaygView()]);
 
   return (
     <WorkspaceLayout user={user} isSandbox={isSandbox}>
@@ -107,7 +108,10 @@ export default async function AllReportsPage() {
             data-testid="reports-empty"
             className="rounded-2xl border border-dashed border-surface-200 bg-white px-6 py-16 text-center"
           >
-            <p className="font-medium text-ink-600">Your first Business Report is free (10 pages).</p>
+            {/* G37 D31: with payg ON the full report is paid — promise only the free preview. */}
+            <p className="font-medium text-ink-600">
+              {payg.enabled ? `Start with a free preview — the Full Business Report is ${payg.full}, one-off.` : "Your first Business Report is free (10 pages)."}
+            </p>
             <p className="mt-1 text-sm text-ink-700">It is what investors and evaluators read first.</p>
             <Link
               href="/workspace/reports/business"

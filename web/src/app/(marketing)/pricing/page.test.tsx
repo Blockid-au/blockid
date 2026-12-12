@@ -128,7 +128,7 @@ describe("/pricing — Pricing v5 P5 payg_enabled switch", () => {
     expect(visible).not.toContain("Snapshot");
   });
 
-  it("flag ON: the Pay as you go block renders under the switch — three cards, view prices, one-off inc. GST, Scout break-even, review-before-pay CTAs", async () => {
+  it("flag ON (G37): the Pay as you go block renders under the switch — one Full Business Report card, view price, one-off inc. GST, Scout break-even, review-before-pay CTA", async () => {
     paygState.enabled = true;
     try {
       const out = await html(await PricingPage());
@@ -140,20 +140,17 @@ describe("/pricing — Pricing v5 P5 payg_enabled switch", () => {
       expect(sw).toBeGreaterThan(-1);
       expect(block).toBeGreaterThan(sw);
       expect(block).toBeLessThan(anchor);
-      for (const [tier, price] of [["snapshot", "A$19"], ["full", "A$49"], ["verified", "A$149"]] as const) {
-        const start = out.indexOf(`data-testid="payg-card-${tier}"`);
-        expect(start, tier).toBeGreaterThan(-1);
-        expect(out.slice(start, start + 4000)).toContain(price);
-      }
+      const start = out.indexOf('data-testid="payg-card-full"');
+      expect(start).toBeGreaterThan(-1);
+      expect(out.slice(start, start + 4000)).toContain("A$9.99");
+      expect(out).not.toContain('data-testid="payg-card-snapshot"');
+      expect(out).not.toContain('data-testid="payg-card-verified"');
       expect(out).toContain("one-off · inc. GST");
-      expect(out).toContain("Scout pays for itself after two Full reports.");
-      expect(out).toContain("Delivered within 2 business days");
-      expect(out).toContain('data-testid="payg-verified-signin"');
-      expect(out).toContain('href="/analyze?tier=paid&amp;payg=snapshot"');
+      expect(out).toContain("Scout (10 Full reports a month included) pays for itself after eight Full reports.");
       expect(out).toContain('href="/analyze?tier=paid&amp;payg=full"');
-      expect(out).toContain(`href="/auth/login?next=${encodeURIComponent("/analyze?tier=paid&payg=verified")}"`);
+      expect(out).not.toContain("payg=snapshot");
       expect(out).not.toContain("checkout.stripe.com");
-      expect(decode(out)).toMatch(/free\s+preview, (<!-- -->)?A\$19(<!-- -->)? for a full report/);
+      expect(decode(out)).toMatch(/free\s+preview, (<!-- -->)?A\$9\.99(<!-- -->)? for a full report/);
     } finally {
       paygState.enabled = false;
     }
@@ -166,13 +163,15 @@ describe("/pricing — Pricing v5 P5 payg_enabled switch", () => {
       const blocks = extractJsonLd(out);
       expect(blocks.filter((b) => b["@type"] === "PARSE_ERROR")).toEqual([]);
       const answers = faqAnswers(out);
-      expect(answers.some((a) => a.endsWith("Without a subscription, buy a single report: Snapshot A$19, Full A$49 or Verified A$149 (all AUD, GST-inclusive)."))).toBe(true);
-      expect(answers.some((a) => a.includes("One-off reports (Snapshot, Full, Verified, Money Finder) and credit packs are non-refundable once delivered"))).toBe(true);
-      expect(answers.some((a) => a.includes("A$19 = the full Money Finder report per startup"))).toBe(true);
+      expect(answers.some((a) => a.endsWith("Without a subscription, buy a single Full Business Report for A$9.99 (AUD, GST-inclusive, one-off)."))).toBe(true);
+      expect(answers.some((a) => a.includes("One-off reports (Full Business Report, Money Finder) and credit packs are non-refundable once delivered"))).toBe(true);
+      expect(answers.some((a) => a.includes("A report we fail to generate is refunded automatically."))).toBe(true);
+      expect(answers.some((a) => a.includes("A$9.99 = the full Money Finder report per startup"))).toBe(true);
+      for (const a of answers) expect(a).not.toMatch(/Snapshot|Full A\$49|Verified A\$149/);
       for (const a of answers) expect(a).not.toMatch(/A\$3(?![\d,.])/);
       // The visible FAQ says the same thing as the schema.
       const visible = decode(out);
-      for (const a of answers.filter((x) => /Snapshot|Money Finder report/.test(x))) expect(visible).toContain(a);
+      for (const a of answers.filter((x) => /Full Business Report|Money Finder report/.test(x))) expect(visible).toContain(a);
     } finally {
       paygState.enabled = false;
     }

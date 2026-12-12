@@ -132,7 +132,7 @@ describe("FAQ_ITEMS — legacy /pricing FAQ block", () => {
     const on = pricingFaqItems(PAYG_ON_VIEW);
     expect(on).toHaveLength(FAQ_ITEMS.length);
     const onRefund = on.find((f) => f.q === "Do you offer refunds?")!;
-    expect(onRefund.a).toContain("One-off reports (Snapshot, Full, Verified, Money Finder) and credit packs are non-refundable once delivered");
+    expect(onRefund.a).toContain("One-off reports (Full Business Report, Money Finder) and credit packs are non-refundable once delivered");
     expect(onRefund.a).not.toMatch(/A\$3(?![\d,.])/);
     on.forEach((item, i) => {
       if (item.q !== "Do you offer refunds?") expect(item).toBe(FAQ_ITEMS[i]);
