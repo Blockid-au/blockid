@@ -39,7 +39,14 @@ export const DISCLAIMER_VERSIONS: Record<DisclaimerKind, string> = {
   // flag and consent rows never depend on a runtime switch.
   // Registry row: supabase/pending-authority/0477_terms_v2_2_registry.sql
   // (written, NOT applied — founder applies it with the P5 cut-over).
-  tos: "v2.2-2026-10-20",
+  // v2.3 (G37 D31, 2026-12-12): clause 3A adds an automatic full refund
+  // when a report bought one at a time (the Full Business Report) cannot be
+  // produced after the automatic retries — no request needed — and credits
+  // spent on such a run are returned. Only adds a right, so it takes effect
+  // immediately; flag-neutral ("where we sell a report one at a time").
+  // Registry row: supabase/pending-authority/0483_terms_v2_3_registry.sql
+  // (written, NOT applied — the main session applies it before deploy).
+  tos: "v2.3-2026-12-12",
   // v2.1 (T0275, 2026-09-10): one canonical policy at /legal/privacy; AI
   // provider chain listed as actually run (groq → cerebras → sambanova →
   // deepinfra → anthropic → ollama → openrouter); founder-approved data

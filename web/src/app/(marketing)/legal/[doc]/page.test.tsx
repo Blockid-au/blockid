@@ -216,11 +216,12 @@ describe("/legal/privacy v2.2 — Money Finder + Evaluator data (S14-A)", () => 
 // policy. The legacy short-form /terms page (cooling-off + unused-credit
 // refund) is deleted and 301s here; the pricing FAQ promise ("7-day
 // money-back, no questions asked") is now the Terms clause 3A.
-describe("/legal/terms v2.2 — the one refund policy (QA-3, Pricing v5 G35)", () => {
-  it("renders version 2.2, effective 20 October 2026, and retires /terms", async () => {
+describe("/legal/terms v2.3 — the one refund policy (QA-3, Pricing v5 G35, G37)", () => {
+  it("renders version 2.3, effective 12 December 2026, and retires /terms", async () => {
     const html = await render("terms");
-    expect(html).toContain("This version 2.2 takes effect on");
-    expect(html).toContain("20 October 2026");
+    expect(html).toContain("This version 2.3 takes effect on");
+    expect(html).toContain("12 December 2026");
+    expect(html).not.toContain("This version 2.2 takes effect on");
     expect(html).not.toContain("This version 2.1 takes effect on");
     expect(html).not.toContain("This version 2.0 replaces");
     expect(html).toMatch(/previously\s+published at <code[^>]*>\/terms<\/code>/);
@@ -247,6 +248,9 @@ describe("/legal/terms v2.2 — the one refund policy (QA-3, Pricing v5 G35)", (
     // (Verified) report still in review is refunded in full on request.
     expect(html).toMatch(/price shown on the review step before you\s+pay/);
     expect(html).toMatch(/full refund at any time while that report is still in review/);
+    // v2.3 (G37 D31): a paid report that cannot be produced is refunded automatically.
+    expect(html).toMatch(/A paid report we cannot produce — automatic full refund/);
+    expect(html).toMatch(/refund the full amount to your original payment method\s+automatically/);
     const clause3A = html.slice(html.indexOf("3A. Cancellation and refunds"), html.indexOf('id="changelog"'));
     expect(clause3A).not.toContain("A$3");
     // The v2.0 "refunds only where the ACL requires" sentence is gone.
