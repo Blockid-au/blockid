@@ -21,6 +21,11 @@ export const ANTHROPIC_PRICING_USD_PER_1M: Record<string, PricePer1M> = {
   "claude-haiku-4-5": { in: 1, out: 5 },
   "claude-sonnet-5": { in: 2, out: 10 },
   "claude-opus-5": { in: 5, out: 25 },
+  // G37 (12/12/2026): the current generation. Haiku 5.5 is US$0.10/0.50 for
+  // prompts ≤ 100k tokens (US$0.50/2.50 above — report prompts stay far below).
+  "claude-haiku-5-5": { in: 0.1, out: 0.5 },
+  "claude-sonnet-5-5": { in: 2, out: 10 },
+  "claude-opus-5-5": { in: 4, out: 20 },
 };
 
 /** Dated / alias ids billed as their base model. */
@@ -78,7 +83,7 @@ export function priceFor(provider: string | undefined, model: string): PricePer1
     if (row) return row;
     if (ZERO_COST_PROVIDERS.has(provider)) return { in: 0, out: 0 };
   }
-  if (!provider || /^claude/.test(provider)) {
+  if (!provider || /^claude/.test(provider) || provider === "anthropic") {
     const base = ANTHROPIC_ALIASES[model] ?? model;
     return ANTHROPIC_PRICING_USD_PER_1M[base] ?? null;
   }

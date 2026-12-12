@@ -14,12 +14,20 @@ export const currentReportSpendScope = () => context.getStore();
 export function withReportSpendScope<T>(scope: string, run: () => T): T { return context.run(scope, run); }
 export const REPORT_MAX_MICRO_USD = 500_000;
 export const REPORT_PRICE_POLICY = "deepinfra-standard-2026-09-23";
-// Official /MODEL/api pages, observed 2026-09-23, re-observed unchanged 2026-10-20. No priority tier or cache-retention purchase.
+// Official /MODEL/api pages, observed 2026-09-23, re-observed unchanged 2026-10-20 and 2026-12-12. No priority tier or cache-retention purchase.
 const PRICES: Record<string, { input: number; output: number; context: number }> = {
   "deepseek-ai/DeepSeek-V3.2": { input: 260, output: 380, context: 163840 },
   "Qwen/Qwen3-235B-A22B-Instruct-2507": { input: 90, output: 550, context: 262144 },
   "deepseek-ai/DeepSeek-V4-Flash": { input: 90, output: 180, context: 1048576 },
   "Qwen/Qwen3-VL-235B-A22B-Instruct": { input: 200, output: 880, context: 262144 },
+  // G37 D34 (founder 12/12/2026): admitted at the prices on
+  // api.deepinfra.com/v1/openai/models, observed 2026-12-12 (no promo / discount
+  // active). Adding rows does not change REPORT_PRICE_POLICY or its expiry:
+  // in-flight ledgers only hold entries for the four rows above, which are
+  // unchanged, so they still validate.
+  "zai-org/GLM-5.3-Flash": { input: 150, output: 500, context: 1048576 },
+  "meta-llama/Llama-3.3-70B-Instruct-Turbo": { input: 100, output: 320, context: 131072 },
+  "deepseek-ai/DeepSeek-V4-Flash-0731": { input: 60, output: 180, context: 1048576 },
 };
 /** A1 (pricing v5 §7.4): read-only copy of the pinned table above — integer
  *  micro-USD per 1k tokens (= USD per 1M × 1000). Only for the nightly price
