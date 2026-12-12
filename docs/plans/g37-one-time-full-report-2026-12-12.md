@@ -55,7 +55,7 @@ Rủi ro chính: tranh chấp thẻ (phí dispute Stripe ≈ A$25 = ~3 report) �
 | **D32** | **Bỏ report miễn phí**: allowance free mặc định 0 (`FREE_REPORTS_DAILY_CAP` default 0, env vẫn bật lại được). Subscriber dùng quota included như cũ; admin bypass giữ. Report đã giao giữ nguyên. Email vẫn bắt buộc trước khi chạy. | Yêu cầu founder; thay G25-C |
 | **D33** | **Một offer công khai**: chỉ Full. Snapshot rút khỏi offer; Verified A$149 ẩn (`payg_verified_max_open=0`) tới khi có reviewer; Price upgrade không mint. Money Finder full report = **A$9.99** (một mức giá entry). Credits: Full = **10 credits**. Bật `payg_enabled` (D25–D27 đã duyệt 20/10) với giá mới. | Một con số dễ hiểu; tránh Snapshot A$19 > Full A$9.99 |
 | **D34** | **AI routing tiết kiệm nhất đạt chất lượng** (theo eval 12/12): chương có citation = DeepSeek-V3.2 primary (đủ thời gian, không để V4-Flash thắng vì tốc độ: grounding 0,85 vs 0,65); synthesis/tóm tắt = **GLM-5.3-Flash** (quality 0,983, p95 3,1 s) → V3.2; reviewer/judge khác family = **Llama-3.3-70B-Turbo**; extraction = V4-Flash-0731. Từ chối đề xuất Kimi-K2.6 (16/11). | Yêu cầu founder "API DeepInfra phù hợp và tiết kiệm nhất" |
-| **D35** | **Claude cho tóm tắt + review**: bước Claude trong report khách hàng chạy qua **Anthropic API key (commercial terms)** khi `ANTHROPIC_API_KEY` có (Haiku 5.5 ≈ US$0,008/report; Sonnet 5.5 ≈ US$0,16); khi không có key → reviewer DeepInfra khác family (D34). **Claude CLI (gói Max cá nhân) chỉ dùng cho QA nội bộ** (review report mẫu trước go-live, admin), không nằm trong đường sinh report trả tiền. Không bao giờ chặn giao report. | Gói consumer cá nhân không phải giấy phép sản phẩm (credential ghi rõ "personal CLI credential — not a product licence"); founder quyết định có cấp API key không |
+| **D35** (sửa 12/12 theo founder: "dùng model phù hợp, tiết kiệm nhưng chất lượng tóm tắt tốt nhất trên DeepInfra API key đã có") | **Tóm tắt + review chạy hoàn toàn trên DeepInfra**: executive summary = **GLM-5.3-Flash** (eval 12/12: quality 0,983, grounding 0,95, p95 3,1 s, US$0,15/0,50 per 1M) → V3.2 → V4-Flash; reviewer = **Llama-3.3-70B-Turbo** (khác family với writer DeepSeek/GLM). **Không** có đường Anthropic/Claude trong report khách (report scope giữ DeepInfra-only, không lỗ allow-list). **Claude CLI bị gỡ khỏi market research của report khách**; thay bằng Brave (khi còn quota) → DeepInfra đề xuất đối thủ + domain, code fetch trang chủ để xác minh ("website verified" / "AI-identified, unverified"). Claude CLI chỉ dùng cho QA nội bộ. | Gói Max cá nhân không phải giấy phép sản phẩm; DeepInfra rẻ và đo được chất lượng |
 | **D36** | **Email + follow-up**: mọi đường tạo account đã bắt buộc email (xác nhận 12/12). Thêm: checkbox đồng ý nhận liên hệ (không tick sẵn) + lựa chọn quan tâm (demo / nội dung / report / đối tác) ở contact, magic link, Google, review-before-pay; danh sách **express consent** tách khỏi consent giả định trước 25/09; 1 email xác nhận giao dịch cho người vừa yêu cầu demo/liên hệ; hộp thư admin `/admin/leads` để follow-up thủ công. **Không** bật lại cron drip đang PAUSED. | Spam Act 2003 + quyết định tạm dừng email 25/09 |
 
 ---
@@ -78,13 +78,13 @@ Rủi ro chính: tranh chấp thẻ (phí dispute Stripe ≈ A$25 = ~3 report) �
 1. **KPI & targets**: bảng KPI (tên, giá trị hiện tại/“chưa có dữ liệu”, mục tiêu 30/60/90 ngày, chiều SVI liên quan, cách đo) sinh theo stage/sector + dữ liệu đầu vào; gắn với kế hoạch 90 ngày.
 2. **So sánh đối thủ**: bảng 3–6 đối thủ/thay thế (tên, định vị, giá nếu công khai, điểm mạnh, điểm yếu, nguồn) — chỉ tên có nguồn hoặc ghi rõ "AI-identified, unverified"; không bịa số.
 3. **Định giá tại thời điểm xem**: trường `valuation.asOf` + dòng "Valued as at <ngày> (AEST)" trên web/PDF/email.
-4. Sửa market research trả `no_facts` từ 27/09 (lỗi extraction bị nuốt ở `market-research.ts:235`) — đối thủ + định giá phụ thuộc mục này.
+4. Gỡ Claude CLI khỏi market search; Brave → DeepInfra đề xuất đối thủ + xác minh trang chủ bằng fetch. Sửa market research trả `no_facts` từ 27/09 (lỗi extraction bị nuốt ở `market-research.ts:235`) — đối thủ + định giá phụ thuộc mục này.
 5. Render ở web (ReportV2), PDF (`tbr-pdf.tsx`), tier projection; test schema + render.
 
 ### Lane C — AI routing + reviewer (agent C)
 
 1. Admit GLM-5.3-Flash, Llama-3.3-70B-Turbo, V4-Flash-0731 vào `report-admitted-models.ts` / policy (D34); ladder synthesis GLM → V3.2 → V4-Flash; chương: V3.2 primary với cửa sổ thời gian đủ (`pipeline-timeouts.ts`, `model-throughput.ts`), báo cáo tỷ lệ section theo model.
-2. Bước **summary + reviewer** mới `report-pipeline/claude-review.ts`: Anthropic API key nếu có → nếu không, Llama-3.3-70B-Turbo; reviewer chỉ trả flag JSON (uncited / contradiction / number_mismatch) đã được code kiểm, chỉ đánh dấu "unverified" hoặc cắt, không viết lại; timeout → giữ audit DeepInfra; không chặn giao.
+2. Bước **summary + reviewer** mới `report-pipeline/report-reviewer.ts`: DeepInfra Llama-3.3-70B-Turbo (D35 sửa — không có đường Anthropic); reviewer chỉ trả flag JSON (uncited / contradiction / number_mismatch) đã được code kiểm, chỉ đánh dấu "unverified" hoặc cắt, không viết lại; timeout → giữ audit DeepInfra; không chặn giao.
 3. `ai_runs` ghi provider:model thật; cảnh báo trần chi DeepInfra từ 70 %; từ chối proposal Kimi; `anthropic-tier.ts` → claude-haiku-5-5 / claude-sonnet-5-5; sync-prices bỏ alert model không được phép.
 
 ### Lane D — Email, consent, follow-up (agent D)
@@ -111,6 +111,6 @@ Mint live Stripe Price (`mint-payg-v5.mjs --mode live --confirm-live`, founder y
 ## 5. Việc chỉ founder làm được
 
 1. Nâng trần chi DeepInfra (US$20/chu kỳ) hoặc bật auto top-up — trước khi quảng bá.
-2. (Tuỳ chọn) cấp `ANTHROPIC_API_KEY` để bước tóm tắt/review dùng Claude trong report khách hàng (D35); quyết định có giữ Claude CLI web search hiện đang chạy trong market research của report khách hàng.
+2. (Tuỳ chọn) nạp quota Brave Search (thẻ trong Brave dashboard) để market research có nguồn web thật thay vì chỉ xác minh trang chủ đối thủ.
 3. Mua 1 report thật A$9.99 bằng thẻ (canary end-to-end) rồi refund trong Stripe Dashboard nếu muốn.
 4. Chốt D31 sau 50 đơn / 13/02/2027.
