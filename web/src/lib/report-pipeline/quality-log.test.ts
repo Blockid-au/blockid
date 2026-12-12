@@ -111,8 +111,10 @@ describe("buildTbrQualityRow", () => {
       "deepinfra:deepseek-ai/DeepSeek-V4-Flash": { sections: 1, grounded: 0 },
       unknown: { sections: 1, grounded: 1 },
     });
+    // G37 D34: every written section counted per model (audited or not)
+    expect(r.sectionsByModel).toEqual({ "deepinfra:deepseek-ai/DeepSeek-V3.2": 2, "deepinfra:deepseek-ai/DeepSeek-V4-Flash": 1 });
     // a run with no report still writes the (empty) attribution when asked
-    expect(buildTbrQualityRow({ projectId: null, snapshotId: null, tier: "standard", report: null, calls: 0, costUsd: 0, durationMs: 0, sviVersion: "2.2.0", sectionModels: {} })).toMatchObject({ sections: [], groundedByModel: {} });
+    expect(buildTbrQualityRow({ projectId: null, snapshotId: null, tier: "standard", report: null, calls: 0, costUsd: 0, durationMs: 0, sviVersion: "2.2.0", sectionModels: {} })).toMatchObject({ sections: [], groundedByModel: {}, sectionsByModel: {} });
   });
 
   it("degrades to zeros without a ReportV2 (never throws), clamps negatives, and 'anonymous' without a project", () => {
