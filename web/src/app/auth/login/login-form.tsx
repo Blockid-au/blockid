@@ -44,17 +44,38 @@ export interface FollowUpState {
   interest: FollowUpInterest;
 }
 
-/** `/api/auth/google/start?next=…[&follow_up=1&interest=…]` — the server-side OAuth redirect flow. */
-export function googleRedirectHref(nextUrl: string | null, followUp?: FollowUpState | null): string {
+/**
+ * `/api/auth/google/start?next=…[&follow_up=<nonce>&interest=…]` — the
+ * server-side OAuth redirect flow. G37 F2-2: the follow-up rides only with
+ * the nonce /api/auth/google/follow-up just set as an HttpOnly cookie; the
+ * start route ignores it otherwise.
+ */
+export function googleRedirectHref(nextUrl: string | null, followUp?: FollowUpState | null, nonce?: string | null): string {
   const parts: string[] = [];
   if (nextUrl) parts.push(`next=${encodeURIComponent(nextUrl)}`);
-  if (followUp?.consent) parts.push("follow_up=1", `interest=${encodeURIComponent(followUp.interest)}`);
+  if (followUp?.consent && nonce) parts.push(`follow_up=${encodeURIComponent(nonce)}`, `interest=${encodeURIComponent(followUp.interest)}`);
   return parts.length ? `${GOOGLE_START_PATH}?${parts.join("&")}` : GOOGLE_START_PATH;
 }
 
-/** Body field for /api/auth/google and /api/auth/request — only sent when ticked. */
-export function followUpBody(f: FollowUpState): { followUp?: { consent: true; interest: FollowUpInterest } } {
-  return f.consent ? { followUp: { consent: true, interest: f.interest } } : {};
+/** Body field for /api/auth/google and /api/auth/request — only sent when ticked (the Google pop-up adds the nonce). */
+export function followUpBody(
+  f: FollowUpState,
+  nonce?: string | null,
+): { followUp?: { consent: true; interest: FollowUpInterest; nonce?: string } } {
+  if (!f.consent) return {};
+  return { followUp: { consent: true, interest: f.interest, ...(nonce ? { nonce } : {}) } };
+}
+
+/** G37 F2-2 — ask the server for the HttpOnly follow-up nonce cookie. Null on any failure (→ no consent, sign-in still works). */
+export async function fetchGoogleFollowUpNonce(): Promise<string | null> {
+  try {
+    const res = await fetch("/api/auth/google/follow-up", { method: "POST", credentials: "same-origin" });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => ({}))) as { nonce?: unknown };
+    return typeof data.nonce === "string" && data.nonce ? data.nonce : null;
+  } catch {
+    return null;
+  }
 }
 
 function FollowUpBox({ value, onChange }: { value: FollowUpState; onChange: (v: FollowUpState) => void }) {
@@ -163,12 +184,14 @@ function GoogleSignIn({
         fail("gis", "no_credential");
         return;
       }
+      const choice = followUpRef.current;
+      const nonce = choice.consent ? await fetchGoogleFollowUpNonce() : null;
       let res: Response;
       try {
         res = await fetch("/api/auth/google", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ credential: response.credential, ...followUpBody(followUpRef.current) }),
+          body: JSON.stringify({ credential: response.credential, ...followUpBody(choice, nonce) }),
         });
       } catch (err) {
         fail("gis", "network", err instanceof Error ? err.message : err);
@@ -300,7 +323,15 @@ function GoogleSignIn({
       <a
         href={redirectHref}
         data-testid="google-redirect-button"
-        onClick={() => trackEvent("login_google_start", { flow: "redirect" })}
+        onClick={(e) => {
+          trackEvent("login_google_start", { flow: "redirect" });
+          // G37 F2-2 — ticked box: get the HttpOnly nonce first, then go.
+          if (!followUp.consent) return;
+          e.preventDefault();
+          void fetchGoogleFollowUpNonce().then((nonce) => {
+            window.location.href = googleRedirectHref(nextUrl, followUp, nonce);
+          });
+        }}
         className={`w-full flex items-center justify-center gap-2 h-11 rounded-lg border text-sm font-medium cursor-pointer transition-colors ${
           redirectPrimary
             ? "border-brand-500 bg-brand-50 text-brand-700 hover:bg-brand-100"

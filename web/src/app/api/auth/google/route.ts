@@ -5,7 +5,13 @@ import {
   logGoogleAuthFailure,
   verifyGoogleIdToken,
 } from "@/lib/auth/google-login";
-import { parseFollowUp, recordSignInFollowUp } from "@/lib/auth/follow-up-consent";
+import {
+  GOOGLE_FOLLOW_UP_COOKIE,
+  cookieFromRequest,
+  googleFollowUpCookieOptions,
+  googlePopupFollowUp,
+  recordSignInFollowUp,
+} from "@/lib/auth/follow-up-consent";
 
 // POST /api/auth/google
 // Body: { credential } — the Google ID token from Sign In With Google (GIS).
@@ -54,19 +60,25 @@ async function POST_handler(request: Request) {
     );
   }
 
-  // G37 D36 — the optional "Keep me posted" box, read only after the token
-  // verified and the session exists.
-  const followUp = parseFollowUp(rawFollowUp);
+  // G37 D36 / F2-2 — the optional "Keep me posted" box, read only after the
+  // token verified and the session exists, and only when `followUp.nonce`
+  // equals the HttpOnly SameSite=Strict cookie /api/auth/google/follow-up set
+  // on this browser (a body alone is never enough).
+  const cookieNonce = cookieFromRequest(request, GOOGLE_FOLLOW_UP_COOKIE);
+  const followUp = googlePopupFollowUp(rawFollowUp, cookieNonce);
   if (followUp) {
     await recordSignInFollowUp({ user: done.user, method: "google", choice: followUp, request });
   }
 
-  return NextResponse.json({
+  const res = NextResponse.json({
     ok: true,
     user: done.user,
     redirect: done.redirect,
     ...(done.isAdmin ? { isAdmin: true } : {}),
   });
+  // Single-use nonce.
+  if (cookieNonce) res.cookies.set({ ...googleFollowUpCookieOptions(), value: "", maxAge: 0 });
+  return res;
 }
 
 export const dynamic = "force-dynamic";
