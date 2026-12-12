@@ -185,8 +185,10 @@ export type PriceLang = "en" | "vi";
  */
 export function solutionPriceTokens(
   view: PaygView = PAYG_OFF_VIEW,
-  lang: PriceLang = "en",
+  // Kept for callers; G37 prices both languages the same (no "from").
+  _lang: PriceLang = "en",
 ): Readonly<Record<string, string>> {
+  void _lang;
   if (!view.enabled) return SOLUTION_PRICE_TOKENS;
   return {
     ...SOLUTION_PRICE_TOKENS,

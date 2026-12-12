@@ -26,7 +26,6 @@ export function validateGuestDescription(raw: unknown): DescriptionCheck {
     return { ok: false, reason: "description_required", message: "Describe the business you want the report on." };
   }
   // Control characters (except tab / newline) never belong in a description.
-  // eslint-disable-next-line no-control-regex
   const value = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim();
   if (value.length > GUEST_DESCRIPTION_MAX_CHARS) {
     return {

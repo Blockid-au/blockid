@@ -346,7 +346,7 @@ async function redeemPaygTier(user: RedeemUser, body: RedeemBody, businessId: st
     );
   }
   const sku = PAYG_SKUS[reportSkuForTier(tier)];
-  const featureKey = tier === "snapshot" ? "report_snapshot" : tier === "full" ? "report_full" : null;
+  const featureKey = tier === "full" ? "report_full" : null;
   const credits = featureKey ? FEATURE_COSTS[featureKey] : undefined;
   if (!featureKey || sku.creditCost === null || typeof credits !== "number" || credits <= 0) {
     return NextResponse.json(

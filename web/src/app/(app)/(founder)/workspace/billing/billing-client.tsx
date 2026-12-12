@@ -71,8 +71,8 @@ interface BillingClientProps {
    * packs read "N credits" + the pack price only. Omitted → OFF (today).
    */
   paygEnabled?: boolean;
-  /** Snapshot display price ("A$19") for the Free plan's PAYG bullet when ON; catalogue fallback. */
-  paygSnapshotLabel?: string;
+  /** G37: Full Business Report display price ("A$9.99") for the Free plan's PAYG bullet when ON; catalogue fallback. */
+  paygFullLabel?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -130,10 +130,10 @@ export function BillingClient({
   subscription,
   subscriptionPlanLabel = null,
   paygEnabled = false,
-  paygSnapshotLabel = PAYG_ON_VIEW.snapshot,
+  paygFullLabel = PAYG_ON_VIEW.full,
 }: BillingClientProps) {
   // G35 P5: the Free plan's "pay-as-you-go" bullet follows the switch.
-  const featureView = { enabled: paygEnabled, snapshot: paygSnapshotLabel };
+  const featureView = { enabled: paygEnabled, full: paygFullLabel };
   const [loadingAction, setLoadingAction] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [showDowngradeConfirm, setShowDowngradeConfirm] = React.useState<
