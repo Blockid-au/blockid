@@ -115,7 +115,9 @@ async function POST_handler(request: Request) {
   });
 
   const now = new Date().toISOString();
-  const { consent_nonce: _spent, ...rest } = p;
+  // The nonce is spent: the link cannot be replayed.
+  const rest: Record<string, unknown> = { ...p };
+  delete rest.consent_nonce;
   const payload = {
     ...rest,
     consent: true,
