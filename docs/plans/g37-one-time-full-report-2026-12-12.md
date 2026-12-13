@@ -1,6 +1,6 @@
 # G37 — Full Business Report trả tiền một lần (A$9.99) thay report miễn phí + AI routing tiết kiệm + email follow-up
 
-**Ngày:** 12/12/2026 · **Owner quyết định:** founder · **Trạng thái:** **LIVE 13/12/2026** — `payg_enabled` ON 08:50 UTC; deploy `982a9e131` → `675535ca2` (+ đợt 3 UI/UX + security, xem §6). Stripe live: `report_full` `price_1Ulz8BJ7OAnXQ9sVDup6wUzE`, `report_funding` `price_1Ulz8BJ7OAnXQ9sViM94Ww2Q` (999¢ AUD GST incl.).
+**Ngày:** 12/12/2026 · **Owner quyết định:** founder · **Trạng thái:** **LIVE 13/12/2026** — `payg_enabled` ON 08:50 UTC; deploy `982a9e131` → `675535ca2` → `8ddbd2c92` → **`ad2d41a76`** (xem §6). Stripe live: `report_full` `price_1Ulz8BJ7OAnXQ9sVDup6wUzE`, `report_funding` `price_1Ulz8BJ7OAnXQ9sViM94Ww2Q` (999¢ AUD GST incl.).
 **Hợp nhất:** SOT §12.16 (G37), §1 goal-table, §17 change log; **sửa đổi** G35 [pricing-v5-plan.md](../pricing-v5-plan.md) (D25–D27: giá Full, Snapshot, Money Finder) và quy tắc "2 report đầu miễn phí" của G25-C (founder 21/09). Ràng buộc giữ nguyên: review-before-pay (G25-D), email marketing tạm dừng (25/09), không coupon/pilot (G25), report-scoped AI chỉ DeepInfra (G30), một ledger `report_orders` (G35).
 
 **Yêu cầu founder (12/12, nguyên văn rút gọn):** review biz model; đề xuất giá one-time full report để kiếm tiền nhanh mà không chờ đối tác cân nhắc subscription; **thay report miễn phí bằng report full trả tiền 1 lần** (ví dụ A$9.99, 10–25 trang tuỳ mức đầy đủ của mô tả); report đúng format BlockID: 8 dimension, rủi ro, next step, target, KPI, định giá cụ thể tại thời điểm xem, so sánh đối thủ; email report khi xong + báo thời gian chờ ước lượng; Stripe đồng bộ để thanh toán ngay; agent kiểm tra AI agents dùng API DeepInfra phù hợp + tiết kiệm nhất kết hợp Claude để tóm tắt + review; đăng ký phải có email để trao đổi/follow-up user muốn xem thêm hoặc demo; triển khai tự động, test, review UI/UX, unit test, go live.
@@ -132,6 +132,9 @@ Mint live Stripe Price (`mint-payg-v5.mjs --mode live --confirm-live`, founder y
 | qa:live | 303 pass / 6 fail (đều là spec cũ theo A$3/A$19/5-pack/redeem thiếu tier) → sửa spec |
 | UI/UX review production | 5 P1 (email không mang sang dialog, "Add more detail" xoá mô tả, focus dialog, 3 ô consent, "free" còn sót) + P2 mobile/pricing/login → sửa `4800ace24`; PPTX bị chặn trước Pay `20e5050a7` |
 | Bảo mật dependency | zod 4.6.7, undici 6.29.2, ws 8.23.2 (override). Còn lại không nằm trên đường request: Remotion (công cụ video), chuỗi puppeteer/basic-ftp (không dùng ftp://), cross-spawn (chỉ Windows) → lane riêng |
+| Deploy 3 / 4 | `8ddbd2c92` (UI/UX fix + security deps) · `ad2d41a76` (banner consent nhường chỗ cho modal — từng che nút Pay; spec advisor) |
+| qa:live cuối | **307 pass / 2 fail** — 2 fail là CSP inline-script race trên `/funding`, `/funding/grants` ngay sau deploy (đã biết từ G36); probe lại sau regenerate: 0 lỗi console |
+| Hiệu năng | TTFB 0,08–0,32 s các trang chính; `report-order-drain` + paid sweep < 1 s/lần |
 | Hệ thống | disk `/` 23 % `/data` 26 %, load < 1, 7 unit origin cũ reset, 5 worktree đã merge được dọn |
 
 Còn mở: hỗ trợ PPTX cho report trả phí (upload route + runner); bump Remotion đồng bộ; quyết định nhãn AEDT/AEST; webhook handler khác vẫn ack retry như duplicate (có sẵn từ trước).
