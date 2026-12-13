@@ -66,6 +66,8 @@ export function ContactForm() {
   const [errorMsg, setErrorMsg] = React.useState("");
   const [fieldErrors, setFieldErrors] = React.useState<FieldErrors>({});
   const [sentInterest, setSentInterest] = React.useState<FollowUpInterest>("other");
+  // G37 F2-1 — the box was ticked: the confirmation e-mail carries the opt-in button.
+  const [sentConsent, setSentConsent] = React.useState(false);
   const emailRef = React.useRef<HTMLInputElement>(null);
   const messageRef = React.useRef<HTMLTextAreaElement>(null);
 
@@ -106,6 +108,7 @@ export function ContactForm() {
       const data = await res.json();
       if (data.ok) {
         setSentInterest(interest);
+        setSentConsent(consent);
         setStatus("success");
         setName("");
         setEmail("");
@@ -135,6 +138,7 @@ export function ContactForm() {
           Thanks for reaching out. A person will reply within one business day
           (Sydney time). We have e-mailed you a confirmation
           {sentInterest === "demo" ? " with what to expect and a link to the sample report" : ""}.
+          {sentConsent ? " To get updates, press \u201cYes, keep me posted\u201d in that e-mail \u2014 nothing is sent until you do." : ""}
         </p>
         <button
           type="button"
@@ -272,7 +276,7 @@ export function ContactForm() {
         </label>
       </div>
       <p className="text-xs text-muted">
-        We reply to your request either way — the box only covers follow-up after that.
+        We reply to your request either way — the box only covers follow-up after that, and only once you confirm it from the e-mail we send.
       </p>
       {errorMsg && (
         <p className="text-sm text-bear" role="alert">{errorMsg}</p>

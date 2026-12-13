@@ -62,7 +62,6 @@ export const LEGACY_PRICE_ALLOWLIST: Readonly<Record<string, LegacyPriceEntry>> 
   "src/lib/ab-pricing.ts": { kind: "legacy-catalogue", note: "retired A/B arms (active:false) kept so historic assignments resolve" },
 
   // ── internal (not customer copy) ─────────────────────────────────────────
-  "src/lib/privacy/erasure-map.ts": { kind: "internal", note: "erasure note describing the legacy guest_analyses rows" },
   "src/lib/reseller/gst-reconciliation-delta.ts": { kind: "internal", note: "ops e-mail: the one-dollar GST reconciliation tolerance (not a price)" },
 
   // ── assets ───────────────────────────────────────────────────────────────

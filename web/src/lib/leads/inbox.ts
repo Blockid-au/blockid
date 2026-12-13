@@ -9,6 +9,7 @@
 import "server-only";
 import { classifyCommercialConsent, commercialConsentFacts, type CommercialConsentFacts } from "@/lib/email-sends";
 import { isMissingColumnError } from "./store";
+import { isPendingConsentMethod } from "./contact-consent-token";
 import {
   isTestLead,
   normaliseInterest,
@@ -64,7 +65,7 @@ function str(v: unknown, max = 4000): string | null {
 function consentFor(
   email: string,
   facts: Map<string, CommercialConsentFacts>,
-  rowExpress: { at: string | null; detail: string | null },
+  rowExpress: { at: string | null; detail: string | null; pending?: boolean },
 ): { consent: InboxConsent; detail: string | null } {
   const f = facts.get(email.trim().toLowerCase()) ?? {};
   const expressAt = rowExpress.at ?? f.expressConsentAt ?? null;
@@ -78,6 +79,8 @@ function consentFor(
     detail = "account before 25/09/2026 (inferred)";
   } else if (f.optedOut) {
     detail = "unsubscribed / suppressed";
+  } else if (rowExpress.pending) {
+    detail = "requested — awaiting e-mail confirmation";
   }
   return { consent, detail };
 }
@@ -164,10 +167,15 @@ export async function loadInbox(sb: InboxClient | null): Promise<InboxResult> {
   for (const r of leadRows) {
     const p = r.payload ?? {};
     const email = (r.email ?? "").trim();
-    const rowConsentAt = r.consent_at ?? (p.consent === true && typeof p.consent_version === "string" ? r.created_at : null);
+    // G37 F2-1 — a contact-form tick is double opt-in: `contact_form_pending`
+    // (column or payload) is never express, whatever else the row says.
+    const pending = isPendingConsentMethod(r.consent_method) || isPendingConsentMethod(p.consent_method);
+    const rowConsentAt = pending
+      ? null
+      : (r.consent_at ?? (p.consent === true && typeof p.consent_version === "string" ? r.created_at : null));
     const rowConsentDetail =
       [r.consent_method ?? str(p.consent_method, 40), str(p.consent_version, 40)].filter(Boolean).join(" · ") || null;
-    const c = consentFor(email, facts, { at: rowConsentAt, detail: rowConsentDetail });
+    const c = consentFor(email, facts, { at: rowConsentAt, detail: rowConsentDetail, pending });
     rows.push({
       key: `leads:${r.id}`,
       table: "leads",

@@ -66,11 +66,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function post(body: unknown, raw = false) {
+function post(body: unknown, raw = false, cookie?: string) {
   return POST(
     new Request("https://0.0.0.0:4001/api/auth/google", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
       body: raw ? (body as string) : JSON.stringify(body),
     }),
   );
@@ -125,8 +125,14 @@ describe("POST /api/auth/google — follow-up consent (G37 D36)", () => {
   });
 
   it("a ticked box is recorded AFTER the sign-in, for the signed-in user, method google", async () => {
-    const res = await post({ credential: "ID.TOKEN", followUp: { consent: true, interest: "partnership" } });
+    const res = await post(
+      { credential: "ID.TOKEN", followUp: { consent: true, interest: "partnership", nonce: "n0nce-abc" } },
+      false,
+      "other=1; blockid_followup_g=n0nce-abc",
+    );
     expect(res.status).toBe(200);
+    // The nonce is single-use: cleared on the response.
+    expect(res.headers.get("set-cookie") ?? "").toMatch(/blockid_followup_g=;/);
     expect(followUp.record).toHaveBeenCalledTimes(1);
     expect(followUp.record.mock.calls[0]![0]).toMatchObject({
       user: { id: "u1", email: "admin@blockid.au" },
@@ -134,6 +140,18 @@ describe("POST /api/auth/google — follow-up consent (G37 D36)", () => {
       choice: { interest: "partnership" },
     });
     expect(auth.setSessionCookie.mock.invocationCallOrder[0]).toBeLessThan(followUp.record.mock.invocationCallOrder[0]!);
+  });
+
+  it("F2-2: a ticked body without the matching nonce cookie records nothing", async () => {
+    // No cookie at all (a cross-site page replaying the body shape).
+    expect((await post({ credential: "ID.TOKEN", followUp: { consent: true, interest: "demo" } })).status).toBe(200);
+    // Body nonce but no cookie.
+    await post({ credential: "ID.TOKEN", followUp: { consent: true, interest: "demo", nonce: "abc" } });
+    // Cookie present, body nonce differs.
+    await post({ credential: "ID.TOKEN", followUp: { consent: true, interest: "demo", nonce: "abd" } }, false, "blockid_followup_g=abc");
+    // Cookie present, body carries none.
+    await post({ credential: "ID.TOKEN", followUp: { consent: true, interest: "demo" } }, false, "blockid_followup_g=abc");
+    expect(followUp.record).not.toHaveBeenCalled();
   });
 
   it("nothing is recorded when the box is unticked or the token fails", async () => {

@@ -6,11 +6,16 @@ import { sendEmail } from "@/lib/email";
 import { sendTelegram } from "@/lib/telegram";
 import { isFoundingPromoActive } from "@/lib/founding-promo";
 import { apiRoute } from "@/lib/audit/api-route";
-import { recordMarketingConsent } from "@/lib/consent";
 import { sendContactConfirmation } from "@/lib/email/contact-confirmation";
 import { FOLLOW_UP_CONSENT_VERSION, normaliseInterest } from "@/lib/email/marketing-consent-copy";
 import { interestFromTopic } from "@/lib/leads/model";
 import { insertLeadWithFallback } from "@/lib/leads/store";
+import {
+  CONTACT_CONSENT_PENDING_METHOD,
+  contactConsentUrl,
+  mintContactConsentToken,
+  newContactConsentNonce,
+} from "@/lib/leads/contact-consent-token";
 
 // QA-3 P1-9 (2026-09-12) — the contact form notified nobody and had no bot
 // defence. Now: a hidden honeypot field (`company_website`) that humans never
@@ -27,6 +32,9 @@ export type ContactTopic = (typeof CONTACT_TOPICS)[number];
 export const ADMIN_INBOX_PATH = "/admin/leads";
 /** G37 D36 — one confirmation per address per window (a bot cannot mail-bomb a stranger through the form). */
 export const CONFIRMATION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** G37 F2-1 — payload keys only the server may write (the contact branch below sets them). */
+const CLIENT_CONSENT_KEYS = ["consent_version", "consent_method", "consent_nonce", "consent_requested", "consent_confirmed_at"] as const;
 
 export function normaliseTopic(raw: unknown): ContactTopic {
   const v = typeof raw === "string" ? raw.trim().toLowerCase() : "";
@@ -53,6 +61,7 @@ export function notifyContactLead(args: {
   message: string;
   ip: string | null;
   interest?: string | null;
+  /** G37 F2-1 — the box was ticked: a REQUEST until the e-mail link is pressed. */
   consent?: boolean;
 }): void {
   const subject = `[Contact · ${args.topic}] ${args.name || args.email}`;
@@ -61,7 +70,7 @@ export function notifyContactLead(args: {
     `📨 *Contact form* — ${args.topic}`,
     `From: ${args.name ? `${args.name} <${args.email}>` : args.email}`,
     args.interest ? `Interest: ${args.interest}` : null,
-    `Follow-up consent: ${args.consent ? "yes (express)" : "no"}`,
+    `Follow-up consent: ${args.consent ? "requested — pending e-mail confirmation" : "no"}`,
     args.ip ? `IP: ${args.ip}` : null,
     "",
     args.message.slice(0, 1500),
@@ -79,7 +88,7 @@ export function notifyContactLead(args: {
   <h1 style="font-size:18px;margin:0 0 12px">${escapeHtml(args.name || args.email)}</h1>
   <p style="margin:0 0 4px"><strong>Email:</strong> <a href="mailto:${escapeHtml(args.email)}">${escapeHtml(args.email)}</a></p>
   ${args.interest ? `<p style="margin:0 0 4px"><strong>Interest:</strong> ${escapeHtml(args.interest)}</p>` : ""}
-  <p style="margin:0 0 4px"><strong>Follow-up consent:</strong> ${args.consent ? "yes (express, form wording " + FOLLOW_UP_CONSENT_VERSION + ")" : "no"}</p>
+  <p style="margin:0 0 4px"><strong>Follow-up consent:</strong> ${args.consent ? "requested (form wording " + FOLLOW_UP_CONSENT_VERSION + ") — pending until they press the link in the confirmation e-mail; not on the express export until then" : "no"}</p>
   ${args.ip ? `<p style="margin:0 0 12px;color:#64748b;font-size:12px">IP: ${escapeHtml(args.ip)}</p>` : ""}
   <pre style="white-space:pre-wrap;font:inherit;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px">${escapeHtml(args.message)}</pre>
   <p style="font-size:12px;color:#64748b;margin-top:16px">Reply directly to the founder. The lead is also listed at <a href="${escapeHtml(inbox)}">${escapeHtml(inbox)}</a>. Internal notification — ${LEGAL_ENTITY.operator}.</p>
@@ -200,13 +209,21 @@ async function POST_handler(request: Request) {
   const topic = normaliseTopic((safePayload as Record<string, unknown>).topic);
   const isContact = source === "contact";
   const p = safePayload as Record<string, unknown>;
-  // G37 D36 — contact / demo form: name, interest, message, and an express
-  // follow-up consent from an UNTICKED box (the client sends `consent: true`
-  // only when it was ticked; anything else is "no").
+  // G37 F2-1 — consent markers are server-written only. A client could
+  // otherwise post `{ consent: true, consent_version: … }` under any source
+  // and land on the admin's express-consent export.
+  for (const k of CLIENT_CONSENT_KEYS) delete p[k];
+  // G37 D36 — contact / demo form: name, interest, message, and a follow-up
+  // consent REQUEST from an UNTICKED box (the client sends `consent: true`
+  // only when it was ticked; anything else is "no"). G37 F2-1: anyone can
+  // type any address here, so a tick is double opt-in — stored as
+  // `contact_form_pending` (no consent_at) and only made express when the
+  // signed link in the confirmation e-mail is pressed (/api/lead/confirm).
   const contactName = clip(p.name, 120).trim();
   const contactMessage = clip(p.message, 4000).trim();
   const interest = isContact ? (normaliseInterest(p.interest) ?? interestFromTopic(topic)) : null;
-  const consentGranted = isContact && (p.consent === true || (body as Record<string, unknown>)?.consent === true);
+  const consentRequested = isContact && (p.consent === true || (body as Record<string, unknown>)?.consent === true);
+  const consentNonce = consentRequested ? newContactConsentNonce() : null;
   if (isContact) {
     if (!contactMessage) {
       return NextResponse.json({ ok: false, error: "Please add a message." }, { status: 400 });
@@ -215,10 +232,14 @@ async function POST_handler(request: Request) {
     p.interest = interest;
     if (contactName) p.name = contactName;
     p.message = contactMessage;
-    // The wording version the box carried — recorded with the grant (or the refusal).
-    p.consent = consentGranted;
-    p.consent_version = consentGranted ? FOLLOW_UP_CONSENT_VERSION : null;
-    p.consent_method = consentGranted ? "contact_form" : null;
+    // Never `consent: true` here — that only follows the e-mail confirmation.
+    // The wording version the box carried is kept with the request.
+    p.consent = false;
+    p.consent_requested = consentRequested;
+    p.consent_version = consentRequested ? FOLLOW_UP_CONSENT_VERSION : null;
+    p.consent_method = consentRequested ? CONTACT_CONSENT_PENDING_METHOD : null;
+    if (consentNonce) p.consent_nonce = consentNonce;
+    else delete p.consent_nonce;
   }
 
   // Zod ceiling check — protects against oversized email/source strings that
@@ -251,8 +272,9 @@ async function POST_handler(request: Request) {
           topic,
           interest,
           status: "new",
-          consent_at: consentGranted ? new Date().toISOString() : null,
-          consent_method: consentGranted ? "contact_form" : null,
+          // Pending until the double opt-in link is pressed.
+          consent_at: null,
+          consent_method: consentRequested ? CONTACT_CONSENT_PENDING_METHOD : null,
         }
       : {};
     const { error } = await insertLeadWithFallback(supabase, base, extra);
@@ -270,18 +292,6 @@ async function POST_handler(request: Request) {
   }
 
   if (isContact) {
-    if (consentGranted) {
-      // Never throws; stamps email_preferences (method contact_form, wording v2).
-      await recordMarketingConsent({
-        email,
-        granted: true,
-        method: "contact_form",
-        version: FOLLOW_UP_CONSENT_VERSION,
-        ip,
-        ua: request.headers.get("user-agent"),
-        detail: { interest, topic },
-      });
-    }
     notifyContactLead({
       email,
       topic,
@@ -289,15 +299,18 @@ async function POST_handler(request: Request) {
       message: contactMessage,
       ip,
       interest,
-      consent: consentGranted,
+      consent: consentRequested,
     });
     if (!confirmAlreadySent) {
       // Transactional: acknowledges the request they just made (allowed while
-      // marketing e-mail is paused). Fire-and-forget; never throws.
+      // marketing e-mail is paused). Fire-and-forget; never throws. F2-1:
+      // generic copy only — nothing the submitter typed goes to this
+      // unverified address — plus the signed double opt-in link when ticked.
+      const token = consentNonce ? mintContactConsentToken(consentNonce) : null;
+      if (consentNonce && !token) console.warn("[blockid:lead] no link secret — follow-up consent stays pending");
       void sendContactConfirmation(email, {
-        name: contactName || null,
         interest: interest ?? "other",
-        message: contactMessage,
+        consentUrl: token ? contactConsentUrl(token) : null,
       });
     }
   }

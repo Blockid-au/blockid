@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/analytics", () => ({ trackEvent: () => {} }));
 
-import { LoginForm, googleRedirectHref } from "./login-form";
+import { LoginForm, followUpBody, googleRedirectHref } from "./login-form";
 import { FOLLOW_UP_CONSENT_LABEL } from "@/lib/email/marketing-consent-copy";
 
 const savedClient = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -121,9 +121,18 @@ describe("LoginForm — marketing consent on register", () => {
 });
 
 describe("G37 D36 — sign-in follow-up box", () => {
-  it("googleRedirectHref adds follow_up + interest only when ticked", () => {
-    expect(googleRedirectHref(null, { consent: false, interest: "demo" })).toBe("/api/auth/google/start");
-    expect(googleRedirectHref("/x", { consent: true, interest: "report" })).toBe("/api/auth/google/start?next=%2Fx&follow_up=1&interest=report");
+  it("googleRedirectHref adds follow_up=<nonce> + interest only when ticked AND a nonce was minted (F2-2)", () => {
+    expect(googleRedirectHref(null, { consent: false, interest: "demo" }, "n1")).toBe("/api/auth/google/start");
+    expect(googleRedirectHref("/x", { consent: true, interest: "report" })).toBe("/api/auth/google/start?next=%2Fx");
+    expect(googleRedirectHref("/x", { consent: true, interest: "report" }, "n-1_x")).toBe(
+      "/api/auth/google/start?next=%2Fx&follow_up=n-1_x&interest=report",
+    );
+  });
+
+  it("followUpBody carries the nonce only when given", () => {
+    expect(followUpBody({ consent: false, interest: "demo" }, "n")).toEqual({});
+    expect(followUpBody({ consent: true, interest: "demo" })).toEqual({ followUp: { consent: true, interest: "demo" } });
+    expect(followUpBody({ consent: true, interest: "demo" }, "n")).toEqual({ followUp: { consent: true, interest: "demo", nonce: "n" } });
   });
 
   it("the box renders UNTICKED with the v2 wording, and the redirect link carries no consent by default", () => {

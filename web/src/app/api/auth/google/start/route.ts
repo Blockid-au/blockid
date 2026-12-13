@@ -16,6 +16,11 @@ import { absoluteSiteUrl } from "@/lib/site-url";
 import { safeNextPath } from "@/lib/security/safe-redirect";
 import { normaliseInterest } from "@/lib/email/marketing-consent-copy";
 import {
+  GOOGLE_FOLLOW_UP_COOKIE,
+  followUpNonceMatches,
+  googleFollowUpCookieOptions,
+} from "@/lib/auth/follow-up-consent";
+import {
   buildGoogleAuthorizeUrl,
   createGoogleOAuthState,
   googleOAuthStateCookieOptions,
@@ -44,10 +49,15 @@ export async function GET(request: Request) {
     return backToLogin("not_configured", next);
   }
 
-  // G37 D36 — `?follow_up=1&interest=demo` from the login page's unticked
-  // "Keep me posted" box. Sealed into the state; recorded after sign-in only.
+  // G37 D36 / F2-2 — `?follow_up=<nonce>&interest=demo` from the login
+  // page's unticked "Keep me posted" box. Sealed into the state (recorded
+  // after sign-in only) ONLY when the nonce equals the HttpOnly SameSite=Strict
+  // cookie /api/auth/google/follow-up set on this browser. A crafted
+  // cross-site `?follow_up=1` link carries neither → no consent.
+  const store = await cookies();
+  const followUpParam = searchParams.get("follow_up");
   const followUp =
-    searchParams.get("follow_up") === "1"
+    followUpParam && followUpNonceMatches(store.get(GOOGLE_FOLLOW_UP_COOKIE)?.value, followUpParam)
       ? { interest: normaliseInterest(searchParams.get("interest")) ?? "demo" }
       : null;
   const state = createGoogleOAuthState(next, Date.now(), followUp);
@@ -66,8 +76,9 @@ export async function GET(request: Request) {
     loginHint: loginHint.includes("@") && loginHint.length <= 254 ? loginHint : null,
   });
 
-  const store = await cookies();
   store.set({ ...googleOAuthStateCookieOptions(), value: sealed });
+  // The nonce is single-use: spent once it was offered (matched or not).
+  if (followUpParam) store.set({ ...googleFollowUpCookieOptions(), value: "", maxAge: 0 });
 
   return NextResponse.redirect(authorizeUrl, { status: 302, headers: { "Cache-Control": "no-store" } });
 }

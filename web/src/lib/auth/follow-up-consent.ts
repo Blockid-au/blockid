@@ -13,11 +13,18 @@
 //               somebody who types a stranger's address and ticks the box
 //               cannot opt the stranger in. Another device → no consent
 //               (fail-safe), the sign-in itself still works.
-//   Google      redirect flow: `{ interest }` rides inside the HMAC-sealed
-//               OAuth state cookie (lib/auth/google-oauth.ts), so it is bound
-//               to the CSRF-checked round trip. GIS pop-up: the same-origin
-//               POST /api/auth/google carries `followUp` next to the
-//               credential and it is read after the token verified.
+//   Google      the ticked box first POSTs (same-origin fetch) to
+//               /api/auth/google/follow-up, which sets an HttpOnly,
+//               SameSite=Strict nonce cookie scoped to /api/auth/google and
+//               returns the same nonce. Redirect flow: the login page then
+//               navigates to /api/auth/google/start?follow_up=<nonce>; the
+//               start route seals `{ interest }` into the HMAC-sealed OAuth
+//               state ONLY when that nonce equals the cookie's. GIS pop-up:
+//               the POST /api/auth/google body carries `followUp.nonce`, and
+//               the consent is read after the token verified, again only on a
+//               cookie match. A crafted cross-site link
+//               (`/api/auth/google/start?follow_up=1`) carries no Strict
+//               cookie and no matching nonce → no consent (G37 F2-2).
 //
 // Recording = lib/consent recordMarketingConsent (method magic_link /
 // google, wording FOLLOW_UP_CONSENT_VERSION, interest in detail) + one
@@ -91,6 +98,62 @@ export function followUpFromMagicLink(stored: unknown, cookieNonce: string | nul
   const b = Buffer.from(cookieNonce, "utf8");
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   return { interest };
+}
+
+// ── Google: nonce cookie (G37 F2-2) ─────────────────────────────────────────
+
+export const GOOGLE_FOLLOW_UP_COOKIE = "blockid_followup_g";
+
+export function googleFollowUpCookieOptions(env: Record<string, string | undefined> = process.env) {
+  return {
+    name: GOOGLE_FOLLOW_UP_COOKIE,
+    httpOnly: true as const,
+    // Strict: only ever needed on a same-site navigation / fetch from the
+    // login page; a cross-site link or form never carries it.
+    sameSite: "strict" as const,
+    // Read by /api/auth/google (pop-up POST) and /api/auth/google/start.
+    path: "/api/auth/google",
+    secure: env.NODE_ENV === "production" ? true : (env.NEXT_PUBLIC_SITE_URL?.startsWith("https") ?? false),
+    maxAge: FOLLOW_UP_COOKIE_MAX_AGE_SEC,
+  };
+}
+
+/** Constant-time nonce equality; anything missing or malformed → false. */
+export function followUpNonceMatches(cookieNonce: string | null | undefined, provided: unknown): boolean {
+  if (typeof cookieNonce !== "string" || !cookieNonce || typeof provided !== "string" || !provided) return false;
+  if (provided.length > 128) return false;
+  const a = Buffer.from(cookieNonce, "utf8");
+  const b = Buffer.from(provided, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** One cookie value from a raw `Cookie` header (route handlers that only have the Request). */
+export function cookieFromRequest(request: Request, name: string): string | null {
+  const raw = request.headers.get("cookie");
+  if (!raw) return null;
+  for (const part of raw.split(";")) {
+    const i = part.indexOf("=");
+    if (i < 0) continue;
+    if (part.slice(0, i).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(i + 1).trim());
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * The pop-up's `followUp` field, honoured only when its `nonce` equals the
+ * nonce cookie the same browser got from /api/auth/google/follow-up.
+ */
+export function googlePopupFollowUp(raw: unknown, cookieNonce: string | null | undefined): FollowUpChoice | null {
+  const choice = parseFollowUp(raw);
+  if (!choice) return null;
+  const nonce = (raw as { nonce?: unknown }).nonce;
+  return followUpNonceMatches(cookieNonce, nonce) ? choice : null;
 }
 
 function clientIp(headers: Headers): string | null {

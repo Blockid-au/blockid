@@ -492,16 +492,122 @@ export function homepageIdentity(html: string): { title: string; ogSiteName: str
 }
 
 const LEGAL_SUFFIX = /\b(?:pty|ltd|limited|inc|incorporated|llc|corp|corporation|co|company|group|holdings|plc|gmbh|ag|sa|australia|au)\b\.?/gi;
-const brandKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(LEGAL_SUFFIX, " ").replace(/\.(?:com|net|org|io|ai|co)(?:\.[a-z]{2})?\b/g, " ").replace(/[^a-z0-9]+/g, "");
 
-/** Which identity field writes the brand (compact, case- and suffix-insensitive); null when none does. */
+/**
+ * G37 F2-5 — brand / field tokens: NFKC, lower-case, legal suffixes and a
+ * trailing web TLD dropped, split on anything that is not a letter or digit.
+ */
+function brandTokens(s: string): string[] {
+  return s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(LEGAL_SUFFIX, " ")
+    .replace(/\.(?:com|net|org|io|ai|co)(?:\.[a-z]{2})?\b/g, " ")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+}
+
+/**
+ * True when the brand appears in the field as WHOLE tokens: some contiguous
+ * run of the field's tokens spells the brand exactly ("Pay Pal" ≡ "PayPal",
+ * "Xero | Accounting" has "Xero") — never as a substring of a longer word
+ * ("Lend" is not in "Lendlease", "Zip" is not in "Zipline").
+ */
+function tokensSpell(field: string[], compact: string): boolean {
+  for (let i = 0; i < field.length; i++) {
+    let acc = "";
+    for (let j = i; j < field.length && acc.length < compact.length; j++) {
+      acc += field[j];
+      if (acc === compact) return true;
+    }
+  }
+  return false;
+}
+
+/** Which identity field writes the brand (whole tokens, case- and suffix-insensitive); null when none does. */
 export function brandMatch(name: string, id: { title: string; ogSiteName: string; h1: string }): "title" | "og_site_name" | "h1" | null {
   // "Square (Block)" → "Square (Block)" or "Square"; a parenthetical alone never verifies.
-  const keys = [...new Set([name, name.replace(/\([^)]*\)/g, " ")].map(brandKey))].filter((k) => k.length >= 3);
+  const keys = [...new Set([name, name.replace(/\([^)]*\)/g, " ")].map((v) => brandTokens(v).join("")))].filter((k) => k.length >= 3);
   if (!keys.length) return null;
-  const has = (field: string) => { const f = brandKey(field); return keys.some((k) => f.includes(k)); };
+  const has = (field: string) => {
+    const f = brandTokens(field);
+    return keys.some((k) => tokensSpell(f, k));
+  };
   if (has(id.ogSiteName)) return "og_site_name";
   if (has(id.title)) return "title";
   if (has(id.h1)) return "h1";
+  return null;
+}
+
+// ── G37 F2-5 — parked / for-sale pages and cross-site redirects ─────────────
+
+/** Two-label public suffixes under a ccTLD (com.au, co.uk, co.nz, org.au …) — enough for registrable-site equality. */
+const CC_SECOND_LEVEL = new Set(["com", "net", "org", "edu", "gov", "co", "ac", "id", "asn", "ltd", "plc", "me", "nom", "or", "ne", "gen", "firm", "info", "sch", "biz", "mil"]);
+
+/** The registrable site of a host ("www.shop.acme.com.au" → "acme.com.au"); null for junk. */
+export function registrableSite(hostOrUrl: string | null | undefined): string | null {
+  if (typeof hostOrUrl !== "string" || !hostOrUrl.trim()) return null;
+  let host = hostOrUrl.trim().toLowerCase();
+  if (/^https?:\/\//.test(host)) {
+    try {
+      host = new URL(host).hostname.toLowerCase();
+    } catch {
+      return null;
+    }
+  }
+  const labels = host.replace(/\.$/, "").split(".").filter(Boolean);
+  if (labels.length < 2 || isIP(host)) return null;
+  const tld = labels[labels.length - 1]!;
+  const sld = labels[labels.length - 2]!;
+  const n = tld.length === 2 && CC_SECOND_LEVEL.has(sld) && labels.length >= 3 ? 3 : 2;
+  return labels.slice(-n).join(".");
+}
+
+/** Same registrable site (a redirect from acme.com to www.acme.com is fine; to another domain is not). */
+export function sameRegistrableSite(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = registrableSite(a);
+  return x !== null && x === registrableSite(b);
+}
+
+const PARKED_TEXT_RE =
+  /\bdomain\b[^.\n]{0,80}?\b(?:is|may\s+be)\s+(?:for\s+sale|available\s+for\s+(?:sale|purchase))\b|\b[a-z0-9-]+\.[a-z]{2,}(?:\.[a-z]{2})?\s+(?:is|may\s+be)\s+for\s+sale\b|\bbuy\s+(?:this|the)\s+domain\b|\bdomain\s+(?:name\s+)?(?:is\s+)?for\s+sale\b|\bmake\s+(?:an\s+)?offer\s+(?:on|for)\s+this\s+domain\b|\b(?:this\s+)?domain\s+(?:is\s+)?parked\b|\bparked\s+(?:free|domain|page)\b|\bdomain\s+parking\b|\binquire\s+about\s+this\s+domain\b|\bget\s+this\s+domain\b|\bthis\s+(?:web)?page\s+is\s+parked\b/i;
+
+const PARKING_PROVIDER_RE =
+  /(?:^|[^a-z0-9-])(?:sedo(?:parking)?\.com|sedo\.de|dan\.com|afternic\.com|hugedomains\.com|bodis\.com|parkingcrew\.net|above\.com|parklogic\.com|undeveloped\.com|buydomains\.com|brandbucket\.com|squadhelp\.com|domainmarket\.com|uniregistry\.com|namebright\.com|parking\.namecheap\.com|wsimg\.com\/parking-lander|forsale\.godaddy\.com|godaddy\.com\/forsale|domains\.atom\.com|parkingpage\.namecheap\.com|sav\.com\/(?:domain|buy))/i;
+
+function visibleText(html: string): string {
+  return decodeHtml(
+    html
+      .slice(0, 200_000)
+      .replace(/<head\b[\s\S]*?<\/head>/i, " ")
+      .replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " "),
+  );
+}
+
+function metaDescription(html: string): string {
+  const tag = html.slice(0, 200_000).match(/<meta\b[^>]*name\s*=\s*["']description["'][^>]*>/i)?.[0] ?? "";
+  return decodeHtml(tag.match(/content\s*=\s*["']([^"']*)["']/i)?.[1] ?? "");
+}
+
+export type ParkedReason = "for_sale_text" | "parking_provider" | "near_empty";
+
+/**
+ * Why a fetched "homepage" is not a company's site: domain-for-sale /
+ * parking copy, a parking provider's assets or host, or a near-empty page
+ * (no body text and no identity beyond the domain name itself). Null = looks
+ * like a real site.
+ */
+export function parkedPageReason(html: string, host?: string | null): ParkedReason | null {
+  const id = homepageIdentity(html);
+  const body = visibleText(html);
+  const desc = metaDescription(html);
+  if (PARKED_TEXT_RE.test(`${id.title}\n${id.h1}\n${desc}\n${body}`)) return "for_sale_text";
+  if (PARKING_PROVIDER_RE.test(html.slice(0, 200_000)) || (host && PARKING_PROVIDER_RE.test(` ${host}`))) return "parking_provider";
+  // Near-empty: hardly any body text AND nothing identifying beyond the bare domain.
+  const domainTokens = new Set(host ? brandTokens(host.replace(/^www\./, "")) : []);
+  const identity = brandTokens([id.title, id.ogSiteName, id.h1, desc].join(" "))
+    .filter((t) => !domainTokens.has(t) && !["www", "com", "net", "org", "au", "home", "index", "welcome"].includes(t))
+    .join("");
+  if (body.replace(/\s+/g, "").length < 40 && identity.length < 12) return "near_empty";
   return null;
 }

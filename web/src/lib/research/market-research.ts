@@ -27,7 +27,7 @@ import {
   type MarketResearchResult, type MarketResearchRetrieval, type MarketResearchSource,
 } from "./market-research-contract";
 import {
-  EXTRACTION_SYSTEM, KNOWLEDGE_SYSTEM, brandMatch, estimateExtractionCostUsd, extractionUserPrompt, fetchableCandidate, homepageIdentity, knowledgeUserPrompt, parseJsonObject, parseKnowledge,
+  EXTRACTION_SYSTEM, KNOWLEDGE_SYSTEM, brandMatch, parkedPageReason, sameRegistrableSite, websiteHostOf, estimateExtractionCostUsd, extractionUserPrompt, fetchableCandidate, homepageIdentity, knowledgeUserPrompt, parseJsonObject, parseKnowledge,
   planMarketQueries, publicScopeFor, rankSources, selectPassages, verifyExtraction, type MarketResearchInput, type PlannedQuery, type PublicScope, type SearchHit,
 } from "./market-research-core";
 import type { KnowledgeCompetitor } from "./market-research-contract";
@@ -315,6 +315,11 @@ async function knowledgePath(
       // Cite exactly the page that was read (a redirect only to another fetchable public page).
       const url = page.finalUrl && page.finalUrl !== c.homepage ? fetchableCandidate(page.finalUrl) : c.homepage;
       if (!url) return unverified;
+      // G37 F2-5 — a redirect to another site (a marketplace, a parking
+      // provider, the brand's buyer) is not the proposed homepage, and a
+      // parked / for-sale / near-empty page is not a company's site.
+      if (!sameRegistrableSite(c.homepage, url)) return unverified;
+      if (parkedPageReason(page.body, websiteHostOf(url))) return unverified;
       const matchedOn = brandMatch(c.name, homepageIdentity(page.body));
       return matchedOn ? { ...unverified, homepage: url, verified: true, matchedOn } : unverified;
     } catch { return unverified; }

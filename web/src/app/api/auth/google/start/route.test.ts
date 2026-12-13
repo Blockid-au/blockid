@@ -7,10 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openGoogleOAuthState, pkceChallenge } from "@/lib/auth/google-oauth";
 
 type SetCookie = { name: string; value: string } & Record<string, unknown>;
-const jar = vi.hoisted(() => ({ set: [] as SetCookie[] }));
+const jar = vi.hoisted(() => ({ set: [] as SetCookie[], have: {} as Record<string, string> }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
-    get: () => undefined,
+    get: (name: string) => (name in jar.have ? { name, value: jar.have[name] } : undefined),
     set: (c: SetCookie) => {
       jar.set.push(c);
     },
@@ -29,6 +29,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SITE_URL = "https://blockid.au";
   delete process.env.GOOGLE_OAUTH_STATE_SECRET;
   jar.set.length = 0;
+  jar.have = {};
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -76,6 +77,37 @@ describe("GET /api/auth/google/start", () => {
     expect(url.searchParams.get("login_hint")).toBe("founder@example.com");
     const opened = openGoogleOAuthState(jar.set[0].value);
     expect(opened.ok && opened.state.next).toBeNull();
+  });
+
+  // G37 F2-2 — the follow-up box only reaches the sealed state with the
+  // HttpOnly SameSite=Strict nonce cookie /api/auth/google/follow-up set.
+  it("cross-site GET with ?follow_up=1 (no nonce cookie) → no consent sealed", async () => {
+    const res = await run("?follow_up=1&interest=demo");
+    expect(res.status).toBe(302);
+    const state = jar.set.find((c) => c.name === "blockid_google_oauth")!;
+    const opened = openGoogleOAuthState(state.value);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    expect(opened.state.followUp ?? null).toBeNull();
+  });
+
+  it("a stale nonce cookie still needs the matching nonce in the URL (follow_up=1 is not enough)", async () => {
+    jar.have = { blockid_followup_g: "real-nonce-123" };
+    await run("?follow_up=1&interest=report");
+    const opened = openGoogleOAuthState(jar.set.find((c) => c.name === "blockid_google_oauth")!.value);
+    expect(opened.ok && (opened.state.followUp ?? null)).toBeNull();
+    // The nonce is spent either way.
+    expect(jar.set.find((c) => c.name === "blockid_followup_g")).toMatchObject({ value: "", maxAge: 0 });
+  });
+
+  it("matching nonce cookie + URL nonce → follow-up sealed with the interest, nonce cleared", async () => {
+    jar.have = { blockid_followup_g: "real-nonce-123" };
+    await run("?follow_up=real-nonce-123&interest=report");
+    const opened = openGoogleOAuthState(jar.set.find((c) => c.name === "blockid_google_oauth")!.value);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    expect(opened.state.followUp).toEqual({ interest: "report" });
+    expect(jar.set.find((c) => c.name === "blockid_followup_g")).toMatchObject({ value: "", maxAge: 0, sameSite: "strict", httpOnly: true });
   });
 
   it("ignores a non-email login_hint", async () => {
