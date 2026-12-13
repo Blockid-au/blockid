@@ -68,6 +68,7 @@ import { test, expect } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { anonRequest, evidence, fetchWithSwapRetry, paygEnabled, post } from "./lib/api";
 import catalogue from "../../src/config/pricing/stripe-price-catalogue.json";
+import { isCreditPackForSale } from "../../src/lib/credit-packs";
 
 type CatalogueRow = { plan_id: string; amount_cents: number; interval: string; active: boolean };
 const PRICES = (catalogue as { prices: Record<string, CatalogueRow> }).prices;
@@ -392,15 +393,25 @@ test.describe("Purchase path — evaluator Scout (no spend)", () => {
 });
 
 test.describe("Purchase path — credit packs + Startup Package (review first, intercepted before Stripe)", () => {
-  test("(d) /workspace/billing#credits lists the five packs at the catalogue amounts; each Buy LINKS to the review; the review's Pay posts {amount} to /api/credits", async ({ page, visit, credits }, testInfo) => {
+  test("(d) /workspace/billing#credits lists the packs on sale at the catalogue amounts; each Buy LINKS to the review; the review's Pay posts {amount} to /api/credits", async ({ page, visit, credits, qa }, testInfo) => {
     const before = await credits.snapshot();
+    // D27: the 5-credit pack leaves sale while payg_enabled is on (the same
+    // helper the billing page uses) — 4 packs ON, 5 OFF.
+    const anon = await anonRequest(qa.baseURL);
+    let on = false;
+    try {
+      on = await paygEnabled(anon);
+    } finally {
+      await anon.dispose();
+    }
+    const onSale = [5, 10, 25, 50, 100].filter((n) => isCreditPackForSale(n, on));
     const posted: CapturedPost[] = [];
     await interceptCheckoutRoutes(page, posted);
     await visit("/workspace/billing#credits");
     const packs = page.getByTestId("credit-pack");
-    await expect(packs).toHaveCount(5, { timeout: 30_000 });
+    await expect(packs).toHaveCount(onSale.length, { timeout: 30_000 });
     const seen: Array<{ pack: number; priceCents: number; label: string; href: string | null }> = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < onSale.length; i++) {
       const el = packs.nth(i);
       const pack = Number(await el.getAttribute("data-pack"));
       const priceCents = Number(await el.getAttribute("data-price-cents"));
@@ -408,6 +419,7 @@ test.describe("Purchase path — credit packs + Startup Package (review first, i
       const href = await el.getByTestId("credit-pack-buy").getAttribute("href");
       seen.push({ pack, priceCents, label: label.replace(/\s+/g, " ").trim(), href });
       expect(CREDIT_PACK_CENTS[pack], `pack ${pack} is not in the catalogue`).toBeDefined();
+      expect(pack, `pack ${pack} is listed but not on sale`).toBe(onSale[i]);
       expect(priceCents).toBe(CREDIT_PACK_CENTS[pack]);
       expect(label).toContain(`${aud(CREDIT_PACK_CENTS[pack]!)} inc. GST`);
       // G25-D: Buy is a link to the review step — nothing is posted from Billing.
@@ -416,7 +428,7 @@ test.describe("Purchase path — credit packs + Startup Package (review first, i
     expect(posted).toEqual([]);
 
     // Walk one pack through the review: Pay posts {amount} to /api/credits (aborted).
-    await packs.nth(1).getByTestId("credit-pack-buy").click();
+    await packs.nth(onSale.indexOf(10)).getByTestId("credit-pack-buy").click();
     await page.waitForURL(/\/checkout\/review\?pack=10/, { timeout: 30_000 });
     await expectReviewSummary(page, { name: "10 Credits", cents: CREDIT_PACK_CENTS[10]!, trialDays: null });
     await expect(page.getByTestId("checkout-review-renewal")).toContainText("Australian Consumer Law");
@@ -633,23 +645,31 @@ test.describe("Purchase path — Full Business Report review dialog (no spend)",
       });
       const res = await page.goto("/one-click-report", { waitUntil: "domcontentloaded" });
       expect(res?.status()).toBe(200);
-      const tier = page.getByTestId("one-click-tier");
+      // The form renders twice (hero + final) — every locator is scoped to the hero instance.
+      const tier = page.getByTestId("one-click-tier-hero");
       await expect(tier).toBeVisible({ timeout: 30_000 });
       await expect(tier).toContainText("Full Business Report");
       await expect(tier).toContainText(/A\$\d+(\.\d{2})? inc\. GST, one-off/);
       await expect(page.locator("main")).not.toContainText(/Snapshot|Verified report/);
 
       // The form opens on the pitch upload — switch to the website tab.
-      await page.getByRole("tab", { name: /website URL/i }).click();
-      const urlField = page.getByLabel("Website URL");
-      await urlField.fill("https://example.com");
-      await page.getByLabel("Your email (report is sent here)").fill(qa.email);
-      await page.getByLabel("I agree to receive my report by email.").check();
-      await page.getByRole("button", { name: /Review your order/ }).click();
+      await page.getByTestId("one-click-mode-url-hero").click();
+      await page.locator("#hero-url").fill("https://example.com");
+      await page.locator("#hero-email").fill(qa.email);
+      // G37 UI review: no "I agree to receive my report" box — a Terms line instead.
+      await expect(page.getByTestId("one-click-terms-hero")).toContainText("By paying you agree to the Terms (refunds: clause 3A)");
+      const heroForm = page.locator("form").filter({ has: page.locator("#hero-email") });
+      await heroForm.getByRole("button", { name: /Review your order/ }).click();
 
       const dialog = page.getByTestId("guest-paid-checkout");
       await expect(dialog).toBeVisible({ timeout: 15_000 });
       await expect(dialog).toHaveAttribute("data-payg", "on");
+      // Focus moves into the dialog; the e-mail typed on the form is carried over;
+      // the only checkbox is the optional "Keep me posted".
+      await expect(page.locator("#guest-paid-checkout-title")).toBeFocused();
+      await expect(page.locator("#guest-paid-email")).toHaveValue(qa.email.toLowerCase());
+      await expect(dialog.getByRole("checkbox")).toHaveCount(1);
+      await expect(page.getByTestId("guest-review-terms")).toContainText("By paying you agree to the Terms (refunds: clause 3A)");
       await expect(page.getByTestId("guest-review-product")).toContainText("Full Business Report");
       const price = (await page.getByTestId("guest-review-price").innerText()).trim();
       expect(price).toMatch(/^A\$\d+(\.\d{2})?/);

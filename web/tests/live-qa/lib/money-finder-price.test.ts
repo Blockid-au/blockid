@@ -12,8 +12,8 @@ describe("moneyFinderPriceIn", () => {
   });
 
   it("matches either price with trailing punctuation, a space or an explicit .00", () => {
-    expect(moneyFinderPriceIn("timeline — A$19, or free")).toEqual({ price: "A$19", credits: 19 });
-    expect(moneyFinderPriceIn("Pay A$19 & unlock")).toEqual({ price: "A$19", credits: 19 });
+    expect(moneyFinderPriceIn("timeline — A$9.99, or free")).toEqual({ price: "A$9.99", credits: 10 });
+    expect(moneyFinderPriceIn("Pay A$9.99 & unlock")).toEqual({ price: "A$9.99", credits: 10 });
     expect(moneyFinderPriceIn("costs A$3.")).toEqual({ price: "A$3", credits: 3 });
     expect(moneyFinderPriceIn("A$3.00 inc. GST · one-off")).toEqual({ price: "A$3", credits: 3 });
   });
@@ -25,5 +25,7 @@ describe("moneyFinderPriceIn", () => {
     expect(moneyFinderPriceIn("A$3.50 fee")).toBeNull();
     expect(moneyFinderPriceIn("A$30 off")).toBeNull();
     expect(moneyFinderPriceIn("A$190")).toBeNull();
+    expect(moneyFinderPriceIn("A$9.995")).toBeNull();
+    expect(moneyFinderPriceIn("A$999")).toBeNull();
   });
 });

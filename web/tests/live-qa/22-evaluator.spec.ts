@@ -8,7 +8,8 @@
  * `/workspace/evaluations` for a founder account shows the gate copy.
  */
 import { test, expect } from "./fixtures";
-import { anonRequest, evidence, get, json, post } from "./lib/api";
+import { anonRequest, evidence, get, json, paygEnabled, post } from "./lib/api";
+import { PAYG_SKUS } from "../../src/lib/pricing/v5-payg";
 import { dbAllowed, psql, setAccountType } from "./lib/db";
 
 const LADDER = [
@@ -87,7 +88,13 @@ test.describe("Evaluator registration — up to the card step", () => {
     const page = await ctx.newPage();
     try {
       await page.goto(`${qa.baseURL}/signup?segment=evaluator&plan=investor_angel&trial=1`, { waitUntil: "domcontentloaded" });
-      await expect(page.getByRole("heading", { level: 1 })).toContainText(/A\$3/, { timeout: 30_000 });
+      // G37 D33: the one-off price in the h1 follows the switch — legacy A$3
+      // OFF, the Full Business Report price ON ("… for A$9.99. Track it from A$79 a month.").
+      const anon = await anonRequest(qa.baseURL);
+      const on = await paygEnabled(anon).finally(() => anon.dispose());
+      const fullCents = PAYG_SKUS.report_full.amountCents;
+      const fullPrice = fullCents % 100 === 0 ? `A$${fullCents / 100}` : `A$${(fullCents / 100).toFixed(2)}`;
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(on ? fullPrice : /A\$3(?![\d.])/, { timeout: 30_000 });
       await expect(page.getByTestId("evaluator-trial-line")).toContainText(/7-day free trial · card required/);
       const planSelect = page.locator("select").filter({ hasText: /Scout/ }).first();
       await expect(planSelect).toBeVisible();

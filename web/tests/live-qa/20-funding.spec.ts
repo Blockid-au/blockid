@@ -16,7 +16,7 @@ import { test, expect } from "./fixtures";
 import { anonRequest, evidence, get, post } from "./lib/api";
 import { env } from "./lib/env";
 import { setScratch } from "./lib/run-state";
-// payg_enabled OFF (legacy A$3) / ON (D25 A$19) price ↔ credits pairs + matcher (unit-tested).
+// payg_enabled OFF (legacy A$3) / ON (catalogue: G37 A$9.99 / 10 credits) price ↔ credits pairs + matcher (unit-tested).
 import { moneyFinderPriceIn } from "./lib/money-finder-price";
 
 const INTAKE = {
@@ -73,7 +73,7 @@ test.describe("Money Finder — public intake and directories", () => {
     const railText = await paywall.innerText();
     await evidence(testInfo, "paywall rail", { rail, text: railText.slice(0, 600) });
     const mf = moneyFinderPriceIn(railText);
-    expect(mf, "the rail shows the Money Finder price (A$3 legacy or A$19 v5)").not.toBeNull();
+    expect(mf, "the rail shows the Money Finder price (A$3 legacy or the v5 catalogue price)").not.toBeNull();
     setScratch("funding.reportCredits", mf!.credits);
     if (rail === "credits") {
       await expect(paywall.locator("[data-rail-form=credits]")).toContainText(new RegExp(`\\b${mf!.credits} credits`));
