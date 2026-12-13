@@ -9,7 +9,7 @@
 // (indicator not advice, no invented figures — "not recorded" when a fact
 // is absent).
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ASX_RULES_AS_AT,
   buildAsxChecklist,
@@ -243,8 +243,12 @@ describe("buildAsxChecklist", () => {
     expect(nasdaqLater.basis).toContain("operating history 2.9 yrs ≥ 2.0 yrs");
     const withoutAsOf = { ...facts({ incorporatedAt: "2000-01-01" }) };
     delete withoutAsOf.asOf;
-    const expectedYears = ((Date.now() - Date.UTC(2000, 0, 1)) / (365.25 * 24 * 3600 * 1000)).toFixed(1);
-    expect(byId(buildNasdaqChecklist(withoutAsOf))["nasdaq.equity-standard"].basis).toContain(`operating history ${expectedYears} yrs`);
+    // Pin "today" away from a .x5 rounding boundary (13/12/2026 = 26.95 yrs flaked: code 26.9 vs float 27.0).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-06-01T00:00:00Z"));
+      expect(byId(buildNasdaqChecklist(withoutAsOf))["nasdaq.equity-standard"].basis).toContain("operating history 26.4 yrs");
+    } finally { vi.useRealTimers(); }
   });
 
   it("issue price: 20 cents inclusive; constitution / governance / director rows follow the ticked dates; escrow depends on the test path", () => {
