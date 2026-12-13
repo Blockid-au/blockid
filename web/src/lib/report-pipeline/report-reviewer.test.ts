@@ -22,6 +22,8 @@ import {
   applyFlagsToText,
   applyReviewToContext,
   markUnit,
+  proseSentenceCount,
+  trimLeavesTooLittle,
   resetReportReviewerState,
   reviewReport,
   reviewSections,
@@ -144,9 +146,18 @@ describe("apply — mark / trim only, never rewrite", () => {
     expect(out).toEqual({ text: "Keep this sentence.\n- Bullet to keep.", marked: 0, trimmed: 2 });
   });
 
-  it("applies to chapter fields: a strength bullet is removed, a verdict is never emptied", () => {
+  it("applies to chapter fields: a strength bullet is removed when the list keeps enough, a verdict is never emptied", () => {
     const ctx = {
-      dimensionChapters: new Map([["TRE", { verdict: "Only sentence [ev:rev-1].", strengths: ["Revenue grew 300%.", "Keep me."], gaps: [] }]]),
+      dimensionChapters: new Map([
+        [
+          "TRE",
+          {
+            verdict: "Only sentence [ev:rev-1].",
+            strengths: ["Revenue grew 300%.", "The founders have shipped two products to paying customers before.", "Gross margin is in line with SaaS peers."],
+            gaps: [],
+          },
+        ],
+      ]),
       criterionResults: new Map(),
     } as unknown as ReportContext;
     const r = applyReviewToContext(ctx, [
@@ -155,8 +166,56 @@ describe("apply — mark / trim only, never rewrite", () => {
     ]);
     const ch = ctx.dimensionChapters!.get("TRE" as never)!;
     expect(ch.verdict).toBe("Only sentence [ev:rev-1] [unevidenced].");
-    expect(ch.strengths).toEqual(["Keep me."]);
+    expect(ch.strengths).toEqual(["The founders have shipped two products to paying customers before.", "Gross margin is in line with SaaS peers."]);
     expect(r).toEqual({ marked: 1, trimmed: 1 });
+  });
+});
+
+// G37 F2-4 — the verdict's rule everywhere: a trim that would leave < 40 % of
+// a field or < 2 sentences marks instead; no field is ever emptied.
+describe("apply — never blank a field (F2-4)", () => {
+  const trim = (sectionId: string, unit: string) =>
+    ({ sectionId, kind: "number_mismatch", quote: "", unit, action: "trim", evidenceIds: [] }) as const;
+
+  it("trimLeavesTooLittle: empty, < 40 % of the prose, or < 2 sentences", () => {
+    expect(trimLeavesTooLittle("A one. B two. C three.", "")).toBe(true);
+    expect(trimLeavesTooLittle("Short. This is a much longer sentence that carries most of the text here.", "Short.")).toBe(true);
+    expect(trimLeavesTooLittle("First sentence here. Second sentence here. Third one.", "First sentence here. Second sentence here.")).toBe(false);
+    expect(trimLeavesTooLittle("First sentence here is long. Second.", "First sentence here is long.")).toBe(true);
+    expect(proseSentenceCount("## Heading\n\nOne. Two.\n| a | b |\n- Three.")).toBe(3);
+  });
+
+  it("an executive summary whose every sentence is flagged is marked, not emptied", () => {
+    const ctx = { executiveSummary: "Revenue is A$40k MRR. It has 120 customers.", criterionResults: new Map() } as unknown as ReportContext;
+    const r = applyReviewToContext(ctx, [trim("executive", "Revenue is A$40k MRR."), trim("executive", "It has 120 customers.")]);
+    expect(ctx.executiveSummary).toBe("Revenue is A$40k MRR [unevidenced]. It has 120 customers [unevidenced].");
+    expect(r).toEqual({ marked: 2, trimmed: 0 });
+  });
+
+  it("a criterion text trimmed below 2 sentences is marked; one with enough left keeps the trim", () => {
+    const thin = { content: "The market is A$2B [ev:m1]. Growth is 40% a year [ev:m2]." } as AgentAnalysisResult;
+    const rich = {
+      content:
+        "## Market\n\nThe market is A$2B [ev:m1]. Buyers are mid-size accounting firms across Australia. They renew yearly and expand seats as they grow. Churn is 90% a month.",
+    } as AgentAnalysisResult;
+    const ctx = { criterionResults: new Map([["MKT", thin], ["TRA", rich]]) } as unknown as ReportContext;
+    const r = applyReviewToContext(ctx, [trim("MKT", "Growth is 40% a year [ev:m2]."), trim("TRA", "Churn is 90% a month.")]);
+    expect(thin.content).toBe("The market is A$2B [ev:m1]. Growth is 40% a year [ev:m2] [unevidenced].");
+    expect(rich.content).not.toContain("Churn is 90%");
+    expect(rich.content).toContain("They renew yearly");
+    expect(r).toEqual({ marked: 1, trimmed: 1 });
+  });
+
+  it("a strengths list that would be emptied (or left too thin) is marked instead", () => {
+    const ctx = {
+      dimensionChapters: new Map([["TRE", { verdict: "Verdict one. Verdict two.", strengths: ["Revenue grew 300%."], gaps: ["Gap A is long enough to matter here.", "B."] }]]),
+      criterionResults: new Map(),
+    } as unknown as ReportContext;
+    const r = applyReviewToContext(ctx, [trim("dim:TRE", "Revenue grew 300%."), trim("dim:TRE", "Gap A is long enough to matter here.")]);
+    const ch = ctx.dimensionChapters!.get("TRE" as never)!;
+    expect(ch.strengths).toEqual(["Revenue grew 300% [unevidenced]."]);
+    expect(ch.gaps).toEqual(["Gap A is long enough to matter here [unevidenced].", "B."]);
+    expect(r).toEqual({ marked: 2, trimmed: 0 });
   });
 });
 

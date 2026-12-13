@@ -505,7 +505,84 @@ export function currentReviewSections(context: ReportContext, audited: readonly 
   return out;
 }
 
-/** Apply accepted flags to the context's text in place. A chapter verdict is never trimmed to nothing — it is marked instead. */
+/**
+ * G37 F2-4 — the "never blank a field" rule. A trim may only stand when what
+ * is left keeps at least TRIM_MIN_KEEP_SHARE of the original prose AND at
+ * least TRIM_MIN_SENTENCES sentences; otherwise every flagged unit of that
+ * field is MARKED unverified instead of removed (no field is ever emptied).
+ */
+export const TRIM_MIN_KEEP_SHARE = 0.4;
+export const TRIM_MIN_SENTENCES = 2;
+
+/** Sentences of prose in `text` (headings, table rows and comments are not prose). */
+export function proseSentenceCount(text: string): number {
+  let n = 0;
+  for (const line of text.split("\n")) {
+    const t = line.trim();
+    if (!t || t.startsWith("#") || t.startsWith("|") || t.startsWith("<!--")) continue;
+    n += sentencesOf(line).length;
+  }
+  return n;
+}
+
+function proseLength(text: string): number {
+  return text
+    .split("\n")
+    .filter((l) => {
+      const t = l.trim();
+      return t && !t.startsWith("#") && !t.startsWith("|") && !t.startsWith("<!--");
+    })
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim().length;
+}
+
+/** True when `after` (a trimmed `before`) is too thin to stand. */
+export function trimLeavesTooLittle(before: string, after: string): boolean {
+  if (!after.trim()) return true;
+  const was = proseLength(before);
+  if (was > 0 && proseLength(after) < TRIM_MIN_KEEP_SHARE * was) return true;
+  return proseSentenceCount(after) < TRIM_MIN_SENTENCES;
+}
+
+const asMarks = (flags: readonly ValidatedFlag[]): ValidatedFlag[] => flags.map((f) => ({ ...f, action: "mark" as const }));
+
+/** applyFlagsToText under the F2-4 rule: a too-deep trim becomes marks. */
+export function applyFlagsGuarded(text: string, flags: readonly ValidatedFlag[]): { text: string; marked: number; trimmed: number } {
+  const r = applyFlagsToText(text, flags);
+  if (!r.trimmed || !trimLeavesTooLittle(text, r.text)) return r;
+  return applyFlagsToText(text, asMarks(flags));
+}
+
+/** The same rule for a bullet list (strengths / gaps): the list is the field. */
+function applyFlagsToList(list: string[], flags: readonly ValidatedFlag[]): { list: string[]; marked: number; trimmed: number } {
+  const run = (fs: readonly ValidatedFlag[]) => {
+    const out = [...list];
+    let marked = 0;
+    let trimmed = 0;
+    for (const f of fs) {
+      const i = out.findIndex((x) => x.includes(f.unit));
+      if (i < 0) continue;
+      const r = applyFlagsToText(out[i]!, [f]);
+      marked += r.marked;
+      trimmed += r.trimmed;
+      if (r.text.trim()) out[i] = r.text;
+      else out.splice(i, 1);
+    }
+    return { list: out, marked, trimmed };
+  };
+  const r = run(flags);
+  if (!r.trimmed || !trimLeavesTooLittle(list.join("\n"), r.list.join("\n"))) return r;
+  return run(asMarks(flags));
+}
+
+/**
+ * Apply accepted flags to the context's text in place. G37 F2-4: every field
+ * (executive summary, criterion text, chapter verdict, strengths / gaps list)
+ * follows the verdict's rule — a trim that would leave < 40 % of the field or
+ * < 2 sentences marks the flagged sentences unverified instead; no field is
+ * ever trimmed to nothing.
+ */
 export function applyReviewToContext(context: ReportContext, accepted: readonly ValidatedFlag[]): { marked: number; trimmed: number } {
   let marked = 0;
   let trimmed = 0;
@@ -517,7 +594,7 @@ export function applyReviewToContext(context: ReportContext, accepted: readonly 
   };
   bySection.forEach((flags, id) => {
     if (id === "executive") {
-      const r = applyFlagsToText(context.executiveSummary ?? "", flags);
+      const r = applyFlagsGuarded(context.executiveSummary ?? "", flags);
       tally(r);
       context.executiveSummary = r.text;
       return;
@@ -525,35 +602,30 @@ export function applyReviewToContext(context: ReportContext, accepted: readonly 
     if (id.startsWith("dim:")) {
       const ch = context.dimensionChapters?.get(id.slice(4) as DimKey);
       if (!ch) return;
+      // Route each flag to the field that holds its unit (verdict first).
+      const verdictFlags: ValidatedFlag[] = [];
+      const listFlags: Record<"strengths" | "gaps", ValidatedFlag[]> = { strengths: [], gaps: [] };
       for (const f of flags) {
-        if (ch.verdict.includes(f.unit)) {
-          const r = applyFlagsToText(ch.verdict, [f]);
-          if (r.text.trim()) {
-            tally(r);
-            ch.verdict = r.text;
-          } else {
-            const m = applyFlagsToText(ch.verdict, [{ ...f, action: "mark" }]);
-            tally(m);
-            ch.verdict = m.text;
-          }
-          continue;
-        }
-        for (const key of ["strengths", "gaps"] as const) {
-          const list = ch[key];
-          const i = list.findIndex((x) => x.includes(f.unit));
-          if (i < 0) continue;
-          const r = applyFlagsToText(list[i]!, [f]);
-          tally(r);
-          if (r.text.trim()) list[i] = r.text;
-          else list.splice(i, 1);
-          break;
-        }
+        if (ch.verdict.includes(f.unit)) verdictFlags.push(f);
+        else if (ch.strengths.some((x) => x.includes(f.unit))) listFlags.strengths.push(f);
+        else if (ch.gaps.some((x) => x.includes(f.unit))) listFlags.gaps.push(f);
+      }
+      if (verdictFlags.length) {
+        const r = applyFlagsGuarded(ch.verdict, verdictFlags);
+        tally(r);
+        ch.verdict = r.text;
+      }
+      for (const key of ["strengths", "gaps"] as const) {
+        if (!listFlags[key].length) continue;
+        const r = applyFlagsToList(ch[key], listFlags[key]);
+        tally(r);
+        ch[key].splice(0, ch[key].length, ...r.list);
       }
       return;
     }
     const result = context.criterionResults.get(id as CriterionKey);
     if (!result) return;
-    const r = applyFlagsToText(result.content, flags);
+    const r = applyFlagsGuarded(result.content, flags);
     tally(r);
     result.content = r.text;
   });
