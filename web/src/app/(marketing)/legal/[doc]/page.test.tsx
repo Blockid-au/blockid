@@ -381,10 +381,11 @@ describe("G38 (2026-12-13) — AU regulatory sweep: Terms v2.4 and the AI Transp
     expect(html).toContain("Startup Value Index (SVI)");
     expect(html).toContain('id="ai"');
     expect(html).toMatch(/1A\. AI-generated outputs/);
-    expect(html).not.toMatch(/ACL s31/);
-    expect(html).not.toMatch(/RG 205/);
-    expect(html).not.toContain("Australian Institute of\nCredit Management");
-    expect(html).not.toMatch(/Credit\s+Management/);
+    // The v2.4 changelog names what was removed; the clauses themselves must not.
+    const body = html.slice(0, html.indexOf('id="changelog"'));
+    expect(body).not.toMatch(/ACL s31/);
+    expect(body).not.toMatch(/RG 205/);
+    expect(body).not.toMatch(/Credit\s+Management/);
     expect(html).toMatch(/Resolution Institute/);
     expect(html).toMatch(/small-claims court/);
     expect(html).toMatch(/materially adverse/);
