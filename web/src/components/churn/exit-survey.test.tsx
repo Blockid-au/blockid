@@ -13,7 +13,8 @@ describe("ExitSurvey — the reason is optional", () => {
 
   it("'Cancel my plan' is enabled before any reason is picked", () => {
     const submit = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? "";
-    expect(submit).not.toMatch(/\bdisabled\b/);
+    // The class list carries "disabled:opacity-60"; check the attribute itself.
+    expect(submit).not.toMatch(/\sdisabled(=""|\s|>)/);
   });
 
   it("uses neutral wording — no confirm-shaming", () => {
