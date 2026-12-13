@@ -2071,6 +2071,16 @@ Founder 13/12: "kiểm tra đầy đủ các quy định của Úc về AI và c
 - **Đã sửa (deploy G38):** Privacy v2.5 (nơi lưu dữ liệu đúng sự thật là Google Cloud us-central1 Hoa Kỳ, không phải Sydney; chuỗi AI provider thực tế DeepInfra → Gemini → Anthropic fallback → Groq → OpenRouter + Brave Search; 2E thêm khớp grant/nhà đầu tư; 2F trẻ em; 2G link AI statement; bỏ trang history không tồn tại) · Terms v2.4 (tên Startup Value Index; 1A đầu ra AI; bỏ trích dẫn sai ACL s31 / RG 205; hoà giải ADC/Resolution Institute + quyền khiếu nại cơ quan quản lý/tribunal; hoàn tiền pro-rata khi đổi điều khoản bất lợi) · disclaimer AFSL bỏ lập luận sai "không bắt buộc có AFSL" · trang mới `/legal/ai` AI Transparency Statement · nhãn AI-generated + human review trên báo cáo web `/analyze` và PDF. Registry `0485_g38_legal_registry.sql` (tos_au_v2_4, privacy_au_v2_5).
 - **Founder / luật sư:** (1) ý kiến pháp lý về ranh giới AFSL cho Investor Score / nhãn "Worth investigating" / khoảng định giá gửi nhà đầu tư; (2) cân nhắc chuyển DB về `australia-southeast1`; (3) thu hồi key proxy bên thứ ba còn trong `web/.env.runtime`; (4) kiểm tra data policy OpenRouter (Terms cl.8 không train); (5) chuẩn bị UTP 01/07/2027; (6) review `/legal/ai` trước 13/06/2027.
 
+### 12.18 G39 — DeepInfra web research thay Brave + báo cáo submissions admin + email tuần + cảnh báo ngân sách 20 % (13/12/2026)
+
+Plan: [g39-deepinfra-web-research-admin-reports-2026-12-13.md](g39-deepinfra-web-research-admin-reports-2026-12-13.md).
+- **D37:** market research chạy bằng vòng lặp tool trên Responses API của DeepInfra. Model chính V4-Flash-0731, dự phòng GLM-5.3-Flash. Tool gồm Wikipedia search, check_url (fetch R01 có chặn SSRF) và submit. Chi phí ≈ US$0,001 mỗi report.
+- **D38:** gỡ Brave hoàn toàn; Privacy v2.6 nêu tên Wikimedia (registry 0486).
+- **D39:** kiểm tra thanh toán bằng mô phỏng webhook có chữ ký, không mua thật bằng thẻ.
+- **D40:** cảnh báo trần chi DeepInfra khi chỉ còn 20 % (trần hiện tại US$30, đọc trực tiếp).
+- **D41:** trang `/admin/submissions` và email tuần cho founder, gồm số submission định giá và biz report, chi phí AI, thời gian, tiêu đề, website, tóm tắt, định giá, kèm CSV và báo cáo tuần.
+- Sửa đổi G37 D35 (market search Brave → DeepInfra web research) và G37 lane C (cảnh báo 70 % → 80 %).
+
 ## 13. Quality gates và định nghĩa ready for sale
 
 Các ngưỡng dưới đây là **đề xuất acceptance để founder review**, chưa phải kết quả đo hiện tại hoặc SLA công bố. Automated evaluator không được là bằng chứng duy nhất cho factual accuracy.
@@ -2295,6 +2305,7 @@ Founder có thể duyệt toàn bộ hoặc sửa từng D-ID. Khi duyệt, ghi 
 
 ## 17. Change log
 
+- **13/12/2026 — G39 STARTED** (founder: DeepInfra search kiểu Responses thay Brave, mô phỏng thanh toán thay vì mua thật, trần chi US$30; báo cáo submissions admin + email tuần; cảnh báo khi ngân sách còn 20 %): plan [g39](g39-deepinfra-web-research-admin-reports-2026-12-13.md). Lane A web research `a8d5e9f29`, lane D cảnh báo 20 % `e3e85d354`, Privacy v2.6 + 0486 `19d6a6b83`. Sửa G37 D35 và lane C.
 - **13/12/2026 — G38 rà soát pháp lý Úc (AI/Privacy/ACL/ASIC)**: Privacy v2.5 (sửa vị trí lưu trữ US, AI provider thực tế + Brave, APP 1.7 mở rộng, trẻ em), Terms v2.4, disclaimer AFSL, `/legal/ai` AI Transparency Statement, nhãn AI-generated trên báo cáo web + PDF; registry 0485. Chi tiết §12.17 và [g38 review](../reviews/g38-au-regulatory-review-2026-12-13.md).
 - **13/12/2026 — G37 LIVE: Full Business Report A$9.99 bán thật** (`payg_enabled` ON 08:50 UTC; deploy `982a9e131` → `675535ca2` → `8ddbd2c92` → `ad2d41a76`): Stripe live Price 999¢ cho Full + Money Finder; free 2 report tắt; typed-description checkout + review dialog (10–25 trang, ETA) + success page → timeline; auto-refund + paid sweep; KPI/đối thủ (xác minh trang chủ)/"Valued as at"; DeepInfra-only (V3.2 chương, GLM-5.3-Flash tóm tắt, Llama-3.3-70B reviewer); `/admin/leads` + double opt-in; migration 0480–0484. Review trước bật cờ tìm 2 P1 + 6 P2 → sửa; UI/UX review production 5 P1 → sửa; unit 44.970/0; qa:live cuối 307/2 (2 = CSP race ISR sau deploy, probe lại sạch); banner consent che nút Pay → sửa; security zod/undici/ws. Chi tiết [g37 §6](g37-one-time-full-report-2026-12-12.md).
 - **12/12/2026 — G37 STARTED** (founder: thay report miễn phí bằng Full report trả tiền một lần, Stripe thanh toán ngay, email + ETA, KPI/đối thủ/định giá, AI DeepInfra tiết kiệm + Claude review, email follow-up demo): plan [g37](g37-one-time-full-report-2026-12-12.md) `e67b65155`; D31–D36; 4 lane worktree. Sửa đổi G25-C (free 2 report) và G35 D25–D27 (giá Full/Snapshot/Money Finder).

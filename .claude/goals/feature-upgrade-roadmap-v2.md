@@ -263,3 +263,12 @@ Every unchecked item above was checked against `web/src/app/**`, `web/src/lib/**
 8. ~~**Per-investor PDF watermark**~~ — **shipped** (`api/data-room/share/[token]/pdf` applies the per-recipient watermark when `watermark_enabled`). Original finding: `share_packages.watermark` column + tour copy exist; `plans-v2.ts:110` admits no renderer applies it; overlay via existing pdf pipeline. Evidence: `web/supabase/migrations/0251_share_packages.sql:56`, `web/src/lib/pdf/svi-report-pdf.tsx`.
 
 Needs human input (excluded from ranking): Google Slides export (Google API project), ProductHunt launch (founder, dated 13 Oct 2026), Community Discord/Slack (founder), SSO (IdP tenant), Xero/QuickBooks (OAuth apps), Production Cosmos chain (infra decision), Enterprise seat SKUs beyond contact-sales (Stripe env).
+
+## 2026 Q4 — G39 DeepInfra web research + admin submissions report (opened 2026-12-13; SOT §12.18; goal doc `docs/plans/g39-deepinfra-web-research-admin-reports-2026-12-13.md`)
+
+- [x] A — DeepInfra Responses tool loop (V4-Flash-0731 → GLM-5.3-Flash; Wikipedia + check_url) replaces Brave in market research
+- [x] B — Privacy v2.6 (Brave removed, Wikimedia named) + registry 0486 applied
+- [ ] C — `/admin/submissions` + CSV + weekly founder e-mail with attachments (cron Monday 08:00 Sydney)
+- [x] D — DeepInfra spend-limit alert at 20 % left (was 70 % used)
+- [ ] E — deploy → simulated A$9.99 purchase end-to-end → qa:live → post-deploy review
+
