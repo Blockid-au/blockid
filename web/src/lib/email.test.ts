@@ -187,7 +187,7 @@ describe("sendEmail — SMTP provider ladder", () => {
       secure: false,
       auth: { user: "u@example.com", pass: "pw" },
     });
-  });
+  }, 20_000); // cold nodemailer import exceeded 5 s under deploy-gate load (13/12/2026)
 
   it("respects SMTP_HOST + SMTP_PORT overrides so a custom relay wires through", async () => {
     process.env.SMTP_USER = "u@x";
