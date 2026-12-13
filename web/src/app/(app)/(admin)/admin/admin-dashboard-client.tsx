@@ -331,6 +331,12 @@ export function AdminDashboardClient({
               highlight: true,
             },
             {
+              href: "/admin/submissions",
+              label: "Submissions",
+              desc: "Every valuation / business report: status, revenue, AI cost, run time — weekly e-mail + CSV",
+              highlight: true,
+            },
+            {
               href: "/admin/comparables",
               label: "AU Comparables",
               desc: "Review the weekly ingest — verified rows are what reports cite",
