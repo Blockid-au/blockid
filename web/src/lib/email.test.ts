@@ -1052,7 +1052,7 @@ describe("ungated payment senders — always fire sendMail", () => {
     const { sendSubscriptionCancelled } = await import("./email");
     await sendSubscriptionCancelled({ to: "a@b.co", wasTrial: true });
     expect(canSendEmailMock).not.toHaveBeenCalled();
-    expect(lastMail().subject).toMatch(/free trial is cancelled — no charge/);
+    expect(lastMail().subject).toMatch(/trial is cancelled — no charge/);
     expect(lastMail().html).toContain("You have not been charged and you will not be charged");
     await sendSubscriptionCancelled({ to: "a@b.co" });
     expect(lastMail().html).not.toContain("have not been charged");

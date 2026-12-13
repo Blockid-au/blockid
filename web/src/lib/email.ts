@@ -1345,12 +1345,12 @@ export async function sendSubscriptionCancelled(args: { to: string; wasTrial?: b
       <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px;padding:32px;">
         <tr><td>
           <p style="margin:0 0 8px 0;font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:#1B2A5E;font-weight:500;">BlockID</p>
-          <h1 style="margin:0 0 8px 0;font-size:24px;font-weight:600;color:#0b0f1a;letter-spacing:-0.01em;">${args.wasTrial ? "Your Free Trial Has Been Cancelled" : "Your Subscription Has Ended"}</h1>
+          <h1 style="margin:0 0 8px 0;font-size:24px;font-weight:600;color:#0b0f1a;letter-spacing:-0.01em;">${args.wasTrial ? "Your Trial Has Been Cancelled" : "Your Subscription Has Ended"}</h1>
           ${
             // G38 (ACL s 48F readiness): a cancellation during the trial is
             // confirmed in writing, with the one fact the customer needs.
             args.wasTrial
-              ? `<p style="margin:0 0 24px 0;color:#4b5563;font-size:15px;line-height:1.6;">Your free trial has been cancelled before it ended. <strong style="color:#0b0f1a;">You have not been charged and you will not be charged</strong> for this subscription. Your account has been moved to the free plan; your projects, reports and data room stay in your account.</p>`
+              ? `<p style="margin:0 0 24px 0;color:#4b5563;font-size:15px;line-height:1.6;">Your trial has been cancelled before it ended. <strong style="color:#0b0f1a;">You have not been charged and you will not be charged</strong> for this subscription. Your account has been moved to the free plan; your projects, reports and data room stay in your account.</p>`
               : `<p style="margin:0 0 24px 0;color:#4b5563;font-size:15px;line-height:1.6;">Your subscription has been cancelled and your account has been moved to the free plan. Your projects, reports and data room stay in your account.</p>`
           }
           <p style="margin:0 0 24px 0;text-align:center;"><a href="${dashUrl}" style="display:inline-block;background:#1B2A5E;color:#ffffff;font-weight:600;text-decoration:none;padding:12px 24px;border-radius:10px;font-size:15px;">Open your dashboard</a></p>
@@ -1361,7 +1361,7 @@ export async function sendSubscriptionCancelled(args: { to: string; wasTrial?: b
     </td></tr>
   </table>
   ${unsubFooter(unsubscribeUrl, preferencesUrl)}`);
-  const subject = args.wasTrial ? "Your BlockID free trial is cancelled — no charge" : "Your BlockID Subscription Has Ended";
+  const subject = args.wasTrial ? "Your BlockID trial is cancelled — no charge" : "Your BlockID Subscription Has Ended";
   return sendEmail({ to: args.to, subject, html, unsubscribeUrl });
 }
 
