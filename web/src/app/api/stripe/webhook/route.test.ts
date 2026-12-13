@@ -135,10 +135,20 @@ vi.mock("@/lib/stripe/credit-fulfillment", async (importOriginal) => ({
 }));
 const claimWebhookEvent = vi.fn<(event: unknown) => Promise<{ duplicate: boolean }>>();
 const markWebhookEventProcessed = vi.fn<(id: string, err?: string) => Promise<undefined>>();
-vi.mock("@/lib/stripe/verify", () => ({
+const releaseWebhookEvent = vi.hoisted(() => vi.fn<(id: string) => Promise<boolean>>(async () => true));
+vi.mock("@/lib/stripe/verify", async (importOriginal) => ({
+  // The real RetryableWebhookError class, so `instanceof` in the route holds.
+  RetryableWebhookError: (await importOriginal<typeof import("@/lib/stripe/verify")>()).RetryableWebhookError,
   verifyWebhookSignature: (raw: string, sig: string) => verifyWebhookSignature(raw, sig),
   claimWebhookEvent: (event: unknown) => claimWebhookEvent(event),
   markWebhookEventProcessed: (id: string, err?: string) => markWebhookEventProcessed(id, err),
+  releaseWebhookEvent: (id: string) => releaseWebhookEvent(id),
+}));
+
+// G37 F1-1: the guest runner start (tracked) — never the real runner here.
+const startGuestRunnerMock = vi.hoisted(() => vi.fn(async (_id: string, _source: string) => ({ success: true as const })));
+vi.mock("@/lib/guest-analysis/start-runner", () => ({
+  startGuestAnalysisRunner: (id: string, source: string) => startGuestRunnerMock(id, source),
 }));
 
 const purchaseProofs: unknown[] = [];
@@ -1395,5 +1405,57 @@ describe("POST /api/stripe/webhook — G35 Pricing v5 routing", () => {
     );
     await invoke();
     expect(checkoutConsentMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/stripe/webhook — G37 F1-1 guest order paid flip", () => {
+  const guestEvent = (id: string) =>
+    buildCheckoutEvent({ id, amountTotal: 999, metadata: { scope: "guest_analysis", guest_analysis_id: "g-9", sku: "report_full", email: "buyer@example.com", bid_tier: "full" } });
+
+  beforeEach(() => {
+    releaseWebhookEvent.mockReset().mockResolvedValue(true);
+    startGuestRunnerMock.mockClear();
+  });
+
+  it("a failed pending→paid update answers 5xx and RELEASES the claim (never marks it processed) so Stripe's retry runs", async () => {
+    selectResponses.set("guest_analyses:update", { data: null, error: { code: "57014", message: "statement timeout" } });
+    verifyWebhookSignature.mockReturnValue(guestEvent("evt_guest_upd_fail"));
+    const res = await invoke();
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    expect(await res.json()).toMatchObject({ retry: true });
+    expect(releaseWebhookEvent).toHaveBeenCalledWith("evt_guest_upd_fail");
+    expect(markWebhookEventProcessed).not.toHaveBeenCalled();
+    expect(startGuestRunnerMock).not.toHaveBeenCalled();
+    expect(insertCalls.filter((c) => c.table === "revenue_events")).toHaveLength(0);
+  });
+
+  it("the retry (claim free again) flips the order and starts the tracked runner", async () => {
+    selectResponses.set("guest_analyses:update", { data: [{ id: "g-9", email: "buyer@example.com", user_id: null }], error: null });
+    verifyWebhookSignature.mockReturnValue(guestEvent("evt_guest_upd_fail"));
+    const res = await invoke();
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => expect(startGuestRunnerMock).toHaveBeenCalledWith("g-9", "stripe_webhook"));
+    expect(markWebhookEventProcessed).toHaveBeenCalledWith("evt_guest_upd_fail", undefined);
+    expect(releaseWebhookEvent).not.toHaveBeenCalled();
+  });
+
+  it("a failed release still answers 5xx and records why on the event row", async () => {
+    releaseWebhookEvent.mockResolvedValueOnce(false);
+    selectResponses.set("guest_analyses:update", { data: null, error: { message: "connection reset" } });
+    verifyWebhookSignature.mockReturnValue(guestEvent("evt_guest_release_fail"));
+    const res = await invoke();
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    expect(markWebhookEventProcessed).toHaveBeenCalledWith("evt_guest_release_fail", expect.stringContaining("retry_release_failed"));
+  });
+
+  it("other handler errors keep the old shape (500 + marked processed, no release)", async () => {
+    handleFundingReportCompletedMock.mockRejectedValueOnce(new Error("boom"));
+    verifyWebhookSignature.mockReturnValue(
+      buildCheckoutEvent({ id: "evt_fund_boom", metadata: { scope: "funding_report", funding_report_id: "fr-1", email: "a@b.au" } }),
+    );
+    const res = await invoke();
+    expect(res.status).toBe(500);
+    expect(releaseWebhookEvent).not.toHaveBeenCalled();
+    expect(markWebhookEventProcessed).toHaveBeenCalledWith("evt_fund_boom", "boom");
   });
 });

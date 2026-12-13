@@ -1,5 +1,6 @@
 // S31-D — first-party inline snippets + the document inline-script hasher.
 import { createHash } from "node:crypto";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import {
   GTAG_CONSENT_DEFAULT_SCRIPT,
@@ -27,7 +28,8 @@ describe("first-party inline scripts", () => {
     expect(GTAG_CONSENT_DEFAULT_SCRIPT).toContain("wait_for_update:500");
     expect(gtmInitScript("GTM-ABC123")).toContain("'https://www.googletagmanager.com/gtm.js?id='+i+dl");
     expect(gtmInitScript("GTM-ABC123")).toMatch(/'dataLayer','GTM-ABC123'\);$/);
-    expect(gaConfigScript("G-XYZ")).toContain("gtag('config','G-XYZ',{send_page_view:true");
+    expect(gaConfigScript("G-XYZ")).toContain("var c={send_page_view:true");
+    expect(gaConfigScript("G-XYZ")).toContain("gtag('config','G-XYZ',c)");
     expect(gaConfigScript("G-XYZ")).toContain("dimension4:'article_reading_time'");
   });
 
@@ -94,5 +96,40 @@ describe("extractInlineScripts() — what the browser will hash", () => {
     const flight = `self.__next_f.push([1,"0:{\\"P\\":null}\\n"])`;
     const html = `<script>${flight}</script><script>${flight}</script><script>${THEME_RESTORE_SCRIPT}</script>`;
     expect(extractInlineScriptHashes(html)).toEqual([sha(flight), sha(THEME_RESTORE_SCRIPT)]);
+  });
+});
+
+// G37 F1-3 — the GA config bootstrap strips capability params from
+// page_location / page_referrer. Runs the exact snippet in a sandbox.
+describe("gaConfigScript() — page_location redaction", () => {
+  function run(href: string, referrer = "") {
+    const dataLayer: unknown[][] = [];
+    runInNewContext(gaConfigScript("G-1"), { window: {}, dataLayer, location: { href }, document: { referrer }, URL, Date });
+    const config = dataLayer.map((a) => Array.from(a as ArrayLike<unknown>)).find((a) => a[0] === "config");
+    return config?.[2] as Record<string, unknown>;
+  }
+
+  it("the success page URL reaches GA without order / session_id", () => {
+    const c = run("https://blockid.au/one-click-report/success?order=1b2c3d4e-0000-4000-8000-000000000001&session_id=cs_live_abcdefghijkl");
+    expect(c.page_location).toBe("https://blockid.au/one-click-report/success");
+    expect(c.send_page_view).toBe(true);
+  });
+
+  it("the signed /analyze link loses `t`; other params (utm_*) are kept", () => {
+    const c = run("https://blockid.au/analyze/abc?t=signed.token&utm_source=email");
+    expect(c.page_location).toBe("https://blockid.au/analyze/abc?utm_source=email");
+  });
+
+  it("a referrer carrying a capability is redacted too", () => {
+    const c = run("https://blockid.au/signup", "https://blockid.au/analyze/abc?t=signed");
+    expect(c.page_location).toBeUndefined();
+    expect(c.page_referrer).toBe("https://blockid.au/analyze/abc");
+  });
+
+  it("an ordinary URL leaves GA's defaults alone (no page_location override)", () => {
+    const c = run("https://blockid.au/pricing?utm_source=x");
+    expect(c.page_location).toBeUndefined();
+    expect(c.page_referrer).toBeUndefined();
+    expect(c.custom_map).toMatchObject({ dimension4: "article_reading_time" });
   });
 });

@@ -49,6 +49,9 @@ vi.mock("@/lib/telegram", () => ({
 vi.mock("@/lib/ops/origin-activity", () => ({
   trackOriginWork: (_k: string, fn: () => unknown) => fn(),
 }));
+// G37 F1-1: the guest paid-order sweep (its own suite covers the logic).
+const guestSweep = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/guest-analysis/paid-sweep", () => ({ sweepPaidGuestOrders: (...a: unknown[]) => guestSweep(...a) }));
 const balance = vi.hoisted(() => ({ deepinfraCritical: false }));
 vi.mock("@/lib/ai/balance-flags", () => ({
   readBalanceFlags: () => ({ updated_at: new Date().toISOString(), deepinfra_critical: balance.deepinfraCritical, openrouter_paid_disabled: false }),
@@ -93,6 +96,7 @@ beforeEach(() => {
   sweeps.unrefunded.mockReset().mockResolvedValue({ found: [], alerted: false });
   sweeps.retry.mockReset().mockResolvedValue({ retried: [], refunded: [], failed: [] });
   sweeps.telegram.mockReset().mockResolvedValue(true);
+  guestSweep.mockReset().mockResolvedValue({ checked: 0, entries: [] });
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
@@ -269,5 +273,35 @@ describe("cron/report-order-drain", () => {
 
     expect(body).toMatchObject({ ok: true, processed: 0, reclaimed: [], reclaimSkipped: "lease_columns_missing", noop: true });
     expect(db.row("report_generation_queue", "q-stuck")?.status).toBe("running");
+  });
+});
+
+describe("cron/report-order-drain — G37 F1-1 guest paid-order sweep", () => {
+  it("runs every tick; work it did is reported and the tick is not a noop", async () => {
+    useDb([]);
+    guestSweep.mockResolvedValueOnce({ checked: 1, entries: [{ id: "g-1", action: "rerun", attempts: 1 }] });
+    const { body } = await call();
+    expect(guestSweep).toHaveBeenCalledTimes(1);
+    expect(body.guestSweep).toEqual([{ id: "g-1", action: "rerun", attempts: 1 }]);
+    expect(body.noop).toBeUndefined();
+  });
+
+  it("runs even while the DeepInfra balance pause holds the drain", async () => {
+    balance.deepinfraCritical = true;
+    try {
+      useDb([]);
+      await call();
+      expect(guestSweep).toHaveBeenCalledTimes(1);
+    } finally {
+      balance.deepinfraCritical = false;
+    }
+  });
+
+  it("a throwing sweep never fails the tick", async () => {
+    useDb([]);
+    guestSweep.mockRejectedValueOnce(new Error("boom"));
+    const { status, body } = await call();
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ ok: true, noop: true });
   });
 });

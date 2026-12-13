@@ -887,7 +887,14 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # 24h, and the table sees single-digit rows a month. Add ?dry=1 by hand to
 # inspect without writing or sending.
 # Auth: Bearer $CRON_SECRET via cron-runner.sh.
-# PAUSED-EMAIL 25/09/2026 (founder: tạm không gửi email): 7 * * * * bash $RUN guest-analysis-reconcile --timeout 120
+#
+# G37 F1-1 (13/12/2026): phase 1 is back ON — a paid order whose webhook was
+# missed must still be delivered (no marketing e-mail involved). Phase 2 (the
+# recovery e-mail) stays paused: the route only sends it when
+# GUEST_RECONCILE_EMAIL=1, and `?email=0` below forces it off regardless.
+# PAUSED-EMAIL 25/09/2026 (founder: tạm không gửi email) — phase 2 only.
+# The faster paid-order sweep lives in report-order-drain (every 2 min).
+7 * * * * bash $RUN 'guest-analysis-reconcile?email=0' --timeout 120
 
 # ── Live QA (S30-A, 2026-09-13): hydrated Playwright journeys against
 # production with a self-provisioned qa-live-<stamp>@blockid.au account,

@@ -310,7 +310,10 @@ describe("reconcile — Stripe is the only source of payment truth", () => {
 
 // --- Phase 2: one recovery email, once ------------------------------------
 
-describe("recovery email", () => {
+describe("recovery email (GUEST_RECONCILE_EMAIL=1)", () => {
+  beforeEach(() => vi.stubEnv("GUEST_RECONCILE_EMAIL", "1"));
+  afterEach(() => vi.unstubAllEnvs());
+
   it("sends one email with the founder's own input and a resume link", async () => {
     state.abandoned = [abandonedRow()];
 
@@ -388,6 +391,7 @@ describe("recovery email", () => {
 
 describe("dry run", () => {
   it("writes nothing and sends nothing", async () => {
+    vi.stubEnv("GUEST_RECONCILE_EMAIL", "1");
     state.pending = [pendingRow()];
     state.abandoned = [abandonedRow()];
     mocks.retrieveMock.mockResolvedValue({
@@ -401,5 +405,48 @@ describe("dry run", () => {
     expect(state.updates).toHaveLength(0);
     expect(mocks.sendRecoveryMock).not.toHaveBeenCalled();
     expect(mocks.sendTelegramMock).not.toHaveBeenCalled();
+  });
+});
+
+// --- G37 F1-1: phase 1 runs without the paused e-mail phase ---------------
+
+describe("G37 F1-1 — the recovery e-mail is opt-in", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("default (no env): phase 1 recovers a paid order, phase 2 sends NOTHING and never claims", async () => {
+    vi.stubEnv("GUEST_RECONCILE_EMAIL", "");
+    state.pending = [pendingRow()];
+    state.abandoned = [abandonedRow()];
+    mocks.retrieveMock.mockResolvedValue({
+      id: "cs_live_abc",
+      status: "complete",
+      payment_status: "paid",
+      amount_total: 999,
+      payment_intent: "pi_live_9",
+    });
+
+    const body = await (await GET(req())).json();
+    expect(body.recovery_email).toBe("off");
+    expect(body.counts.paid_recovered).toBe(1);
+    expect(mocks.runGuestAnalysisMock).toHaveBeenCalledWith("row-1");
+    expect(mocks.sendRecoveryMock).not.toHaveBeenCalled();
+    expect(mocks.canSendEmailMock).not.toHaveBeenCalled();
+    expect(state.updates.some((u) => "recovery_email_sent_at" in u.patch)).toBe(false);
+  });
+
+  it("?email=0 forces it off even when the env enables it", async () => {
+    vi.stubEnv("GUEST_RECONCILE_EMAIL", "1");
+    state.abandoned = [abandonedRow()];
+    const body = await (await GET(req({ query: "?email=0" }))).json();
+    expect(body.recovery_email).toBe("off");
+    expect(mocks.sendRecoveryMock).not.toHaveBeenCalled();
+  });
+
+  it("GUEST_RECONCILE_EMAIL=1 turns it back on", async () => {
+    vi.stubEnv("GUEST_RECONCILE_EMAIL", "1");
+    state.abandoned = [abandonedRow()];
+    const body = await (await GET(req())).json();
+    expect(body.recovery_email).toBe("on");
+    expect(mocks.sendRecoveryMock).toHaveBeenCalledTimes(1);
   });
 });

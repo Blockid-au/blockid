@@ -36,6 +36,10 @@ vi.mock("@/lib/pricing/payg-flag", async () => {
 const getCurrentUserMock = vi.hoisted(() => vi.fn(async () => null as null | { id: string; email: string }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: () => getCurrentUserMock() }));
 
+// G37 F1-2: the path resolver (its own suite covers traversal / symlinks on disk).
+const resolveUploadMock = vi.hoisted(() => vi.fn(async (_p: unknown) => null as string | null));
+vi.mock("@/lib/guest-analysis/upload-path", () => ({ resolveGuestUploadPath: (p: unknown) => resolveUploadMock(p) }));
+
 import { POST } from "./route";
 
 type SessionParams = {
@@ -162,5 +166,31 @@ describe("POST /api/guest-analysis/create-order", () => {
     const res = await POST(req({ ...GOOD, tier: "full" }));
     expect(res.status).toBe(503);
     expect(db.rows("guest_analyses")).toHaveLength(0);
+  });
+
+  describe("G37 F1-2: pitch_file inputValue must be a real guest upload", () => {
+    const UPLOAD = "/tmp/guest-uploads/1765500000000-0123456789abcdef0123456789abcdef.pdf";
+
+    it.each(["/etc/passwd", "/tmp/anything.pdf", "/tmp/guest-uploads/../../etc/passwd", UPLOAD])(
+      "%s refused by the resolver → 400, no row, no Stripe session",
+      async (inputValue) => {
+        paygConfig.current = { payg_enabled: true };
+        resolveUploadMock.mockResolvedValueOnce(null);
+        const res = await POST(req({ email: "founder@example.com", inputType: "pitch_file", inputValue, inputFilename: "deck.pdf" }));
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({ code: "invalid_upload" });
+        expect(resolveUploadMock).toHaveBeenCalledWith(inputValue);
+        expect(db.rows("guest_analyses")).toHaveLength(0);
+        expect(createSessionMock).not.toHaveBeenCalled();
+      },
+    );
+
+    it("a verified upload goes through", async () => {
+      paygConfig.current = { payg_enabled: true };
+      resolveUploadMock.mockResolvedValueOnce(UPLOAD);
+      const res = await POST(req({ email: "founder@example.com", inputType: "pitch_file", inputValue: UPLOAD, inputFilename: "deck.pdf" }));
+      expect(res.status).toBe(200);
+      expect(db.rows("guest_analyses")[0]).toMatchObject({ input_type: "pitch_file", input_value: UPLOAD });
+    });
   });
 });

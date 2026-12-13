@@ -29,6 +29,7 @@ import { existsSync } from "fs";
 import { join } from "path";
 import { randomBytes } from "crypto";
 import { apiRoute } from "@/lib/audit/api-route";
+import { guestUploadDir } from "@/lib/guest-analysis/upload-path";
 
 export const dynamic = "force-dynamic";
 
@@ -45,10 +46,10 @@ const EXT_BY_MIME: Record<string, string> = {
 
 // Prefer a dedicated persistent volume when the container mounts one at
 // /app/guest-uploads (see infra layer); otherwise use /tmp which is fine
-// for a 1-hour retention window.
-const UPLOAD_DIR = existsSync("/app/guest-uploads")
-  ? "/app/guest-uploads"
-  : "/tmp/guest-uploads";
+// for a 1-hour retention window. G37 F1-2: the directory and the file-name
+// shape below are the ones create-order / the runner accept
+// (lib/guest-analysis/upload-path.ts) — change them together.
+const UPLOAD_DIR = guestUploadDir();
 
 function safeFilename(originalName: string): string {
   // Strip everything except word chars, dot, dash, and space; trim to 255.

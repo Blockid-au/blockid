@@ -19,7 +19,6 @@
 
 import "server-only";
 import { promises as fs } from "node:fs";
-import path from "node:path";
 import { renderToBuffer } from "@react-pdf/renderer";
 
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
@@ -329,16 +328,12 @@ export async function runGuestAnalysis(
         .join(" ")
         .trim();
     } else if (inputType === "pitch_file") {
-      // Reject weird paths — the upload route stores under /tmp/... or
-      // /app/guest-uploads/... so path traversal below either of those
-      // roots is a red flag.
-      const abs = path.resolve(inputValue);
-      const okRoot =
-        abs.startsWith("/tmp/") ||
-        abs.startsWith("/app/guest-uploads/") ||
-        abs.startsWith(path.resolve("/tmp") + path.sep);
-      if (!okRoot) {
-        throw new Error(`input_value outside allowed roots: ${abs}`);
+      // G37 F1-2: only a file the upload route wrote — its dir, its random
+      // name, a regular file whose realpath stays there (no `..`, no links).
+      const { resolveGuestUploadPath } = await import("./upload-path");
+      const abs = await resolveGuestUploadPath(inputValue);
+      if (!abs) {
+        throw new Error("input_value is not a guest upload");
       }
       uploadedTmpPath = abs;
       rawText = await extractFileText(abs, inputFilename);

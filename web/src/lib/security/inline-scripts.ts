@@ -54,12 +54,35 @@ export function gtmInitScript(gtmId: string): string {
   );
 }
 
-/** GA4 `gtag('config', …)` bootstrap (only when NEXT_PUBLIC_GA_MEASUREMENT_ID is set). */
+/**
+ * G37 F1-3 — query params that carry a capability and must never reach GA4.
+ *   order + session_id — /one-click-report/success: together they unlock the
+ *                        signed report link via /api/guest-analysis/status;
+ *   t                  — the signed report link itself (/analyze/<id>?t=…);
+ *   token              — every other tokenised link.
+ * GA4 records page_location / page_referrer (even as consent-denied
+ * cookieless pings), so anyone with GA access could rebuild the link.
+ */
+export const GA_REDACTED_QUERY_PARAMS = ["order", "session_id", "t", "token"] as const;
+
+/**
+ * GA4 `gtag('config', …)` bootstrap (only when NEXT_PUBLIC_GA_MEASUREMENT_ID is set).
+ *
+ * G37 F1-3: when the URL (or the referrer) carries one of
+ * GA_REDACTED_QUERY_PARAMS, `page_location` / `page_referrer` are set to the
+ * URL with those params removed (the rest — utm_* etc. — kept). A URL
+ * without them leaves the config exactly as before (GA's own defaults).
+ */
 export function gaConfigScript(measurementId: string): string {
+  const keys = GA_REDACTED_QUERY_PARAMS.map((k) => `'${k}'`).join(",");
   return (
     `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());` +
-    `gtag('config','${measurementId}',{send_page_view:true,custom_map:{dimension1:'article_category',` +
-    `dimension2:'article_primary_keyword',dimension3:'content_type',dimension4:'article_reading_time'}});`
+    `(function(){var c={send_page_view:true,custom_map:{dimension1:'article_category',` +
+    `dimension2:'article_primary_keyword',dimension3:'content_type',dimension4:'article_reading_time'}};` +
+    `var k=[${keys}];function r(h){if(!h)return null;try{var u=new URL(h),d=0;` +
+    `for(var i=0;i<k.length;i++){if(u.searchParams.has(k[i])){u.searchParams.delete(k[i]);d=1}}return d?u.href:null}catch(e){return null}}` +
+    `var l=r(location.href);if(l)c.page_location=l;var f=r(document.referrer);if(f)c.page_referrer=f;` +
+    `gtag('config','${measurementId}',c)})();`
   );
 }
 
