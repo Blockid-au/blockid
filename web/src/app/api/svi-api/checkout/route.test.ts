@@ -374,6 +374,14 @@ describe("G38 — subscription key terms next to the Subscribe button (ACL s 48D
     expect(msg).toMatch(/Cancel online any time/);
   });
 
+  it("issues ATO tax invoices like the plan checkout (automatic_tax, ABN field, billing address)", async () => {
+    await POST(req({ tier: "team" }));
+    const params = mocks.stripeCreateMock.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(params.automatic_tax).toEqual({ enabled: true });
+    expect(params.tax_id_collection).toEqual({ enabled: true });
+    expect(params.billing_address_collection).toBe("required");
+  });
+
   it("still opens the session without custom_text when the price cannot be read", async () => {
     const res = await POST(req({ tier: "team" }));
     expect(res.status).toBe(200);

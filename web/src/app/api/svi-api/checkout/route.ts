@@ -62,6 +62,12 @@ async function POST_handler(req: NextRequest) {
       mode: "subscription",
       line_items: [{ price: priceId, quantity: 1 }],
       customer_email: me.email,
+      // Same ATO tax-invoice settings as /api/stripe/checkout (prices are
+      // GST-inclusive, tax_behavior=inclusive): GST on every invoice, ABN
+      // field for business buyers, billing address for the tax invoice.
+      automatic_tax: { enabled: true },
+      tax_id_collection: { enabled: true },
+      billing_address_collection: "required",
       metadata: { userId: me.id, sviApiTier: tier },
       success_url: `${origin}/workspace/settings/enterprise?session_id={CHECKOUT_SESSION_ID}&tier=${tier}`,
       cancel_url: `${origin}/workspace/settings/enterprise`,
