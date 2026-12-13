@@ -201,6 +201,15 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # Weekly revenue + credit-spend report → admin@blockid.au (Mondays 09:00 UTC = 19:00 AEST)
 0 9 * * 1 bash $RUN weekly-revenue-report --timeout 120
 
+# G39-C (13/12/2026) — weekly SUBMISSIONS report → ops mailbox (ALERT_EMAIL →
+# ADMIN_EMAIL): every valuation / business-report submission of the Sydney week
+# just ended (count, status, revenue, AI cost, duration, title / website /
+# summary / valuation, masked customer) + CSV and PDF attachments. Internal ops
+# mail, NOT a paused customer flow. Sun 21:27 UTC = Mon 08:27 AEDT (summer) /
+# 07:27 AEST (winter); the route always reports the last COMPLETE Sydney week
+# and sends once per week (email_sends + runtime marker). Check: `?dry=1`.
+27 21 * * 0 bash $RUN weekly-submissions-report --timeout 180
+
 # GA4 event audit — weekly Mon 04:30 UTC (14:30 AEST). Data API check that the
 # G11/G12 + hero-test events (hero_variant_shown, funding_*, evaluator_*,
 # compare_viewed, funding_directory_viewed) arrived in the last 7 days and
