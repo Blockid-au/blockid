@@ -96,8 +96,8 @@ describe("/legal/privacy — the one privacy policy (T0275)", () => {
     const html = await render("privacy");
     expect(html).toMatch(/Those connections are switched\s+off today and receive no data/);
     expect(html).toContain("Wikimedia Foundation, Inc.");
-    // Brave may be named only in the changelog (where its removal is recorded).
-    expect(html.slice(0, html.indexOf('id="changelog"'))).not.toContain("Brave");
+    // Brave is named only where its removal is recorded (intro + changelog) — never as a recipient.
+    expect(html).not.toContain("Brave Software");
     expect(html).toContain("v2.6 — effective 14 December 2026");
     expect(html).toContain('id="children"');
     expect(html).toContain("Children&#39;s Online Privacy Code");
