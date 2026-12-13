@@ -92,7 +92,7 @@ Pulled from [`svi-exchange-tasks.json`](./web/content/reports/svi-exchange-tasks
 
 | Task | Phase | Priority | Status | Notes |
 |---|---|---|---|---|
-| **G39** DeepInfra web research (replaces Brave) + admin submissions report + weekly founder e-mail + 20 %-left budget alert | — | P0 | **in progress 2026-12-13** | Plan `docs/plans/g39-deepinfra-web-research-admin-reports-2026-12-13.md`, SOT §12.18; D37–D41. |
+| **G39** DeepInfra web research (replaces Brave) + admin submissions report + weekly founder e-mail + 20 %-left budget alert | — | P0 | **LIVE 2026-12-13** (`9b45b7eb3`) | Plan `docs/plans/g39-deepinfra-web-research-admin-reports-2026-12-13.md`, SOT §12.18; D37–D41. |
 | **G37** One-time Full Business Report A$9.99 (replaces 2 free reports) + AI routing + lead follow-up | — | P0 | **LIVE 2026-12-13** (`payg_enabled` on) | Plan `docs/plans/g37-one-time-full-report-2026-12-12.md`, SOT §12.16; lanes A commerce · B KPI/competitors/valuation-as-at · C DeepInfra ladder + reviewer · D leads inbox + consent. |
 | **T0097** ESOP UI implementation | — | P1 | **shipped** (`/workspace/esop` hub, G13 W2 tabs; S25–S29 ESS annex) | React/TS build against schema + API from T0096 (`ESOP_IMPLEMENTATION.md`). Estimated 2 sprints. |
 | **T_FEEDBACK_0001** Feedback-for-credits | — | P1 | **shipped** (`/api/feedback`, `report-credit-cost.ts`; evaluator feedback letter G14-S34) | Score agent + DB schema + admin dashboard + weekly digest. ~6h. |

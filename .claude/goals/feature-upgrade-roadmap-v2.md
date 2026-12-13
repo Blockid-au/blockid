@@ -268,7 +268,7 @@ Needs human input (excluded from ranking): Google Slides export (Google API proj
 
 - [x] A — DeepInfra Responses tool loop (V4-Flash-0731 → GLM-5.3-Flash; Wikipedia + check_url) replaces Brave in market research
 - [x] B — Privacy v2.6 (Brave removed, Wikimedia named) + registry 0486 applied
-- [ ] C — `/admin/submissions` + CSV + weekly founder e-mail with attachments (cron Monday 08:00 Sydney)
+- [x] C — `/admin/submissions` + CSV + weekly founder e-mail with attachments (cron Monday 08:00 Sydney)
 - [x] D — DeepInfra spend-limit alert at 20 % left (was 70 % used)
-- [ ] E — deploy → simulated A$9.99 purchase end-to-end → qa:live → post-deploy review
+- [x] E — deploy → simulated A$9.99 purchase end-to-end → qa:live → post-deploy review
 

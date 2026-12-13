@@ -1,6 +1,6 @@
 # G39 — DeepInfra web research (thay Brave) + báo cáo submissions cho admin + email tuần + cảnh báo ngân sách 20%
 
-**Ngày mở:** 13/12/2026 · **Trạng thái:** IN PROGRESS · SOT §12.18 · Tiếp nối G37 (§12.16) và G38 (§12.17)
+**Ngày mở:** 13/12/2026 · **Trạng thái:** **LIVE 13/12/2026** (`9b45b7eb3`) · SOT §12.18 · Tiếp nối G37 (§12.16) và G38 (§12.17)
 
 ## 1. Yêu cầu của founder (13/12/2026)
 
@@ -58,9 +58,9 @@
 |---|---|---|
 | A | `deepinfra-web-search.ts` + `callDeepInfraResponses` (ai-client) + rewire `market-research.ts` + `rankSources` tách từng bài Wikipedia + xoá Brave | **done** `a8d5e9f29` (53 test research pass) |
 | B | Privacy v2.6 + registry 0486 (đã apply) | **done** `19d6a6b83`, `391d63949`, `a1946118b` |
-| C | `/admin/submissions` + CSV + cron email tuần + đính kèm | in progress (worktree agent) |
+| C | `/admin/submissions` + CSV + cron email tuần + đính kèm | **done** merge `dafb4ed9d` (188 test); crontab đã cài (`27 21 * * 0`) |
 | D | Cảnh báo trần chi 20 % còn lại | **done** `e3e85d354` |
-| E | Deploy → mô phỏng mua A$9.99 end-to-end → qa:live → review | pending |
+| E | Deploy → mô phỏng mua A$9.99 end-to-end → qa:live → review | **done** — xem §7 |
 
 ## 5. Acceptance
 
@@ -75,6 +75,44 @@
 
 - Không có việc bắt buộc. Tuỳ chọn: thu hồi key Brave trong dashboard Brave. File key `~/.local/state/blockid-research/brave.env` không còn được đọc.
 
-## 7. Kết quả
+## 7. Kết quả (13/12/2026)
 
-(cập nhật khi deploy)
+**Deploy**
+- Lần 1 bị cổng chặn: test SMTP timeout khi tải máy ≈ 19. Sửa bằng timeout 20 s (`e2955ab17`).
+- Lần 2 bị cổng chặn: claim chưa đăng ký trong commit G38 của phiên khác. Phiên đó tự sửa (`0667c3329`).
+- Lần 3–4 tự huỷ: vòng lặp chờ của phiên G38 có chuỗi `deploy-live.sh`, nên script tưởng có deploy khác đang chạy (deadlock).
+- **Live `0667c3329`** (G39 + G38-sub).
+- Lần 6 bị cổng chặn: test taxonomy đọc mã nguồn `detectSector` theo dạng cũ. Sửa ở `dafe0a986`.
+- **Live `9b45b7eb3`** (gồm thêm bản sửa ngành/đối thủ và G38 Terms v2.6).
+- **Bài học:** không chờ deploy bằng lệnh có chuỗi `deploy-live.sh`; khi tải máy cao, test có dynamic import cần timeout rộng hơn.
+
+**Mô phỏng thanh toán (D39)**
+- Lần 1, đơn `efc29d65`:
+  - Stripe live session 999¢ AUD, có automatic tax và hoá đơn; session đã expire, không thu tiền.
+  - Webhook có chữ ký trả 200 → `paid` → `analyzing` → `delivered` sau 5 phút 13 giây.
+  - 2 email T-class đã gửi (xác nhận thanh toán, giao report).
+  - Dòng revenue giả đã xoá; `paid_amount_aud_cents` đặt về null.
+  - Phát hiện **2 lỗi**:
+    - **(a)** `detectSector` lấy quy tắc khớp đầu tiên: một chữ "patient" khiến airtasker.com bị xếp HealthTech, market research đọc nhầm số liệu ngành y tế.
+    - **(b)** Vòng lặp hết 6 lượt trước khi mở trang chủ đối thủ, nên 0 đối thủ được xác minh.
+  - Sửa ở `7aeb0e15e`:
+    - (a) cách nhận ngành tính điểm cho mọi quy tắc (cả trang + trọng số ×2 cho 3.000 ký tự đầu; hoà điểm thì giữ thứ tự cũ; thêm cụm từ marketplace dịch vụ);
+    - (b) sau submit, provider tự mở ≤ 4 trang chủ đối thủ chưa được mở, và nhắc model "submit now" ở lượt cuối.
+- Lần 2, đơn `efb65778`, trên `9b45b7eb3`:
+  - Ngành **Marketplace** (đúng). `retrieval: deepinfra_web`, 13,5 s, US$0,0012.
+  - Đọc 3 nguồn: trang Airtasker, Wikipedia Airtasker, Wikipedia Oneflare.
+  - **2 fact đối thủ + 4 comparables** đều có trích dẫn nguyên văn.
+  - hipages được xác minh qua trang chủ.
+  - `delivered` sau 5 phút 3 giây; đã dọn dữ liệu.
+
+**Báo cáo admin và email tuần**
+- Dry run trên production, tuần 7–13/12: 2 report định giá, chi phí AI US$0,17 (trung bình US$0,085/report), p50 178 s, p90 219 s.
+- Đính kèm CSV + PDF. Người nhận là hộp ops (ALERT_EMAIL → ADMIN_EMAIL).
+- Email tuần đầu tiên gửi 21:27 UTC ngày 13/12, tức 08:27 sáng thứ Hai giờ Sydney.
+
+**Ngân sách:** trần US$30 đọc trực tiếp, đã dùng US$11,04 (36,8 %). Cảnh báo ở 80 %.
+
+**Thiếu dữ liệu (đề xuất)**
+- `ai_runs` không có job id, nên chi phí theo từng report lấy từ số đã lưu trên report hoặc ước tính.
+- `assembled_reports` không lưu thời điểm bắt đầu và chi phí.
+- Đề xuất thêm cột nullable `job_id` cho `ai_runs`.

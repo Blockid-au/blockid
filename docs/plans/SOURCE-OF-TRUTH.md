@@ -2071,7 +2071,7 @@ Founder 13/12: "kiểm tra đầy đủ các quy định của Úc về AI và c
 - **Đã sửa (deploy G38):** Privacy v2.5 (nơi lưu dữ liệu đúng sự thật là Google Cloud us-central1 Hoa Kỳ, không phải Sydney; chuỗi AI provider thực tế DeepInfra → Gemini → Anthropic fallback → Groq → OpenRouter + Brave Search; 2E thêm khớp grant/nhà đầu tư; 2F trẻ em; 2G link AI statement; bỏ trang history không tồn tại) · Terms v2.4 (tên Startup Value Index; 1A đầu ra AI; bỏ trích dẫn sai ACL s31 / RG 205; hoà giải ADC/Resolution Institute + quyền khiếu nại cơ quan quản lý/tribunal; hoàn tiền pro-rata khi đổi điều khoản bất lợi) · disclaimer AFSL bỏ lập luận sai "không bắt buộc có AFSL" · trang mới `/legal/ai` AI Transparency Statement · nhãn AI-generated + human review trên báo cáo web `/analyze` và PDF. Registry `0485_g38_legal_registry.sql` (tos_au_v2_4, privacy_au_v2_5).
 - **Founder / luật sư:** (1) ý kiến pháp lý về ranh giới AFSL cho Investor Score / nhãn "Worth investigating" / khoảng định giá gửi nhà đầu tư; (2) cân nhắc chuyển DB về `australia-southeast1`; (3) thu hồi key proxy bên thứ ba còn trong `web/.env.runtime`; (4) kiểm tra data policy OpenRouter (Terms cl.8 không train); (5) chuẩn bị UTP 01/07/2027; (6) review `/legal/ai` trước 13/06/2027.
 
-### 12.18 G39 — DeepInfra web research thay Brave + báo cáo submissions admin + email tuần + cảnh báo ngân sách 20 % (13/12/2026)
+### 12.18 G39 — DeepInfra web research thay Brave + báo cáo submissions admin + email tuần + cảnh báo ngân sách 20 % (13/12/2026, **LIVE `9b45b7eb3`**)
 
 Plan: [g39-deepinfra-web-research-admin-reports-2026-12-13.md](g39-deepinfra-web-research-admin-reports-2026-12-13.md).
 - **D37:** market research chạy bằng vòng lặp tool trên Responses API của DeepInfra. Model chính V4-Flash-0731, dự phòng GLM-5.3-Flash. Tool gồm Wikipedia search, check_url (fetch R01 có chặn SSRF) và submit. Chi phí ≈ US$0,001 mỗi report.
@@ -2307,6 +2307,10 @@ Founder có thể duyệt toàn bộ hoặc sửa từng D-ID. Khi duyệt, ghi 
 
 ## 17. Change log
 
+- **13/12/2026 — G39 LIVE `9b45b7eb3`**:
+  - DeepInfra web research thay Brave; `/admin/submissions` + email tuần (cron CN 21:27 UTC); cảnh báo trần chi khi còn 20 %; Privacy v2.6 (0486).
+  - Mô phỏng mua A$9.99 hai lần trên production (webhook có chữ ký, không quẹt thẻ, đã dọn dữ liệu). Lần 1 phát hiện `detectSector` lấy quy tắc khớp đầu tiên (Airtasker bị xếp HealthTech) và đối thủ chưa được xác minh → sửa `7aeb0e15e`. Lần 2: Marketplace, 2 fact đối thủ + 4 comparables có trích dẫn, hipages được xác minh.
+  - Chi tiết: [g39 §7](g39-deepinfra-web-research-admin-reports-2026-12-13.md).
 - **13/12/2026 — G38 subscription follow-ups (founder quyết theo đề xuất)**: nhắc gia hạn bật + crontab, Terms v2.6 (0488), email huỷ trial "không tính phí", Index API key terms + thuế, mẫu/route thông báo đổi giá 30 ngày. Chi tiết §12.17.
 - **13/12/2026 — G38 subscription readiness (UTP Act, ACL s48D–48F từ 01/07/2027)**: key terms trên Stripe Checkout + review, huỷ không bắt buộc lý do, email nhắc trial 3 mốc với số tiền Stripe thật, Terms v2.5 (0487), cron nhắc gia hạn dry-run. Chi tiết §12.17 / [g38 review §6](../reviews/g38-au-regulatory-review-2026-12-13.md).
 - **13/12/2026 — G39 STARTED** (founder: DeepInfra search kiểu Responses thay Brave, mô phỏng thanh toán thay vì mua thật, trần chi US$30; báo cáo submissions admin + email tuần; cảnh báo khi ngân sách còn 20 %): plan [g39](g39-deepinfra-web-research-admin-reports-2026-12-13.md). Lane A web research `a8d5e9f29`, lane D cảnh báo 20 % `e3e85d354`, Privacy v2.6 + 0486 `19d6a6b83`. Sửa G37 D35 và lane C.
