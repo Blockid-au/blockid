@@ -96,7 +96,7 @@ export function GuestOrderLive({ initial }: { initial: GuestOrderRef | null }) {
 
   useEffect(() => {
     const adopted = adoptGuestOrder(initial, window);
-    // sessionStorage exists only after mount — the reload path sets state here.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- post-hydration read of sessionStorage (reload path); a lazy initialiser would mismatch the server render
     if (!initial && adopted) setLive(adopted);
   }, [initial]);
 
