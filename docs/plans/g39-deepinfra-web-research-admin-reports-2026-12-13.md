@@ -110,6 +110,8 @@
 - Đính kèm CSV + PDF. Người nhận là hộp ops (ALERT_EMAIL → ADMIN_EMAIL).
 - Email tuần đầu tiên gửi 21:27 UTC ngày 13/12, tức 08:27 sáng thứ Hai giờ Sydney.
 
+**qa:live trên `9b45b7eb3`:** 305 pass, 4 fail. Cả 4 nằm trong `26-member-lane`: nút Accept invitation không gửi POST do race hydration ngay sau deploy. Chạy lại riêng spec đó: 8/8 pass.
+
 **Ngân sách:** trần US$30 đọc trực tiếp, đã dùng US$11,04 (36,8 %). Cảnh báo ở 80 %.
 
 **Thiếu dữ liệu (đề xuất)**
