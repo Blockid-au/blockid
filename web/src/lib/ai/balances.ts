@@ -27,7 +27,7 @@
 // Alerts: ops (Telegram → ops-alert e-mail fallback) + a founder_notifications
 // row, deduped per (provider, level, UTC day).
 // G37: DeepInfra spend LIMIT early warning — `recent` ÷ `limit` (both read from
-// /v1/me?checklist=true on every run; the limit is never hard-coded) ≥ 70 % →
+// /v1/me?checklist=true on every run; the limit is never hard-coded) ≥ 80 % (20 % left, G39) →
 // warn, ≥ 90 % → critical, deduped per (level, limit, UTC day) so a limit the
 // founder changes mid-cycle re-alerts at its own thresholds. Alert only: the
 // routing flags still change at 100 % (the existing "limit reached" rule).
@@ -50,8 +50,9 @@ const FETCH_TIMEOUT_MS = 10_000;
 /** Probe / health evidence older than this is ignored for the free tiers. */
 const HEALTH_MAX_AGE_MS = 2 * 60 * 60_000;
 
-/** G37: share of DeepInfra's billing-cycle spend limit that raises a warn / critical alert (no routing effect). */
-export const SPEND_LIMIT_WARN_PCT = 0.7;
+/** Share of DeepInfra's billing-cycle spend limit that raises a warn / critical alert (no routing effect).
+ *  G39 (founder 13/12/2026: "thông báo khi ngân sách còn 20% để tôi nạp thêm kịp thời"): warn when 20 % is left (was 70 % used, G37). */
+export const SPEND_LIMIT_WARN_PCT = 0.8;
 export const SPEND_LIMIT_CRITICAL_PCT = 0.9;
 export const DEEPINFRA_ME_URL = "https://api.deepinfra.com/v1/me?checklist=true";
 export const OPENROUTER_CREDITS_URL = "https://openrouter.ai/api/v1/credits";
@@ -445,8 +446,9 @@ export function formatBalanceAlert(p: ProviderBalance, flags: BalanceFlags): str
 /** G37: the spend-limit early warning (alert only — routing changes at 100 %). */
 export function formatSpendLimitAlert(sl: SpendLimitStatus): string {
   return [
-    `AI spend limit ${sl.level.toUpperCase()} — deepinfra ${Math.round(sl.pct * 100)}% used`,
-    `${fmtUsd(sl.used_usd)} of the ${fmtUsd(sl.limit_usd)} billing-cycle limit (read live from DeepInfra).`,
+    `AI spend limit ${sl.level.toUpperCase()} — deepinfra ${Math.round(sl.pct * 100)}% used, ${Math.max(0, 100 - Math.round(sl.pct * 100))}% left`,
+    `${fmtUsd(sl.used_usd)} of the ${fmtUsd(sl.limit_usd)} billing-cycle limit (read live from DeepInfra) — ${fmtUsd(Math.max(0, sl.limit_usd - sl.used_usd))} left.`,
+    "Action: raise the spend limit / top up at https://deepinfra.com/dash/billing before it runs out.",
     "Effect: none yet — reports keep running. At 100% DeepInfra stops serving and report jobs are QUEUED until the limit is raised or the cycle resets.",
     "Admin: /admin/ai-health",
   ].join("\n");

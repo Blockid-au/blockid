@@ -206,26 +206,27 @@ describe("G37 — DeepInfra spend-limit early warning (limit read live, never ha
   const funded = { diBalance: 100, ...healthyOpenRouter };
   const spend = { history: history(0.1), today: today(0.05) };
 
-  it("levels: < 70 % ok · ≥ 70 % warn · ≥ 90 % critical; no limit → null", () => {
-    expect(spendLimitStatus(20, 13.9)?.level).toBe("ok");
-    expect(spendLimitStatus(20, 14)).toEqual({ limit_usd: 20, used_usd: 14, pct: 0.7, level: "warn" });
+  it("levels: < 80 % ok · ≥ 80 % (20 % left, G39) warn · ≥ 90 % critical; no limit → null", () => {
+    expect(spendLimitStatus(20, 15.9)?.level).toBe("ok");
+    expect(spendLimitStatus(20, 16)).toEqual({ limit_usd: 20, used_usd: 16, pct: 0.8, level: "warn" });
     expect(spendLimitStatus(20, 18)?.level).toBe("critical");
     expect(spendLimitStatus(30, 18)?.level).toBe("ok");
     expect(spendLimitStatus(null, 18)).toBeNull();
     expect(spendLimitStatus(0, 18)).toBeNull();
   });
 
-  it("warn at 70 % → one alert per (level, limit, day); routing flags untouched below 100 %", async () => {
-    const r = await runBalanceCheck(deps({ ...funded, diRecent: 15, diLimit: 20 }, spend));
-    expect(r.providers.deepinfra.spend_limit).toMatchObject({ limit_usd: 20, used_usd: 15, level: "warn" });
+  it("warn at 80 % (20 % left) → one alert per (level, limit, day); routing flags untouched below 100 %", async () => {
+    const r = await runBalanceCheck(deps({ ...funded, diRecent: 16.5, diLimit: 20 }, spend));
+    expect(r.providers.deepinfra.spend_limit).toMatchObject({ limit_usd: 20, used_usd: 16.5, level: "warn" });
     expect(r.providers.deepinfra.level).toBe("ok");
     expect(r.flags.deepinfra_critical).toBe(false);
     expect(r.alerts).toEqual([{ key: "deepinfra:spend_limit_warn@20:2026-10-20", sent: true }]);
-    expect(send.mock.calls[0][0]).toMatch(/AI spend limit WARN — deepinfra 75% used/);
-    expect(send.mock.calls[0][0]).toMatch(/US\$15\.00 of the US\$20\.00 billing-cycle limit/);
+    expect(send.mock.calls[0][0]).toMatch(/AI spend limit WARN — deepinfra 83% used, 17% left/);
+    expect(send.mock.calls[0][0]).toMatch(/US\$16\.50 of the US\$20\.00 billing-cycle limit .* US\$3\.50 left/);
+    expect(send.mock.calls[0][0]).toMatch(/raise the spend limit \/ top up/);
     expect(notifyFounder.mock.calls[0][0]).toMatchObject({ provider: "deepinfra", level: "warn", dedupeKey: "ai_balance:deepinfra:spend_limit_warn@20:2026-10-20" });
     // same level, same limit, same day → silent
-    const again = await runBalanceCheck(deps({ ...funded, diRecent: 16, diLimit: 20 }, spend, NOW + 3600_000));
+    const again = await runBalanceCheck(deps({ ...funded, diRecent: 17, diLimit: 20 }, spend, NOW + 3600_000));
     expect(again.alerts).toEqual([]);
     // crossing 90 % the same day → the critical alert still goes out
     const crit = await runBalanceCheck(deps({ ...funded, diRecent: 18.5, diLimit: 20 }, spend, NOW + 2 * 3600_000));
@@ -241,8 +242,8 @@ describe("G37 — DeepInfra spend-limit early warning (limit read live, never ha
     const raised = await runBalanceCheck(deps({ ...funded, diRecent: 18.5, diLimit: 30 }, spend, NOW + 3600_000));
     expect(raised.providers.deepinfra.spend_limit).toMatchObject({ limit_usd: 30, level: "ok" });
     expect(raised.alerts).toEqual([]);
-    // usage climbs past 70 % of the NEW limit the same day → warn @30 alerts
-    const warn = await runBalanceCheck(deps({ ...funded, diRecent: 21.5, diLimit: 30 }, spend, NOW + 2 * 3600_000));
+    // usage climbs past 80 % of the NEW limit the same day → warn @30 alerts
+    const warn = await runBalanceCheck(deps({ ...funded, diRecent: 24.5, diLimit: 30 }, spend, NOW + 2 * 3600_000));
     expect(warn.alerts).toEqual([{ key: "deepinfra:spend_limit_warn@30:2026-10-20", sent: true }]);
     // and past 90 % of it → critical @30 alerts although critical @20 was sent today
     const crit = await runBalanceCheck(deps({ ...funded, diRecent: 27.2, diLimit: 30 }, spend, NOW + 3 * 3600_000));
