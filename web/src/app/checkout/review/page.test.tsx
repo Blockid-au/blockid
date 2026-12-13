@@ -66,7 +66,12 @@ describe("/checkout/review — signed out", () => {
     expect(t).toContain("includes A$2.64 GST");
     expect(t).toContain("Monthly — A$29 every month");
     expect(t).toContain("7-day free trial · card required · you can cancel before day 7 and pay nothing · then A$29 per month");
-    expect(t).toContain(`We e-mail you ${TRIAL_WARNING_HOURS_BEFORE} hours before a trial converts`);
+    expect(t).toContain(`We e-mail you ${TRIAL_WARNING_HOURS_BEFORE} hours, 24 hours and about 6 hours before a trial converts`);
+    // G38 (ACL s48D): says it is a subscription, no notice period, cancel online without a reason.
+    expect(t).toContain("This is a subscription");
+    expect(t).toContain("No minimum term and no notice period");
+    expect(t).toContain("no reason needed");
+    expect(t).not.toContain("at the same price");
     expect(t).toContain("Stripe Billing Portal");
     expect(t).toContain(`Sold by ${LEGAL_ENTITY.operator} (${LEGAL_ENTITY_ABN_LABEL})`);
     expect(t).toContain(DATA_PRINCIPLE_SENTENCE);

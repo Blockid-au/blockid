@@ -16,6 +16,7 @@ import { LogoCloud } from "@/components/landing/logo-cloud";
 import { StickyCta } from "@/components/sales/sticky-cta";
 import { PricingFeatureNotice } from "@/components/landing/pricing-feature-notice";
 import { GST_POLICY_LINE } from "@/lib/plans-v2";
+import { SUBSCRIPTION_RENEWAL_LINE } from "@/lib/billing/subscription-key-terms";
 import { checkoutReviewHref } from "@/lib/billing/checkout-review";
 import { getPaygView } from "@/lib/pricing/payg-view.server";
 import type { PaygView } from "@/lib/pricing/payg-copy";
@@ -301,6 +302,8 @@ const PRICING_GUARANTEES = [
   "7-day free trial on every Founder and Evaluator plan",
   "14-day free trial on every Cohort plan, card required",
   "No lock-in — cancel any time",
+  // G38 (ACL s48D from 1 July 2027): name auto-renewal where plans are offered.
+  SUBSCRIPTION_RENEWAL_LINE,
   GST_POLICY_LINE,
 ] as const;
 

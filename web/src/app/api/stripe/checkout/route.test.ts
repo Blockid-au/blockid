@@ -713,3 +713,32 @@ describe("QA-3 P1-10 — per-user rate limit on /api/stripe/checkout", () => {
     expect(enforceRateLimitMock).not.toHaveBeenCalled();
   });
 });
+
+// -----------------------------------------------------------------------------
+// G38 — subscription key terms beside Stripe's submit button (ACL s48D)
+// -----------------------------------------------------------------------------
+
+describe("stripe/checkout — subscription key terms on Stripe Checkout (G38)", () => {
+  it("an annual subscription carries custom_text.submit with the annual price, auto-renewal and online cancellation", async () => {
+    mocks.getPlanCachedMock.mockResolvedValue({
+      id: "founder_growth",
+      name: "Growth",
+      segment: "founder",
+      interval: "monthly",
+      price_aud_cents: 6900,
+      annual_price_aud_cents: 69000,
+      stripe_price_id: "price_growth",
+      stripe_price_id_annual: "price_growth_annual",
+      trial_days: 7,
+      feature_flags: [],
+    });
+    await POST(req({ plan: "growth_annual" }));
+    const call = mocks.stripeCreateMock.mock.calls[0]?.[0] as { custom_text?: { submit?: { message?: string } } };
+    const msg = call?.custom_text?.submit?.message ?? "";
+    expect(msg).toContain("This is a subscription to BlockID Growth.");
+    expect(msg).toContain("Free for 7 days, then A$690 per year (inc. GST)");
+    expect(msg).toContain("renews automatically every year until you cancel");
+    expect(msg).toContain("Cancel online any time from Account → Billing");
+    expect(msg.length).toBeLessThanOrEqual(1200);
+  });
+});

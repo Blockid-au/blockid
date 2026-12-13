@@ -1001,7 +1001,7 @@
   "checkout.review.cadence.year": "year",
   "checkout.review.noTrial": "No trial on this item — the card is charged when you press Pay.",
   "checkout.review.renewal": "Renewal and cancellation",
-  "checkout.review.renewalLine": "Renews automatically each {cadence} at the same price until you cancel. Cancel any time from Billing (self-serve) or the Stripe Billing Portal; you keep access until the end of the period you have paid for. We e-mail you {hours} hours before a trial converts.",
+  "checkout.review.renewalLine": "This is a subscription: it renews automatically each {cadence} until you cancel, at the then-current price (we give 30 days' notice of any change). No minimum term and no notice period. Cancel online any time from Billing — no reason needed — or from the Stripe Billing Portal; you keep access until the end of the period you have paid for. We e-mail you {hours} hours, 24 hours and about 6 hours before a trial converts.",
   "checkout.review.onceRenewalLine": "No renewal — this is a single charge. Credits and one-off reports are non-refundable once delivered, except where the Australian Consumer Law requires a refund.",
   "checkout.review.seller": "Sold by {entityOperator} ({entityAbnLabel}) — AUD pricing, GST-inclusive.",
   "checkout.review.pay.trial": "Add card & start {n}-day free trial",

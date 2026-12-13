@@ -67,7 +67,7 @@ export function StepPayment({
             </p>
           ) : null}
           <p>
-            Renews automatically each {isAnnual ? "year" : "month"} until you cancel — self-serve from Billing or the Stripe Billing Portal. E-mail reminder {TRIAL_WARNING_HOURS_BEFORE}h before a trial converts.
+            This is a subscription: it renews automatically each {isAnnual ? "year" : "month"} until you cancel. No minimum term and no notice period — cancel online any time from Billing or the Stripe Billing Portal, no reason needed. E-mail reminders {TRIAL_WARNING_HOURS_BEFORE}h, 24h and about 6h before a trial converts.
           </p>
         </section>
       ) : (

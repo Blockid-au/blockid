@@ -8,6 +8,7 @@ import { isFoundingPromoActive } from "@/lib/founding-promo";
 import { PLANS_V2, formatAud } from "@/lib/plans-v2";
 import { STARTUP_PACKAGE_AMOUNT_CENTS } from "@/lib/startup-package/price";
 import { resolveIntervalPrice } from "@/lib/plans/billing-interval";
+import { subscriptionKeyTermsText } from "@/lib/billing/subscription-key-terms";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { normaliseResellerCode } from "@/lib/reseller/attribution";
 import { viaClientReferenceId } from "@/lib/reseller/attribution-server";
@@ -521,6 +522,21 @@ async function POST_handler(request: Request) {
     sessionParams.subscription_data = {
       metadata: customerMetadata,
       description: subscriptionDescription,
+    };
+  }
+
+  // G38 (ACL s48D from 1 July 2027): the subscription key terms sit next to
+  // the button where the customer actually agrees — Stripe's submit button.
+  if (isRecurring && plan && (plan.cadence === "monthly" || plan.cadence === "yearly") && plan.price > 0) {
+    sessionParams.custom_text = {
+      submit: {
+        message: subscriptionKeyTermsText({
+          planName: plan.name,
+          priceCents: plan.price,
+          cadence: plan.cadence,
+          trialDays: trialDays > 0 ? trialDays : 0,
+        }),
+      },
     };
   }
 

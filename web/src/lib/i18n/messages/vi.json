@@ -1060,7 +1060,7 @@
   "checkout.review.cadence.year": "năm",
   "checkout.review.noTrial": "Mục này không có dùng thử — thẻ được tính phí khi bạn nhấn Thanh toán.",
   "checkout.review.renewal": "Gia hạn và huỷ",
-  "checkout.review.renewalLine": "Tự động gia hạn mỗi {cadence} với cùng mức giá cho đến khi bạn huỷ. Huỷ bất kỳ lúc nào từ trang Billing (tự phục vụ) hoặc Stripe Billing Portal; bạn giữ quyền truy cập đến hết kỳ đã thanh toán. Chúng tôi gửi e-mail trước {hours} giờ khi kỳ dùng thử chuyển sang tính phí.",
+  "checkout.review.renewalLine": "Đây là gói subscription: tự động gia hạn mỗi {cadence} cho đến khi bạn huỷ, theo mức giá hiện hành (chúng tôi báo trước 30 ngày nếu đổi giá). Không có thời hạn tối thiểu và không cần báo trước khi huỷ. Huỷ online bất kỳ lúc nào từ trang Billing — không cần nêu lý do — hoặc từ Stripe Billing Portal; bạn giữ quyền truy cập đến hết kỳ đã thanh toán. Chúng tôi gửi e-mail trước {hours} giờ, 24 giờ và khoảng 6 giờ khi kỳ dùng thử chuyển sang tính phí.",
   "checkout.review.onceRenewalLine": "Không gia hạn — đây là khoản phí một lần. Credit và báo cáo mua lẻ không hoàn tiền sau khi đã giao, trừ khi Luật Người tiêu dùng Úc (Australian Consumer Law) yêu cầu hoàn tiền.",
   "checkout.review.seller": "Bên bán: {entityOperator} ({entityAbnLabel}) — giá AUD, đã gồm GST.",
   "checkout.review.pay.trial": "Thêm thẻ & bắt đầu dùng thử {n} ngày",

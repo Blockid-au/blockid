@@ -1,10 +1,9 @@
 "use client";
 
-// AutoRenewNotice — ACL s31-style pre-charge reminder.
+// AutoRenewNotice — pre-charge trial reminder (G38: the old "ACL s31" label was wrong;
+// subscription disclosure rules are ACL ss 48D–48F from 1 July 2027). Not mounted today.
 //
-// Rendered on day 5, 6, or 7 of a BlockID trial subscription. Australian
-// Consumer Law s31 requires clear disclosure of automatic recurring
-// charges before conversion — this banner surfaces the exact amount,
+// Designed for day 5, 6, or 7 of a BlockID trial subscription — this banner surfaces the exact amount,
 // exact charge date, and a one-click path to /account/billing so the
 // consumer can cancel or change plan without friction.
 //
