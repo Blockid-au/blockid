@@ -286,7 +286,7 @@ export default async function TickerDetailPage({ params }: PageProps) {
           <h2 className="text-xl font-bold mb-2 text-primary">Want your startup on this index?</h2>
           <p className="text-sm text-secondary mb-4">A fresh SVI analysis updates your ticker in real time.</p>
           <Link href="/score" className="inline-flex min-h-11 items-center bg-action text-on-action px-5 py-2 rounded-xl font-bold text-sm hover:bg-action-hover transition-colors">
-            Get your score free
+            Get your score
           </Link>
         </section>
 

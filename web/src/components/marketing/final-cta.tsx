@@ -48,7 +48,7 @@ export function FinalCTA({ className }: { className?: string }) {
               href="/analyze"
               className="inline-flex items-center gap-2 rounded-xl bg-action px-8 py-3.5 text-sm font-semibold text-on-action transition-all duration-200 hover:-translate-y-0.5 hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-surface motion-reduce:transform-none motion-reduce:transition-none"
             >
-              Analyse my startup — free
+              Analyse my startup
               <ArrowRight size={16} aria-hidden />
             </Link>
 

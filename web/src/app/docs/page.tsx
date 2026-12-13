@@ -425,7 +425,7 @@ ${WEBHOOK_VERIFY_EXPRESS_EXAMPLE}`}
               (SVI)</strong> — an evidence-linked score for Australian startups
               that investors, accelerators and advisors use to compare deals, and
               that founders use to see where they stand. Evaluators pay for the
-              workspace, the reports and the API; founders score for free and
+              workspace, the reports and the API; founders
               {payg.enabled
                 ? ` can buy a single Full Business Report for ${payg.full}, one-off.`
                 : ` can unlock the full Trusted Business Report for ${payg.reportEntry}.`} The founder

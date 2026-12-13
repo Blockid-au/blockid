@@ -298,7 +298,7 @@ export function BenchmarksWall() {
           href="/"
           className="inline-flex h-12 items-center gap-2.5 rounded-lg bg-action px-8 text-base font-semibold text-on-action hover:bg-action-hover transition-colors"
         >
-          Get your free SVI score <ArrowRight strokeWidth={2} className="h-5 w-5" />
+          Get your SVI score <ArrowRight strokeWidth={2} className="h-5 w-5" />
         </Link>
       </div>
     </div>

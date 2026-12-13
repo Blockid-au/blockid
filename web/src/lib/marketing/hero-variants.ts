@@ -29,7 +29,9 @@
  * directory. One line was softened against the plan text: F3 said "the
  * grants you qualify for — free", but the eligibility match is the A$3
  * Money Finder (`/funding` says so on the page); the free thing is the
- * directory, so F3 now promises that. Recorded in
+ * directory, so F3 now promises that. G37 (12/12/2026): the score is no
+ * longer free (Full Business Report, one-off), so F3 and E2 drop "free".
+ * Recorded in
  * `docs/plans/value-first-hero-goal.md` (G11-P14 note).
  */
 
@@ -184,8 +186,8 @@ export const EVALUATOR_LINES: readonly HeroLine[] = [
   line(
     "E2",
     "homepage sub-line under the E1 H1",
-    "One rubric for every deal — eight dimensions, an evidence-backed valuation range and an Investor Dossier. Investors, accelerators and advisors use it; founders get the feedback free.",
-    "Một thước đo cho mọi thương vụ — tám chiều đánh giá, khoảng định giá có bằng chứng và một Hồ sơ Nhà đầu tư. Nhà đầu tư, vườn ươm và cố vấn dùng nó; founder nhận phản hồi miễn phí.",
+    "One rubric for every deal — eight dimensions, an evidence-backed valuation range and an Investor Dossier. Investors, accelerators and advisors use it; founders get the same feedback.",
+    "Một thước đo cho mọi thương vụ — tám chiều đánh giá, khoảng định giá có bằng chứng và một Hồ sơ Nhà đầu tư. Nhà đầu tư, vườn ươm và cố vấn dùng nó; founder nhận cùng phản hồi đó.",
   ),
 ];
 
@@ -230,8 +232,8 @@ export const FOUNDER_LINES: readonly HeroLine[] = [
   line(
     "F3",
     "homepage sub-line under the omnibox (arm 3 as H1)",
-    "Paste your idea. Get an investor-ready score, a valuation range and every open Australian grant — free.",
-    "Dán ý tưởng vào. Nhận điểm sẵn sàng gọi vốn, khoảng định giá và mọi grant Úc đang mở — miễn phí.",
+    "Paste your idea. Get an investor-ready score, a valuation range and every open Australian grant.",
+    "Dán ý tưởng vào. Nhận điểm sẵn sàng gọi vốn, khoảng định giá và mọi grant Úc đang mở.",
   ),
   line(
     "F4",

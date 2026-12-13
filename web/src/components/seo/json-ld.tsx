@@ -89,7 +89,7 @@ export async function SoftwareApplicationJsonLd() {
       "@type": "Offer",
       price: "0",
       priceCurrency: "AUD",
-      description: "Founders get their first Startup Value Index score free",
+      description: "A free BlockID account to start; the Full Business Report is a one-off purchase",
     },
   };
   return (

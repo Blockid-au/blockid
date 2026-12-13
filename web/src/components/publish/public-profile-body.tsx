@@ -251,7 +251,7 @@ export function PublicProfileBody({ profile, preview = false }: PublicProfileBod
               type="submit"
               className="shrink-0 rounded-xl bg-action px-5 py-2.5 text-sm font-semibold text-on-action transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
             >
-              Score it free
+              Score it
             </button>
           </form>
           <p className="mt-3 text-xs text-secondary">

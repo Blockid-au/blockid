@@ -33,7 +33,7 @@ const translations: Record<string, Record<Locale, string>> = {
   svi_score: { en: "SVI Score", vi: "Điểm SVI" },
   get_svi: { en: "Get My SVI", vi: "Lấy Điểm SVI" },
   try_example: { en: "Try an Example", vi: "Thử Ví Dụ" },
-  first_free: { en: "First analysis FREE", vi: "Phân tích đầu tiên MIỄN PHÍ" },
+  first_free: { en: "Price shown before you pay", vi: "Thấy giá trước khi trả" },
   no_credit_card: { en: "No credit card", vi: "Không cần thẻ" },
   no_signup: { en: "No signup required", vi: "Không cần đăng ký" },
   describe_idea: { en: "Describe your startup idea, business plan, or paste key details…", vi: "Mô tả ý tưởng startup, kế hoạch kinh doanh, hoặc dán chi tiết…" },

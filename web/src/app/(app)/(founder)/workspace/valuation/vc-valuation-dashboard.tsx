@@ -118,7 +118,7 @@ export function ValuationEmptyState() {
       <p className="mx-auto mt-2 max-w-md text-sm text-ink-500">
         Your VC-grade range, confidence and Bear / Base / Bull cases are
         derived from your SVI analysis. Complete an SVI analysis first — it
-        takes about five minutes and your first score is free.
+        takes about five minutes.
       </p>
       <Link
         href="/analyze"

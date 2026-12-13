@@ -136,7 +136,7 @@ export function UnlockPreview({ tone = "sunken", className = "" }: UnlockPreview
             The workspace behind the score.
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-secondary sm:text-base">
-            The free score is the front door. Sign in and the same company
+            The score is the front door. Sign in and the same company
             record drives eight working tools — each one picks up where the
             report left off.
           </p>

@@ -95,7 +95,7 @@ describe("<PageHero />", () => {
         { href: "/tbr/demo", label: "See a sample dossier" },
       ]}
       visual={<div data-testid="visual-slot" />}
-      footnote="Founder? Get your own score free."
+      footnote="Founder? Get your own score."
       titleProps={{ "data-hero-arm": "E1" }}
     />,
   );
@@ -112,7 +112,7 @@ describe("<PageHero />", () => {
     expect(anchorTag(html, "/analyze")).toContain("bg-action");
     expect(anchorTag(html, "/tbr/demo")).toContain("border-line");
     expect(html).toContain('data-testid="visual-slot"');
-    expect(html).toContain("Founder? Get your own score free.");
+    expect(html).toContain("Founder? Get your own score.");
   });
 });
 

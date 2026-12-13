@@ -277,7 +277,7 @@ describe("/dashboard — five blocks (G13-W3-IA3 §B.1)", () => {
     const out = await html();
     expect(blockOrder(out)).toEqual([...BLOCKS]);
     for (const b of BLOCKS) expect(isEmpty(out, b), `${b} empty`).toBe(true);
-    expect(out).toContain("No score yet. A free analysis takes 3 minutes");
+    expect(out).toContain("No score yet. An analysis takes about 5 minutes");
     expect(ctaHref(out, "where-you-stand")).toBe("/analyze");
     expect(out).toContain("Run your 8-dimension SVI evaluation");
     expect(ctaHref(out, "next-best-action")).toBe("/analyze");

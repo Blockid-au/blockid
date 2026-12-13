@@ -2537,7 +2537,7 @@ export function SVIResultsPanel({
                 {/* Primary CTA */}
                 <a
                   href="/auth/login"
-                  onClick={() => { if (email) void trackAction(email, { label: "Get your score free", type: "guide", href: "/auth/login" }); }}
+                  onClick={() => { if (email) void trackAction(email, { label: "Save your score", type: "guide", href: "/auth/login" }); }}
                   className="inline-flex h-9 items-center gap-2 rounded-xl bg-action px-4 text-sm font-semibold text-on-action hover:bg-action-hover transition-colors cta-glow"
                 >
                   <Rocket strokeWidth={1.75} className="h-4 w-4" />

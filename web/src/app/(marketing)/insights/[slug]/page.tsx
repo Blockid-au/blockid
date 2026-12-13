@@ -134,9 +134,9 @@ export default async function InsightPage({
       </Section>
 
       <CtaBand
-        title="Get your Startup Value Index score free"
-        sub="Eight dimensions, an evidence-backed valuation range and a full report — in 60 seconds."
-        primary={{ href: "/analyze", label: "Get your score free", ctaId: "insight_final_score" }}
+        title="Get your Startup Value Index score"
+        sub="Eight dimensions, an evidence-backed valuation range and a full report — about 5 minutes."
+        primary={{ href: "/analyze", label: "Get your score", ctaId: "insight_final_score" }}
         secondary={{ href: "/insights", label: "Back to all insights" }}
         tone="sunken"
       />

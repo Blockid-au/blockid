@@ -109,7 +109,9 @@ describe("/funding landing (T0242)", () => {
     const out = (await html()).replace(/<!-- -->/g, "");
     expect(out).toContain("The list is free. The eligibility check, ranking and 12-month plan are A$3.");
     expect(out).toContain("A$3 · or 3 credits");
-    expect(out).toContain("the free score, then the full Trusted Business Report for A$3.");
+    expect(out).toContain("in the full Trusted Business Report, A$3 one-off.");
+    expect(out).toContain("Get my report — A$3");
+    expect(out).not.toMatch(/free score|score — free/i);
     expect(out).toContain("Evaluate any Australian startup for A$3, or track a portfolio from A$79 a month");
     expect(out).toContain("Tell us three things and we match them to you — the list is free, the analysis is A$3.");
     expect(out).toContain("A$29/mo");
@@ -127,7 +129,9 @@ describe("/funding landing — payg_enabled ON (G35 P5, D25)", () => {
       expect(out).toContain("The list is free. The eligibility check, ranking and 12-month plan are A$9.99.");
       expect(out).toContain("A$9.99 · or 10 credits");
       expect(out).toContain("Tell us three things and we match them to you. Free scan · A$9.99 full.");
-      expect(out).toContain(`the free score, then a Full Business Report for ${PAYG_ON_VIEW.full}.`);
+      expect(out).toContain(`in the Full Business Report, ${PAYG_ON_VIEW.full} one-off.`);
+      expect(out).toContain(`Get my report — ${PAYG_ON_VIEW.full}`);
+      expect(out).not.toMatch(/free score|score — free/i);
       expect(out).toContain(`Evaluate any Australian startup for ${PAYG_ON_VIEW.full}, or track a portfolio from A$79 a month`);
       expect(out).not.toMatch(/A\$3(?![\d,])|3 credits/);
       const metadata = await (await import("./page")).generateMetadata();

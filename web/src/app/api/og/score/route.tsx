@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
 
         {/* Footer */}
         <div style={{ display: "flex", marginTop: "auto", color: "#475569", fontSize: 15 }}>
-          blockid.au/score — Free investor-readiness analysis for Australian founders
+          blockid.au/score — Investor-readiness analysis for Australian founders
         </div>
       </div>
     ),

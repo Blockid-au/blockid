@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
             fontSize: "14px",
             fontWeight: "bold",
           }}>
-            Get your free SVI → blockid.au
+            Get your SVI → blockid.au
           </div>
         </div>
       </div>

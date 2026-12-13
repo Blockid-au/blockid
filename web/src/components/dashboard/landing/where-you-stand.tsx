@@ -36,7 +36,7 @@ export interface WhereYouStandProps {
   scoredAt?: string | null;
 }
 
-export const WHERE_YOU_STAND_EMPTY = "No score yet. A free analysis takes 3 minutes and gives you a baseline on 8 dimensions.";
+export const WHERE_YOU_STAND_EMPTY = "No score yet. An analysis takes about 5 minutes and gives you a baseline on 8 dimensions.";
 
 export function phasePill(growthPhaseId: GrowthPhaseId | null, stageLabel?: string | null): string | null {
   if (growthPhaseId) return GROWTH_PHASE_LABELS[growthPhaseId].en;

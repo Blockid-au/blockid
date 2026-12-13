@@ -97,7 +97,7 @@ export default function SamplesPage() {
 
       <CtaBand
         title="Now run your own."
-        sub="Paste a name, a deck or a URL. The free score takes sixty seconds and needs no card."
+        sub="Paste a name, a deck or a URL. You see the price and review your order before anything is charged."
         primary={{ href: "/analyze", label: "Score a startup", ctaId: "samples_cta_score" }}
         secondary={{ href: "/product", label: "How it works" }}
       />

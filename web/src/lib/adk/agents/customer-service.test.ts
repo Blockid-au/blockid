@@ -152,9 +152,9 @@ describe("customer-service — response prompt + BLOCKID_KB", () => {
     expect(SOURCE).toMatch(/8 dimensions/);
   });
 
-  it("declares the pricing anchor: free SVI + credits for paid reports", () => {
-    expect(SOURCE).toMatch(/free SVI score/i);
-    expect(SOURCE).toMatch(/credits/);
+  it("declares the pricing anchor (G37): no free score — the Full Business Report, card or credits", () => {
+    expect(SOURCE).not.toMatch(/free SVI score/i);
+    expect(SOURCE).toMatch(/Full Business Report is a one-off card purchase or credits/);
   });
 
   it("targets Australian founders pre-seed to Series A", () => {

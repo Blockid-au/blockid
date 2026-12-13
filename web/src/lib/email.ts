@@ -2231,7 +2231,7 @@ export async function sendUnlockDeeperAnalysis(args: {
   const html = shell(nurtureCard({
     tagline: "BlockID — Full Analysis",
     headline: `What investors will see in your ${escapeHtml(args.stageLabel)} startup`,
-    body: `${greeting} free SVI analysis gave you a snapshot. But investors dig deeper. A full analysis unlocks the sections that matter most to them.</p>
+    body: `${greeting} SVI analysis gave you a snapshot. But investors dig deeper. A full analysis unlocks the sections that matter most to them.</p>
           <p style="margin:0 0 8px 0;font-size:12px;letter-spacing:0.15em;text-transform:uppercase;color:#6b7280;font-weight:500;">Locked in your free report</p>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px 0;">
             <tr><td style="padding:6px 8px;color:#b45309;font-size:14px;vertical-align:top;width:20px;">&#128274;</td><td style="padding:6px 8px;color:#0b0f1a;font-size:14px;border-bottom:1px solid #e5e7eb;"><strong>Competitor Profiles</strong> — How you compare to similar startups in your market</td></tr>

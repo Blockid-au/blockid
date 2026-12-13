@@ -22,7 +22,7 @@ export default function NotFound() {
           </p>
           <div className="mt-8 flex justify-center">
             <Link href="/score" className="inline-flex">
-              <Button variant="primary">Get your free score</Button>
+              <Button variant="primary">Get your score</Button>
             </Link>
           </div>
         </div>

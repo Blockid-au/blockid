@@ -1273,7 +1273,7 @@ export function RndResultsPanel({
               <Link href="/auth/login" className="block">
                 <Button variant="primary" size="md" className="w-full gap-2">
                   <Rocket strokeWidth={1.75} className="h-4 w-4" />
-                  Get your score free
+                  Get your score
                 </Button>
               </Link>
               <Link href="/workspace/score" className="block">
