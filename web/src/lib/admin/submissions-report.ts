@@ -662,7 +662,7 @@ function fromGuestOrder(g: GuestOrderRecord): Draft {
     source: "guest_order",
     createdAt: g.created_at,
     kind: "valuation",
-    product: sku === "report_full" ? "Full report (guest checkout)" : "Guest report (legacy A$3)",
+    product: sku === "report_full" ? "Full report (guest checkout)" : "Guest report (legacy flow)",
     billing: paid && paid > 0 ? "paid" : "unpaid",
     status,
     title: host ?? str(g.input_filename) ?? (isText ? clipSummary(g.input_value, 60) : null) ?? "Guest order",
