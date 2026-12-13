@@ -847,7 +847,7 @@ describe("POST /api/stripe/webhook — idempotency (replay)", () => {
 // ---------------------------------------------------------------------------
 
 describe("POST /api/stripe/webhook — customer.subscription.deleted during trial", () => {
-  function buildDeletedEvent(status: string): Stripe.Event {
+  function buildDeletedEvent(status: string, extra: Record<string, unknown> = {}): Stripe.Event {
     return {
       id: `evt_sub_deleted_${status}`,
       type: "customer.subscription.deleted",
@@ -861,10 +861,19 @@ describe("POST /api/stripe/webhook — customer.subscription.deleted during tria
           trial_end: 1_789_604_800,
           cancel_at_period_end: false,
           items: { data: [] },
+          ...extra,
         },
       },
     } as unknown as Stripe.Event;
   }
+
+  it("ended before trial_end → the cancellation e-mail says no charge (wasTrial)", async () => {
+    selectResponses.set("app_users:select", { data: { id: "user-trial-1", email: "eva@fund.vc", plan: "investor_angel" }, error: null });
+    verifyWebhookSignature.mockReturnValue(buildDeletedEvent("canceled", { ended_at: 1_789_100_000 }));
+    const res = await invoke();
+    expect(res.status).toBe(200);
+    expect(emailMock.sendSubscriptionCancelled).toHaveBeenCalledWith({ to: "eva@fund.vc", wasTrial: true });
+  });
 
   for (const status of ["trialing", "canceled"]) {
     it(`status='${status}' on the deleted subscription → app_users.plan=free + subscription_trial_state.status='canceled'`, async () => {

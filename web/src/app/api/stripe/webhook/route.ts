@@ -846,7 +846,10 @@ export async function POST(request: Request) {
     console.info(`[blockid:stripe] downgraded customer ${customerId} to free`);
 
     if (userRow?.email) {
-      sendSubscriptionCancelled({ to: userRow.email }).catch((err) => {
+      // Ended before the trial converted → the e-mail says "no charge".
+      const endedAt = subscription.ended_at ?? subscription.canceled_at ?? null;
+      const wasTrial = typeof subscription.trial_end === "number" && typeof endedAt === "number" && endedAt < subscription.trial_end;
+      sendSubscriptionCancelled({ to: userRow.email, ...(wasTrial ? { wasTrial: true } : {}) }).catch((err) => {
         console.error(
           "[blockid:stripe] subscription cancelled email failed",
           err,

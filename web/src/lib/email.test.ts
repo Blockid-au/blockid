@@ -1048,6 +1048,16 @@ describe("ungated payment senders — always fire sendMail", () => {
     expect(lastMail().html).not.toMatch(/30% off|pricing/i);
   });
 
+  it("sendSubscriptionCancelled with wasTrial confirms there is no charge (G38 s 48F readiness)", async () => {
+    const { sendSubscriptionCancelled } = await import("./email");
+    await sendSubscriptionCancelled({ to: "a@b.co", wasTrial: true });
+    expect(canSendEmailMock).not.toHaveBeenCalled();
+    expect(lastMail().subject).toMatch(/free trial is cancelled — no charge/);
+    expect(lastMail().html).toContain("You have not been charged and you will not be charged");
+    await sendSubscriptionCancelled({ to: "a@b.co" });
+    expect(lastMail().html).not.toContain("have not been charged");
+  });
+
   it("sendFarewellEmail (post-unsubscribe) sends unconditionally", async () => {
     const { sendFarewellEmail } = await import("./email");
     await sendFarewellEmail({ to: "a@b.co" });

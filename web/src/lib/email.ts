@@ -1334,7 +1334,7 @@ export async function sendCreditPurchaseConfirmation(args: { to: string; credits
 
 // ---------- Subscription cancelled (webhook-triggered) -------------------------
 
-export async function sendSubscriptionCancelled(args: { to: string }): Promise<SendResult> {
+export async function sendSubscriptionCancelled(args: { to: string; wasTrial?: boolean }): Promise<SendResult> {
   const { unsubscribeUrl, preferencesUrl } = await prepareUnsubscribe(args.to);
   // G34-BT2 EM08: transactional notice — the COMEBACK30 "30% off" retention
   // offer and its /#pricing CTA were removed (offers are C-class only).
@@ -1345,8 +1345,14 @@ export async function sendSubscriptionCancelled(args: { to: string }): Promise<S
       <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px;padding:32px;">
         <tr><td>
           <p style="margin:0 0 8px 0;font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:#1B2A5E;font-weight:500;">BlockID</p>
-          <h1 style="margin:0 0 8px 0;font-size:24px;font-weight:600;color:#0b0f1a;letter-spacing:-0.01em;">Your Subscription Has Ended</h1>
-          <p style="margin:0 0 24px 0;color:#4b5563;font-size:15px;line-height:1.6;">Your subscription has been cancelled and your account has been moved to the free plan. Your projects, reports and data room stay in your account.</p>
+          <h1 style="margin:0 0 8px 0;font-size:24px;font-weight:600;color:#0b0f1a;letter-spacing:-0.01em;">${args.wasTrial ? "Your Free Trial Has Been Cancelled" : "Your Subscription Has Ended"}</h1>
+          ${
+            // G38 (ACL s 48F readiness): a cancellation during the trial is
+            // confirmed in writing, with the one fact the customer needs.
+            args.wasTrial
+              ? `<p style="margin:0 0 24px 0;color:#4b5563;font-size:15px;line-height:1.6;">Your free trial has been cancelled before it ended. <strong style="color:#0b0f1a;">You have not been charged and you will not be charged</strong> for this subscription. Your account has been moved to the free plan; your projects, reports and data room stay in your account.</p>`
+              : `<p style="margin:0 0 24px 0;color:#4b5563;font-size:15px;line-height:1.6;">Your subscription has been cancelled and your account has been moved to the free plan. Your projects, reports and data room stay in your account.</p>`
+          }
           <p style="margin:0 0 24px 0;text-align:center;"><a href="${dashUrl}" style="display:inline-block;background:#1B2A5E;color:#ffffff;font-weight:600;text-decoration:none;padding:12px 24px;border-radius:10px;font-size:15px;">Open your dashboard</a></p>
           <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0 16px 0;">
           <p style="margin:0;color:#6b7280;font-size:12px;">BlockID.au — Valuation. Ownership. Growth.</p>
@@ -1355,7 +1361,8 @@ export async function sendSubscriptionCancelled(args: { to: string }): Promise<S
     </td></tr>
   </table>
   ${unsubFooter(unsubscribeUrl, preferencesUrl)}`);
-  return sendEmail({ to: args.to, subject: "Your BlockID Subscription Has Ended", html, unsubscribeUrl });
+  const subject = args.wasTrial ? "Your BlockID free trial is cancelled — no charge" : "Your BlockID Subscription Has Ended";
+  return sendEmail({ to: args.to, subject, html, unsubscribeUrl });
 }
 
 // ---------- Payment confirmation ------------------------------------------------
