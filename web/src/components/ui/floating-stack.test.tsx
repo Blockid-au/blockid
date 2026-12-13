@@ -97,3 +97,11 @@ describe("every floating pill goes through the slot (no private corners)", () =>
     expect(() => setFloatingStackLift(0)).not.toThrow();
   });
 });
+
+describe("G37 UI review — the stack steps aside for modal dialogs", () => {
+  it("carries the `floating-stack` hook class and globals.css hides it while an aria-modal dialog is open", () => {
+    expect(FLOATING_STACK_CLASS.split(" ")).toContain("floating-stack");
+    const css = readFileSync(resolve(__dirname, "../../app/globals.css"), "utf8");
+    expect(css).toMatch(/body:has\(\[role="dialog"\]\[aria-modal="true"\][^)]*\)[^{]*\.floating-stack\s*\{\s*display:\s*none;/);
+  });
+});

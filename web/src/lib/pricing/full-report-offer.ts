@@ -176,14 +176,18 @@ export interface FullReportReviewCopy {
   waitLine: string;
   emailLabel: string;
   emailLocked: string;
-  consent: string;
+  /** Delivery is part of the purchase — stated as text, never a checkbox (G37 UI review). */
+  deliveryNote: string;
+  /** "By paying you agree to the {terms} (refunds: clause 3A)." — `{terms}` is the link. */
+  termsLine: string;
+  termsLink: string;
   refund: string;
   /** `{price}` filled by the dialog. */
   pay: string;
   paying: string;
   footnote: string;
   close: string;
-  errors: { email: string; consent: string; generic: string };
+  errors: { email: string; generic: string };
 }
 
 const REVIEW_COPY: Readonly<Record<OfferLocale, FullReportReviewCopy>> = Object.freeze({
@@ -202,7 +206,9 @@ const REVIEW_COPY: Readonly<Record<OfferLocale, FullReportReviewCopy>> = Object.
     waitLine: `About ${FULL_REPORT_WAIT_MINUTES.typical} minutes, at most ${FULL_REPORT_WAIT_MINUTES.max}. You can watch it being written, live.`,
     emailLabel: "Your report is e-mailed to",
     emailLocked: "Your account e-mail — the report is saved to your account too.",
-    consent: "I agree to receive my report by e-mail.",
+    deliveryNote: "The report is e-mailed to this address as part of your purchase.",
+    termsLine: "By paying you agree to the {terms} (refunds: clause 3A).",
+    termsLink: "Terms",
     refund: "If we can't generate your report, you're refunded automatically. Once it is delivered it is non-refundable, except where the Australian Consumer Law requires.",
     pay: "Pay {price}",
     paying: "Opening secure checkout…",
@@ -210,7 +216,6 @@ const REVIEW_COPY: Readonly<Record<OfferLocale, FullReportReviewCopy>> = Object.
     close: "Close",
     errors: {
       email: "Enter a valid e-mail so we can send your report.",
-      consent: "Please confirm you agree to receive your report by e-mail.",
       generic: "Something went wrong. Try again.",
     },
   },
@@ -229,7 +234,9 @@ const REVIEW_COPY: Readonly<Record<OfferLocale, FullReportReviewCopy>> = Object.
     waitLine: `Khoảng ${FULL_REPORT_WAIT_MINUTES.typical} phút, tối đa ${FULL_REPORT_WAIT_MINUTES.max} phút. Bạn có thể xem report được viết trực tiếp.`,
     emailLabel: "Report được gửi tới e-mail",
     emailLocked: "E-mail tài khoản của bạn — report cũng được lưu vào tài khoản.",
-    consent: "Tôi đồng ý nhận report qua e-mail.",
+    deliveryNote: "Report được gửi tới địa chỉ này qua e-mail — đây là một phần của đơn hàng.",
+    termsLine: "Khi thanh toán, bạn đồng ý với {terms} (hoàn tiền: điều 3A).",
+    termsLink: "Điều khoản",
     refund: "Nếu chúng tôi không tạo được report, bạn được hoàn tiền tự động. Sau khi đã giao, report không hoàn tiền, trừ khi Luật Người tiêu dùng Úc yêu cầu.",
     pay: "Thanh toán {price}",
     paying: "Đang mở trang thanh toán…",
@@ -237,7 +244,6 @@ const REVIEW_COPY: Readonly<Record<OfferLocale, FullReportReviewCopy>> = Object.
     close: "Đóng",
     errors: {
       email: "Nhập e-mail hợp lệ để chúng tôi gửi report.",
-      consent: "Vui lòng xác nhận bạn đồng ý nhận report qua e-mail.",
       generic: "Đã có lỗi. Vui lòng thử lại.",
     },
   },

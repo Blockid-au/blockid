@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   guestDescriptionFor,
   guestInputTypeFor,
@@ -149,5 +151,35 @@ describe("initialIntakeProgress", () => {
     // 27/09 review: a website submission is read, not uploaded.
     expect(initialIntakeProgress(null, 7, "url")).toMatchObject({ hasFile: false, source: "website" });
     expect(initialIntakeProgress(null, 7, "idea")).toMatchObject({ source: "text" });
+  });
+});
+
+// G37 UI review P1 — AnalyzeRoot's state machine cannot mount here (no DOM
+// environment), so the two wiring fixes are pinned at the source: the
+// e-mail is set BEFORE the allowance-used early return, and every "edit"
+// affordance goes back to the input box keeping what was typed.
+describe("G37 UI review — e-mail carry-over and back-to-edit wiring", () => {
+  const src = readFileSync(resolve(__dirname, "analyze-root.tsx"), "utf8");
+
+  it("the guest's address is stored before the pay-phase early return (it reaches the review dialog)", () => {
+    const branch = src.slice(src.indexOf("if (data.ok === false && data.reason === FREE_REPORT_ALLOWANCE_USED) {"));
+    const ret = branch.indexOf('setPhase("pay");');
+    const set = branch.indexOf("setReportEmail(guest.email);");
+    expect(set).toBeGreaterThan(-1);
+    expect(set).toBeLessThan(ret);
+  });
+
+  it("'Add more detail' / 'Change what I entered' keep the input (handleBackToEdit); only 'Analyse another' resets", () => {
+    expect(src).not.toMatch(/onEdit=\{handleReset\}/);
+    expect((src.match(/onEdit=\{handleBackToEdit\}/g) ?? []).length).toBe(3);
+    expect(src).toContain("handleBackToEdit();");
+    const fn = src.slice(src.indexOf("function handleBackToEdit()"), src.indexOf("function handleReset()"));
+    expect(fn).toContain("setEditSeed({ submission: keep");
+    expect(src).toContain("initialValue={editSeed ? smartIntakeSeed(editSeed.submission) : undefined}");
+    expect(src).toContain("autoFocus={Boolean(editSeed)}");
+  });
+
+  it("one marketing box per flow: the e-mail step hides its box when payg is on (the dialog's 'Keep me posted' is the one)", () => {
+    expect(src).toContain("showMarketingConsent={!payg.enabled}");
   });
 });

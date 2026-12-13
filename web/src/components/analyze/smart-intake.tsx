@@ -87,6 +87,34 @@ export interface SmartIntakeProps {
   copy?: SmartIntakeCopy;
   /** A submission is in flight — the CTA is disabled so it cannot fire twice (AF10). */
   busy?: boolean;
+  /**
+   * G37 UI review — what the visitor entered before ("Add more detail" /
+   * "Change what I entered" hand it back; see `smartIntakeSeed`).
+   */
+  initialValue?: { text: string; file: File | null };
+  /** Focus the description field on mount (back-to-edit). */
+  autoFocus?: boolean;
+}
+
+/** The box's starting value for a previous submission (pure; exported for tests). */
+export function smartIntakeSeed(sub: SmartIntakeSubmission | null | undefined): { text: string; file: File | null } {
+  if (!sub) return { text: "", file: null };
+  if (sub.file) return { text: "", file: sub.file };
+  return { text: sub.text ?? sub.url ?? "", file: null };
+}
+
+/** Lines the description box grows to before it scrolls. */
+export const SMART_INTAKE_MAX_ROWS = 8;
+const LINE_HEIGHT_PX = 24;
+
+/**
+ * Pure: the textarea height for its content height — one line (44 px pill)
+ * up to SMART_INTAKE_MAX_ROWS lines, then it scrolls. Exported for tests.
+ */
+export function autoGrowHeight(scrollHeight: number, maxRows: number = SMART_INTAKE_MAX_ROWS): number {
+  const min = 44;
+  const max = maxRows * LINE_HEIGHT_PX + 20;
+  return Math.max(min, Math.min(max, scrollHeight));
 }
 
 function tokenize(text: string): number {
@@ -140,7 +168,7 @@ export function classifyInput(input: {
   if (tokens >= MIN_TOKENS_FOR_TEXT_CLASSIFY) {
     return {
       variant: "idea",
-      reason: `Detected idea text (${tokens} tokens)`,
+      reason: `Detected idea text (${tokens} words)`,
       chipLabel: tokens < 25 ? `Idea · ${tokens} words — more detail sharpens it` : `Idea · ${tokens} words`,
       ctaLabel: "Classify my idea",
     };
@@ -167,13 +195,18 @@ export function SmartIntake({
   placeholder,
   copy,
   busy = false,
+  initialValue,
+  autoFocus = false,
 }: SmartIntakeProps) {
-  const [text, setText] = React.useState("");
-  const [file, setFile] = React.useState<File | null>(null);
+  const [text, setText] = React.useState(initialValue?.text ?? "");
+  const [file, setFile] = React.useState<File | null>(initialValue?.file ?? null);
   const [dragging, setDragging] = React.useState(false);
   const [placeholderIdx, setPlaceholderIdx] = React.useState(0);
   const [classified, setClassified] = React.useState<FastClassifierResult>(() =>
-    classifyInput({ text: "", file: null }),
+    classifyInput({
+      text: initialValue?.text ?? "",
+      file: initialValue?.file ? { name: initialValue.file.name, size: initialValue.file.size, type: initialValue.file.type } : null,
+    }),
   );
   const [stageGuess, setStageGuess] = React.useState<StageGuess | null>(null);
   const [stageLoading, setStageLoading] = React.useState(false);
@@ -181,7 +214,36 @@ export function SmartIntake({
     React.useState<IntakeVariant | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
   const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inputRef = React.useRef<HTMLInputElement>(null);
+  const inputRef = React.useRef<HTMLTextAreaElement>(null);
+  // Multi-line once the description wraps — the pill becomes a rounded box.
+  const [multiline, setMultiline] = React.useState(false);
+
+  // Auto-grow: one line for a URL, up to SMART_INTAKE_MAX_ROWS for a description.
+  React.useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const next = autoGrowHeight(el.scrollHeight);
+    el.style.height = `${next}px`;
+    // DOM measurement: the pill shape follows the measured height.
+    setMultiline(next > 48);
+  }, [text]);
+
+  // Back-to-edit: the description field takes focus, caret at the end.
+  React.useEffect(() => {
+    if (!autoFocus) return;
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: false });
+    const end = el.value.length;
+    try {
+      el.setSelectionRange(end, end);
+    } catch {
+      /* not a text control */
+    }
+    // Mount-only by design.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   React.useEffect(() => {
     if (placeholder) return;
@@ -292,7 +354,7 @@ export function SmartIntake({
           the ring is AnimatedSearchFrame's padding band, so any radius the
           child does not match shows as a square shoulder. */}
       <AnimatedSearchFrame
-        radius="rounded-[1.75rem] sm:rounded-full"
+        radius={multiline ? "rounded-[1.75rem]" : "rounded-[1.75rem] sm:rounded-full"}
         thickness={3}
       >
         <form
@@ -311,27 +373,36 @@ export function SmartIntake({
           onDrop={handleDrop}
           data-testid="smart-intake"
         >
-          <div className="flex flex-col gap-2 p-2 sm:flex-row sm:items-center sm:gap-2 sm:py-2 sm:pl-5 sm:pr-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 pl-2 sm:gap-3 sm:pl-0">
+          <div className={cn("flex flex-col gap-2 p-2 sm:flex-row sm:gap-2 sm:py-2 sm:pl-5 sm:pr-2", multiline ? "sm:items-end" : "sm:items-center")}>
+            <div className={cn("flex min-w-0 flex-1 gap-2 pl-2 sm:gap-3 sm:pl-0", multiline ? "items-start" : "items-center")}>
               <Search
-                className="h-5 w-5 shrink-0 text-tertiary"
+                className={cn("h-5 w-5 shrink-0 text-tertiary", multiline && "mt-3")}
                 aria-hidden
               />
               {!copy && <label htmlFor="smart-intake-input" className="sr-only">
                 Paste a URL, drop a deck, or type your startup idea
               </label>}
-              <input
+              {/* G37 UI review — a multi-line, auto-growing box: a typed
+                  description is several sentences, not a one-line field.
+                  Enter submits (as before); Shift+Enter adds a new line. */}
+              <textarea
                 id="smart-intake-input"
                 ref={inputRef}
-                type="text"
+                rows={1}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    handleSubmit();
+                  }
+                }}
                 onPaste={(e) => {
                   const pasted = Array.from(e.clipboardData.files).find(f => ["image/png", "image/jpeg", "image/webp"].includes(f.type));
                   if (pasted) { e.preventDefault(); handleFile(pasted); }
                 }}
                 placeholder={placeholderText}
-                className="h-11 min-w-0 flex-1 bg-transparent text-base text-primary placeholder:text-tertiary focus:outline-none"
+                className="block min-h-11 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 text-primary placeholder:text-tertiary focus:outline-none"
                 autoComplete="off"
                 data-testid="smart-intake-text"
               />

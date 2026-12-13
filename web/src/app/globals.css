@@ -1023,3 +1023,11 @@ body {
     display: none;
   }
 }
+
+/* ── Floating stack vs modal dialogs (G37 UI review) ─────────────
+   The bottom-right stack (cookie-prefs pill, feedback FAB) sits at z-70,
+   above the z-50 modal dialogs, and covered a modal's Pay / Close controls
+   on a phone. While any aria-modal dialog is in the page it steps aside. */
+body:has([role="dialog"][aria-modal="true"]:not([hidden]):not([aria-hidden="true"] *)) .floating-stack {
+  display: none;
+}
