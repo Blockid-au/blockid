@@ -28,16 +28,23 @@ export interface KeyTermsInput {
   cadence: "monthly" | "yearly";
   /** 0 → no trial, charged today. */
   trialDays: number;
+  /**
+   * True when Stripe lets the customer enter a promotion code (or a reseller
+   * discount is applied): the list price is then "before any discount", and
+   * Stripe's own summary above the button shows the amount actually charged.
+   */
+  discountPossible?: boolean;
 }
 
 /** One paragraph shown next to Stripe's "Start trial" / "Subscribe" button. */
 export function subscriptionKeyTermsText(t: KeyTermsInput): string {
   const price = formatAud(t.priceCents);
   const per = t.cadence === "yearly" ? "year" : "month";
+  const inc = t.discountPossible ? "inc. GST, before any discount shown above" : "inc. GST";
   const start =
     t.trialDays > 0
-      ? `Free for ${t.trialDays} days, then ${price} per ${per} (inc. GST) charged to this card when the trial ends.`
-      : `${price} per ${per} (inc. GST), charged today.`;
+      ? `Free for ${t.trialDays} days, then ${price} per ${per} (${inc}) charged to this card when the trial ends.`
+      : `${price} per ${per} (${inc}), charged today.`;
   const reminders =
     t.trialDays > 0 ? " We e-mail you 3 days, 24 hours and about 6 hours before the trial ends." : "";
   const text =

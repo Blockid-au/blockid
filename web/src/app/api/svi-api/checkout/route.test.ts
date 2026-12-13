@@ -358,3 +358,26 @@ describe("idempotencyKey wiring", () => {
     expect(instKey).toContain("institutional");
   });
 });
+
+describe("G38 — subscription key terms next to the Subscribe button (ACL s 48D)", () => {
+  it("reads the Stripe price and sets custom_text.submit with price, renewal and online cancellation", async () => {
+    const retrieve = vi.fn(async () => ({ unit_amount: 99_900, recurring: { interval: "month", interval_count: 1 } }));
+    mocks.getStripeMock.mockReturnValue({ ...fakeStripe(), prices: { retrieve } });
+    const res = await POST(req({ tier: "team" }));
+    expect(res.status).toBe(200);
+    expect(retrieve).toHaveBeenCalledWith("price_team_1");
+    const params = mocks.stripeCreateMock.mock.calls[0]?.[0] as { custom_text?: { submit?: { message?: string } } };
+    const msg = params.custom_text?.submit?.message ?? "";
+    expect(msg).toContain("This is a subscription to BlockID Index API (Team)");
+    expect(msg).toContain("A$999 per month (inc. GST), charged today");
+    expect(msg).toMatch(/renews automatically every month/);
+    expect(msg).toMatch(/Cancel online any time/);
+  });
+
+  it("still opens the session without custom_text when the price cannot be read", async () => {
+    const res = await POST(req({ tier: "team" }));
+    expect(res.status).toBe(200);
+    const params = mocks.stripeCreateMock.mock.calls[0]?.[0] as { custom_text?: unknown };
+    expect(params.custom_text).toBeUndefined();
+  });
+});

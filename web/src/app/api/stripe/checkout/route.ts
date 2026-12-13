@@ -535,6 +535,9 @@ async function POST_handler(request: Request) {
           priceCents: plan.price,
           cadence: plan.cadence,
           trialDays: trialDays > 0 ? trialDays : 0,
+          // Every session either allows promotion codes or applies a coupon /
+          // reseller discount, so the list price is "before any discount".
+          discountPossible: true,
         }),
       },
     };

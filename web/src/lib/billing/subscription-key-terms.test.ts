@@ -28,4 +28,10 @@ describe("subscriptionKeyTermsText (G38 — ACL s48D pre-contract disclosure)", 
     expect(SUBSCRIPTION_RENEWAL_LINE).toMatch(/renew automatically until you cancel/);
     expect(SUBSCRIPTION_RENEWAL_LINE).toMatch(/cancel online/);
   });
+  it("says the price is before any discount when a code or discount can apply", () => {
+    const t = subscriptionKeyTermsText({ planName: "Scout", priceCents: 7_900, cadence: "monthly", trialDays: 7, discountPossible: true });
+    expect(t).toContain("(inc. GST, before any discount shown above)");
+    expect(t.length).toBeLessThanOrEqual(STRIPE_CUSTOM_TEXT_MAX);
+    expect(subscriptionKeyTermsText({ planName: "Scout", priceCents: 7_900, cadence: "monthly", trialDays: 7 })).not.toContain("discount");
+  });
 });

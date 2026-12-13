@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getStripe, STRIPE_PRICE_MAP } from "@/lib/stripe";
 import { sessionIdempotencyKey } from "@/lib/stripe/idempotency";
 import { apiRoute } from "@/lib/audit/api-route";
+import { subscriptionKeyTermsText } from "@/lib/billing/subscription-key-terms";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,26 @@ async function POST_handler(req: NextRequest) {
 
   const origin = req.headers.get("origin") || "https://blockid.au";
 
+  // G38 (ACL s 48D from 1 July 2027): the subscription key terms sit next to
+  // Stripe's Subscribe button, with the amount read from the Stripe price
+  // itself. If the price cannot be read the session still opens — the review
+  // step before it already showed the same terms.
+  let keyTerms: string | null = null;
+  try {
+    const price = await stripe.prices.retrieve(priceId);
+    const interval = price.recurring?.interval;
+    if (typeof price.unit_amount === "number" && price.unit_amount > 0 && (interval === "month" || interval === "year") && (price.recurring?.interval_count ?? 1) === 1) {
+      keyTerms = subscriptionKeyTermsText({
+        planName: tier === "team" ? "Index API (Team)" : "Index API (Institutional)",
+        priceCents: price.unit_amount,
+        cadence: interval === "year" ? "yearly" : "monthly",
+        trialDays: 0,
+      });
+    }
+  } catch {
+    keyTerms = null;
+  }
+
   const session = await stripe.checkout.sessions.create(
     {
       mode: "subscription",
@@ -47,6 +68,7 @@ async function POST_handler(req: NextRequest) {
       subscription_data: {
         metadata: { userId: me.id, sviApiTier: tier },
       },
+      ...(keyTerms ? { custom_text: { submit: { message: keyTerms } } } : {}),
     },
     {
       idempotencyKey: sessionIdempotencyKey("svi_api", [me.id, tier, priceId]),

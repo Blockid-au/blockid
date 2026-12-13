@@ -736,7 +736,7 @@ describe("stripe/checkout — subscription key terms on Stripe Checkout (G38)", 
     const call = mocks.stripeCreateMock.mock.calls[0]?.[0] as { custom_text?: { submit?: { message?: string } } };
     const msg = call?.custom_text?.submit?.message ?? "";
     expect(msg).toContain("This is a subscription to BlockID Growth.");
-    expect(msg).toContain("Free for 7 days, then A$690 per year (inc. GST)");
+    expect(msg).toContain("Free for 7 days, then A$690 per year (inc. GST, before any discount shown above)");
     expect(msg).toContain("renews automatically every year until you cancel");
     expect(msg).toContain("Cancel online any time from Account → Billing");
     expect(msg.length).toBeLessThanOrEqual(1200);
