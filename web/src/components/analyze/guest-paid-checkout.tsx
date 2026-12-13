@@ -193,6 +193,14 @@ export function emailOnOpen(current: string, initialEmail: string | undefined): 
   return (initialEmail ?? "").trim() || current;
 }
 
+/** The paid upload route (`/api/guest-analysis/upload-pitch`) accepts PDF and DOCX only. */
+export function isPaidUploadFile(file: { name: string; type?: string } | null): boolean {
+  if (!file) return false;
+  const type = (file.type ?? "").toLowerCase();
+  if (type === "application/pdf" || type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") return true;
+  return /\.(pdf|docx)$/i.test(file.name);
+}
+
 export function GuestPaidCheckout({
   open,
   onClose,
@@ -226,7 +234,10 @@ export function GuestPaidCheckout({
   const chosen = buyable[0] ?? null;
   const priceLoading = pricing.status === "loading";
   // A typed description is sold only as the v5 Full report.
-  const sellable = inputType !== "description" || Boolean(payg && chosen);
+  // A pitch file must be one the paid upload route accepts (PDF / DOCX) —
+  // say so before Pay instead of failing at the upload step (G37 UI review).
+  const unsupportedFile = inputType === "pitch_file" && Boolean(file) && !isPaidUploadFile(file ?? null);
+  const sellable = !unsupportedFile && (inputType !== "description" || Boolean(payg && chosen));
   const shownPrice = payg && chosen ? chosen.priceLabel : priceLabel;
   const copy = fullReportReviewCopy(locale);
   const completeness = completenessForInput({ inputType, url, description, file });
@@ -465,8 +476,15 @@ export function GuestPaidCheckout({
 
           {/* Sticky footer: the price and the one explicit Pay button (G25-D). */}
           <div className="shrink-0 border-t border-line-subtle bg-surface-raised px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6" data-testid="guest-review-footer">
-            <div role="alert" aria-live="polite" className={errorMsg ? "mb-2" : ""}>
+            <div role="alert" aria-live="polite" className={errorMsg || unsupportedFile ? "mb-2" : ""}>
               {errorMsg ? <p className="text-sm text-bear">{errorMsg}</p> : null}
+              {!errorMsg && unsupportedFile ? (
+                <p className="text-sm text-bear" data-testid="guest-unsupported-file">
+                  {locale === "vi"
+                    ? "Báo cáo trả phí nhận file PDF hoặc DOCX. Hãy xuất pitch deck sang PDF, hoặc quay lại và mô tả doanh nghiệp của bạn."
+                    : "The paid report accepts a PDF or DOCX file. Export your deck as a PDF, or go back and describe your business instead."}
+                </p>
+              ) : null}
             </div>
             <div className="flex items-center gap-3">
               {payg ? (

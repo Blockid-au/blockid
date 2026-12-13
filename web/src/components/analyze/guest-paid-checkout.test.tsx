@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GuestPaidCheckout, TERMS_REFUNDS_HREF, completenessForInput, emailOnOpen, startGuestCheckout } from "./guest-paid-checkout";
+import { GuestPaidCheckout, TERMS_REFUNDS_HREF, isPaidUploadFile, completenessForInput, emailOnOpen, startGuestCheckout } from "./guest-paid-checkout";
 import { buildPaygOffer } from "@/lib/pricing/payg-offer";
 import type { PublicPaygPricing } from "@/lib/pricing/use-payg-pricing";
 import { REPORT_CHECKOUT_CONSENT_LABEL } from "@/lib/email/marketing-consent-copy";
@@ -163,6 +163,20 @@ describe("G37 review-before-pay dialog (flag ON)", () => {
         {...extra}
       />,
     );
+
+  it("a PPTX / image deck is refused before Pay (upload route takes PDF / DOCX only)", () => {
+    expect(isPaidUploadFile({ name: "deck.pdf", type: "application/pdf" })).toBe(true);
+    expect(isPaidUploadFile({ name: "plan.DOCX", type: "" })).toBe(true);
+    expect(isPaidUploadFile({ name: "deck.pptx", type: "application/vnd.openxmlformats-officedocument.presentationml.presentation" })).toBe(false);
+    expect(isPaidUploadFile({ name: "slide.png", type: "image/png" })).toBe(false);
+    expect(isPaidUploadFile(null)).toBe(false);
+    const pptx = new File(["x"], "deck.pptx", { type: "application/vnd.openxmlformats-officedocument.presentationml.presentation" });
+    const out = review({ inputType: "pitch_file", description: undefined, file: pptx });
+    expect(out).toContain('data-testid="guest-unsupported-file"');
+    expect(out).toMatch(/data-testid="guest-paid-submit"[^>]*disabled|disabled[^>]*data-testid="guest-paid-submit"/);
+    const pdf = new File(["x"], "deck.pdf", { type: "application/pdf" });
+    expect(review({ inputType: "pitch_file", description: undefined, file: pdf })).not.toContain('data-testid="guest-unsupported-file"');
+  });
 
   it("shows the product, contents, estimate, wait, refund line and an explicit Pay A$9.99 button", () => {
     const out = review();
