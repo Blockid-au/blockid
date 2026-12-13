@@ -100,7 +100,7 @@ export function marketReferenceCrossCheck(block: MarketReferencesBlock | null, a
 } | null {
   if (!block?.revenueMultiples || typeof arrAud !== "number" || !Number.isFinite(arrAud) || arrAud <= 0) return null;
   const m = block.revenueMultiples;
-  const via = block.retrieval === "brave" ? "Brave search" : block.retrieval === "claude_cli_websearch" ? "Claude web search" : "public search";
+  const via = block.retrieval === "deepinfra_web" ? "public web research (Wikipedia + official sites)" : block.retrieval === "brave" ? "Brave search" : block.retrieval === "claude_cli_websearch" ? "Claude web search" : "public search";
   return {
     label: `Public market references (${block.sourceCount} source${block.sourceCount === 1 ? "" : "s"}) — revenue multiple ${m.low}–${m.high}× applied to your ARR`,
     lowAud: Math.round(arrAud * m.low),

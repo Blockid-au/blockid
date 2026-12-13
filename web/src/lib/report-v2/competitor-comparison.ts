@@ -2,7 +2,7 @@
 //
 // Truth rules (SOT §8): a competitor NAME comes from one of four places and
 // the row says which —
-//   public_source  a page BlockID fetched (Brave path) names it in a verbatim
+//   public_source  a page BlockID fetched (web research path) names it in a verbatim
 //                  quote (`facts.competitors`) → verified, with the source
 //                  URL; funding / valuation / pricing only as quoted
 //   official_site  the DeepInfra knowledge call proposed it and BlockID

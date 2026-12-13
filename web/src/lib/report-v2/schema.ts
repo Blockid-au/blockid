@@ -231,7 +231,7 @@ export interface DimensionChapter {
 
 /**
  * Where a competitor name came from. Verified rows only:
- *   public_source  a fetched public page names it in a verbatim quote (Brave path)
+ *   public_source  a fetched public page names it in a verbatim quote (web research path)
  *   official_site  BlockID fetched its homepage and the brand is in the title / og:site_name / h1
  * Unverified: founder_input (named in the submission), ai_identified (model knowledge).
  */

@@ -122,6 +122,8 @@ const SPAM = [
 ];
 /** Market-report vendors that publish a headline figure on a free page — kept, ranked low. */
 const LOW = ["grandviewresearch.com", "mordorintelligence.com", "medium.com", "substack.com", "wikipedia.org"];
+/** Hosts whose pages are separate sources (one article per subject). */
+const PER_ARTICLE = ["wikipedia.org"];
 
 const onDomain = (host: string, list: readonly string[]) => list.some((d) => host === d || host.endsWith(`.${d}`));
 
@@ -171,8 +173,10 @@ export function rankSources(hits: SearchHit[], opts: { websiteHost: string | nul
   const seenHosts = new Set<string>();
   const out: Array<SearchHit & { url: string; publisherClass: MarketPublisherClass; score: number }> = [];
   for (const s of scored) {
-    if (seenHosts.has(s.host)) continue;
-    seenHosts.add(s.host);
+    // One page per host — except an encyclopedia, where each article is its own source (G39: a competitor's article ≠ the company's).
+    const hostKey = onDomain(s.host, PER_ARTICLE) ? `${s.host}${new URL(s.url).pathname}` : s.host;
+    if (seenHosts.has(hostKey)) continue;
+    seenHosts.add(hostKey);
     out.push({ url: s.url, title: s.title, snippet: s.snippet, queryIds: s.queryIds, publisherClass: s.publisherClass, score: s.score });
     if (out.length >= max) break;
   }
@@ -403,7 +407,7 @@ export function estimateExtractionCostUsd(inputChars: number, outputChars: numbe
 
 // ── G37-B: DeepInfra knowledge + homepage verification ──────────────────────
 //
-// When no search engine can run (Brave quota 0; the personal Claude CLI is
+// When web research finds nothing (or fails; the personal Claude CLI is
 // never used on the report path), ONE DeepInfra call proposes competitors
 // with their official homepage domain, plus market-size figures it knows.
 // Code then fetches each homepage itself and keeps `verified` only when the

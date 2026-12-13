@@ -3031,3 +3031,73 @@ export function getAIBudgetStatus(): { month: string; spent: number; limit: numb
     calls: b.calls,
   };
 }
+
+// ── DeepInfra Responses API (tool loop) — G39 web research ─────────────
+// DeepInfra hosts NO web-search tool (probed 13/12/2026: `web_search` is
+// silently dropped, `web_search_preview` is refused), so market research runs
+// its own function tools (Wikipedia search + an SSRF-guarded page check) in a
+// Responses-API loop. One turn = one call here: report-scoped turns reserve
+// and settle against the report's US$0.50 attempt budget like every other
+// report call, and the real `usage` lands in the monthly ledger.
+
+/** Cheapest admitted rungs that follow the tool contract (measured 13/12/2026: V4-Flash-0731 7–8 s, ≈ US$0.0007 per loop; GLM-5.3-Flash 4–17 s). */
+export const DEEPINFRA_WEB_RESEARCH_MODELS: readonly string[] = Object.freeze(["deepseek-ai/DeepSeek-V4-Flash-0731", "zai-org/GLM-5.3-Flash"]);
+
+export interface DeepInfraResponsesTurn {
+  model: string;
+  /** Raw `output` items (message / function_call). */
+  output: Array<Record<string, unknown>>;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+}
+
+export async function callDeepInfraResponses(a: {
+  model: string;
+  input: unknown[];
+  tools: unknown[];
+  maxOutputTokens: number;
+  timeoutMs: number;
+  signal?: AbortSignal;
+  /** Test seam: replaces the HTTP call. */
+  post?: (url: string, headers: Record<string, string>, body: string, timeoutMs: number, signal?: AbortSignal) => Promise<string>;
+}): Promise<DeepInfraResponsesTurn> {
+  if (!DEEPINFRA_WEB_RESEARCH_MODELS.includes(a.model)) throw new Error("model not admitted for web research");
+  const apiKey = process.env.DEEPINFRA_API_KEY ?? getDBKey("deepinfra")?.api_key ?? "";
+  if (!apiKey) throw new Error("DeepInfra API key not configured");
+  const maxTokens = Math.max(64, Math.min(a.maxOutputTokens, 2_000));
+  const payload = JSON.stringify({ model: a.model, input: a.input, tools: a.tools, max_output_tokens: maxTokens, temperature: 0 });
+  const scope = currentReportSpendScope();
+  const budget = scope ? createReportAttemptBudget(scope) : null;
+  const permit = budget ? await reserveResearchAttempt(budget, a.model, payload, maxTokens) : null;
+  let settled = false;
+  const post = a.post ?? (async (url, headers, body, timeoutMs, signal) => {
+    const timeout = AbortSignal.timeout(Math.max(1_000, timeoutMs));
+    const res = await fetch(url, { method: "POST", headers, body, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`DeepInfra responses HTTP ${res.status}: ${text.slice(0, 160)}`);
+    return text;
+  });
+  const endLoad = beginModelCall(a.model);
+  try {
+    const raw = await post("https://api.deepinfra.com/v1/openai/responses", { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" }, payload, a.timeoutMs, a.signal);
+    const data = JSON.parse(raw) as { error?: { message?: string }; model?: string; output?: unknown; usage?: { input_tokens?: unknown; output_tokens?: unknown } };
+    if (data.error) throw new Error(data.error.message ?? "DeepInfra error");
+    if (permit && data.model && data.model !== a.model) throw new ResearchAttemptBudgetError("returned model mismatch; reservation retained");
+    const inputTokens = Number(data.usage?.input_tokens ?? 0) || 0;
+    const outputTokens = Number(data.usage?.output_tokens ?? 0) || 0;
+    if (permit && budget) {
+      settled = true;
+      await settleResearchAttempt(budget, permit, { prompt_tokens: inputTokens, completion_tokens: outputTokens });
+    }
+    const costUsd = usageCostUsd("deepinfra", a.model, inputTokens, outputTokens) ?? 0;
+    trackCost(a.model, inputTokens + outputTokens, costUsd);
+    const output = Array.isArray(data.output) ? (data.output.filter((o) => o && typeof o === "object") as Array<Record<string, unknown>>) : [];
+    return { model: a.model, output, inputTokens, outputTokens, costUsd };
+  } catch (err) {
+    if (permit && budget && !settled) { settled = true; await settleResearchAttempt(budget, permit); }
+    throw err;
+  } finally {
+    endLoad();
+  }
+}

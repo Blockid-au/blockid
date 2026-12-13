@@ -5,8 +5,8 @@
 // bounded R01 fetcher: a source is a page we fetched ourselves, a fact is a
 // verbatim quote from that page whose numbers were re-checked in code. It is
 // tier "public_unverified" (T3) — never "verified", never a valuation of the
-// company being analysed. Search-provider candidates (Brave / Claude CLI
-// result lists, snippets, ranks) are request-local and never stored here.
+// company being analysed. Search-provider candidates (result lists, snippets,
+// tool transcripts) are request-local and never stored here.
 
 import { z } from "zod";
 
@@ -15,12 +15,14 @@ export const MARKET_RESEARCH_MAX_SOURCES = 5;
 export const MARKET_RESEARCH_MAX_QUERIES = 5;
 
 /**
- * "claude_cli_websearch" survives only on rows stored before G37-B (the
- * personal Claude CLI is no longer used on the report path);
+ * "deepinfra_web" = G39 (13/12/2026): a DeepInfra Responses-API tool loop
+ * (Wikipedia search + SSRF-guarded page checks) found the pages; "brave"
+ * (removed 13/12/2026) and "claude_cli_websearch" (removed G37-B) survive only
+ * on rows stored before then;
  * "deepinfra_knowledge" = the DeepInfra knowledge proposal whose competitor
  * homepages code fetched and checked (no search engine ran).
  */
-export type MarketResearchRetrieval = "brave" | "claude_cli_websearch" | "deepinfra_knowledge";
+export type MarketResearchRetrieval = "deepinfra_web" | "brave" | "claude_cli_websearch" | "deepinfra_knowledge";
 export type MarketResearchStatus = "found" | "no_facts" | "unavailable" | "skipped";
 export type MarketPublisherClass = "official_company" | "government_or_regulator" | "statistics" | "business_press" | "other";
 
@@ -171,14 +173,14 @@ export const marketResearchSchema = z.object({
   version: z.literal(MARKET_RESEARCH_VERSION),
   status: z.enum(["found", "no_facts", "unavailable", "skipped"]),
   reasons: z.array(str(80)).max(24),
-  retrieval: z.enum(["brave", "claude_cli_websearch", "deepinfra_knowledge", "none"]),
+  retrieval: z.enum(["deepinfra_web", "brave", "claude_cli_websearch", "deepinfra_knowledge", "none"]),
   cached: z.boolean(),
   researchedAt: z.string(),
   scope: z.object({ company: str(80).nullable(), websiteHost: str(253).nullable(), sector: str(60).nullable(), country: str(40), stage: str(40).nullable() }),
   queries: z.array(str(180)).max(MARKET_RESEARCH_MAX_QUERIES),
   sources: z.array(z.object({
     id: sourceId, url: httpsUrl, title: str(200), fetchedAt: z.string(),
-    retrieval: z.enum(["brave", "claude_cli_websearch", "deepinfra_knowledge"]),
+    retrieval: z.enum(["deepinfra_web", "brave", "claude_cli_websearch", "deepinfra_knowledge"]),
     publisherClass: z.enum(["official_company", "government_or_regulator", "statistics", "business_press", "other"]),
     evidenceTier: z.literal("public_unverified"),
   })).max(MARKET_RESEARCH_MAX_SOURCES),

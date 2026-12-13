@@ -5,11 +5,14 @@ import "server-only";
 //
 // For the company being analysed: plan ≤ 5 public queries (name / website
 // host / sector / country ONLY — never deck text), then
-//   A. Brave (budgeted) has quota → rank and fetch the best ≤ 5 pages with
-//      the bounded R01 fetcher → ONE DeepInfra extraction call → keep only
-//      facts whose quote is verbatim in the fetched page and whose numbers
-//      are written in the quote;
-//   B. otherwise (quota 0 / unavailable) → ONE DeepInfra knowledge call
+//   A. DeepInfra web research (G39, 13/12/2026 — replaces Brave): a cheap
+//      DeepInfra model drives a Responses-API tool loop over Wikipedia search
+//      + SSRF-guarded page checks and submits the pages it found (+ the
+//      competitors whose homepage it opened) → rank and fetch the best ≤ 5
+//      pages with the bounded R01 fetcher → ONE DeepInfra extraction call →
+//      keep only facts whose quote is verbatim in the fetched page and whose
+//      numbers are written in the quote;
+//   B. otherwise (loop failed / found nothing) → ONE DeepInfra knowledge call
 //      proposes 3–6 competitors with their official homepage domain (+ any
 //      market-size figure it knows) → code fetches each homepage itself and
 //      marks a competitor verified only when its name is written in the
@@ -34,13 +37,15 @@ import type { KnowledgeCompetitor } from "./market-research-contract";
 
 export type { MarketResearchInput } from "./market-research-core";
 
-/** Hard caps (per analysis): Brave (≤ 15 s) + fetch (6 s) + extraction (≥ 20 s), or knowledge (≥ 20 s) + homepage fetch (6 s). */
+/** Hard caps (per analysis): web research loop (≤ 25 s) + fetch (6 s) + extraction (≥ 20 s), or knowledge (≥ 20 s) + homepage fetch (6 s). */
 export const MARKET_RESEARCH_WALL_MS = 60_000;
 export const MARKET_RESEARCH_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** An "unavailable" outcome is cached briefly so a burst of analyses does not re-probe dead providers. */
 export const MARKET_RESEARCH_NEGATIVE_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_SEARCH_CALLS = 5;
 const MAX_FETCHES = 5;
+/** Wall clock of the search phase (G39 DeepInfra tool loop: measured 7–17 s). */
+const SEARCH_MS = 25_000;
 /** Time kept back from the search phase for fetch (≤ 6 s, parallel) + extraction. */
 const FETCH_MS = 6_000;
 /**
@@ -60,14 +65,18 @@ export type SearchStatus = "ok" | "quota_exhausted" | "unavailable" | "timeout" 
 export interface SearchOutcome {
   status: SearchStatus;
   hits: SearchHit[];
-  /** Provider requests actually dispatched (Brave: one per query). */
+  /** Search requests actually dispatched (web research: Wikipedia searches, ≤ 5 counted). */
   calls: number;
   reasons: string[];
+  /** G39: competitors the provider proposed; `verified` only on a homepage it fetched itself. */
+  competitors?: KnowledgeCompetitor[];
+  /** AI spend of the search phase (USD). */
+  costUsd?: number;
 }
 
 export interface MarketSearchProvider {
   id: MarketResearchRetrieval;
-  search(queries: PlannedQuery[], ctx: { signal: AbortSignal; timeoutMs: number; jobId: string; maxCalls: number }): Promise<SearchOutcome>;
+  search(queries: PlannedQuery[], ctx: { signal: AbortSignal; timeoutMs: number; jobId: string; maxCalls: number; scope?: PublicScope }): Promise<SearchOutcome>;
 }
 
 export interface FetchedPage {
@@ -87,9 +96,10 @@ export interface MarketResearchCache {
 export interface MarketResearchDeps {
   now?: () => number;
   cache?: MarketResearchCache | null;
-  brave?: MarketSearchProvider | null;
+  /** G39: the DeepInfra web-research provider (Brave removed 13/12/2026). */
+  search?: MarketSearchProvider | null;
   fetchPage?: (url: string, opts: { signal: AbortSignal; timeoutMs: number }) => Promise<FetchedPage>;
-  /** ONE DeepInfra call (extraction over Brave pages, or the knowledge proposal); returns the model's text. */
+  /** ONE DeepInfra call (extraction over the found pages, or the knowledge proposal); returns the model's text. */
   extract?: (args: { system: string; user: string; maxTokens: number; timeoutMs: number }) => Promise<string>;
   /** Plain text + <title> from a fetched body (R01 plain-text helper). */
   toText?: (body: string) => { text: string; title: string };
@@ -121,7 +131,7 @@ function defaultToText(body: string): { text: string; title: string } {
  * Never throws. Returns `status: "found"` with ≥ 1 verified fact (or, on the
  * knowledge path, ≥ 1 competitor whose homepage was fetched and matched),
  * "no_facts" when sources were read but nothing verifiable was found,
- * "unavailable" when neither Brave nor the knowledge call could run,
+ * "unavailable" when neither web research nor the knowledge call could run,
  * "skipped" when there is nothing public to search for (or cache-only mode
  * missed).
  */
@@ -173,17 +183,23 @@ async function run(
   let searchCalls = 0;
   let hits: SearchHit[] = [];
   let retrieval: MarketResearchRetrieval | null = null;
+  let competitors: KnowledgeCompetitor[] = [];
+  let searchCostUsd = 0;
 
-  // 1. Brave (budgeted + ledger). quota_exhausted / unavailable → the DeepInfra knowledge path.
-  if (deps.brave) {
-    const out = await safeSearch(deps.brave, queries, { signal: t.signal, timeoutMs: Math.min(15_000, remaining(searchBudgetEnd, t.now)), jobId, maxCalls: MAX_SEARCH_CALLS });
+  // 1. DeepInfra web research (tool loop). Nothing found / failed → the DeepInfra knowledge path.
+  if (deps.search) {
+    const id = deps.search.id;
+    const out = await safeSearch(deps.search, queries, { signal: t.signal, timeoutMs: Math.min(SEARCH_MS, remaining(searchBudgetEnd, t.now)), jobId, maxCalls: MAX_SEARCH_CALLS, scope });
     searchCalls += Math.min(out.calls, MAX_SEARCH_CALLS);
-    reasons.push(`brave_${out.status}`, ...out.reasons.map((r) => `brave:${r}`));
-    if (out.status === "ok" && out.hits.length) { hits = out.hits; retrieval = "brave"; }
-  } else reasons.push("brave_not_configured");
+    searchCostUsd = out.costUsd;
+    reasons.push(`${id}_${out.status}`, ...out.reasons.map((r) => `${id}:${r}`));
+    if (out.status === "ok" && (out.hits.length || out.competitors.some((c) => c.verified))) { hits = out.hits; competitors = out.competitors; retrieval = id; }
+  } else reasons.push("search_not_configured");
 
-  // 2. No search engine → ONE DeepInfra knowledge call + homepage verification.
-  if (!retrieval) return knowledgePath(scope, queries, key, deps, t, reasons, searchCalls);
+  // 2. No usable search result → ONE DeepInfra knowledge call + homepage verification.
+  if (!retrieval) return knowledgePath(scope, queries, key, deps, t, reasons, searchCalls, searchCostUsd);
+  const verifiedCompetitors = competitors.filter((c) => c.verified).length;
+  const knowledge = competitors.length ? { knowledge: { competitors, marketSize: [] } } : {};
 
   // 3. Rank → fetch the best ≤ 5 with the bounded R01 fetcher (parallel, one deadline).
   const ranked = rankSources(hits, { websiteHost: scope.websiteHost, max: MAX_FETCHES });
@@ -213,7 +229,7 @@ async function run(
   const limitsSoFar = () => ({ searchCalls, fetches, extractionCalls: 0, maxSearchCalls: 5 as const, maxFetches: 5 as const, maxExtractionCalls: 1 as const, wallMs: Math.round(t.now() - t.started) });
   if (!fetched.length) {
     reasons.push("no_readable_sources");
-    const result: MarketResearchResult = { ...base(), status: "no_facts", retrieval, limits: limitsSoFar() };
+    const result: MarketResearchResult = { ...base(), status: verifiedCompetitors ? "found" : "no_facts", retrieval, ...knowledge, limits: limitsSoFar(), costUsd: Math.min(0.05, searchCostUsd) };
     await deps.cache?.set(key, result, t.now(), MARKET_RESEARCH_NEGATIVE_TTL_MS).catch(() => undefined);
     return result;
   }
@@ -247,7 +263,7 @@ async function run(
   const sources: MarketResearchSource[] = fetched.map((f) => ({ id: f.id, url: f.url, title: f.title, fetchedAt: f.fetchedAt, retrieval: retrieval!, publisherClass: f.publisherClass, evidenceTier: "public_unverified" as const }));
   const result: MarketResearchResult = {
     version: MARKET_RESEARCH_VERSION,
-    status: used.size ? "found" : "no_facts",
+    status: used.size || verifiedCompetitors ? "found" : "no_facts",
     reasons: [...new Set(reasons)].slice(0, 24),
     retrieval,
     cached: false,
@@ -258,14 +274,15 @@ async function run(
     sources: sources.filter((s) => used.has(s.id)),
     facts,
     limits: { ...limitsSoFar(), extractionCalls },
-    costUsd: Math.min(0.05, costUsd),
+    ...knowledge,
+    costUsd: Math.min(0.05, costUsd + searchCostUsd),
     evidenceTier: "public_unverified",
     instruction: MARKET_RESEARCH_INSTRUCTION,
   };
   const safe = marketResearchSchema.safeParse(result);
   if (!safe.success) return { ...base(), reasons: [...new Set([...reasons, "result_schema_invalid"])] };
   // A failed / unparseable extraction is a transient outcome: short cache only.
-  const ttl = used.size || (extractionCalls && parsed !== null) ? MARKET_RESEARCH_CACHE_TTL_MS : MARKET_RESEARCH_NEGATIVE_TTL_MS;
+  const ttl = used.size || verifiedCompetitors || (extractionCalls && parsed !== null) ? MARKET_RESEARCH_CACHE_TTL_MS : MARKET_RESEARCH_NEGATIVE_TTL_MS;
   await deps.cache?.set(key, result, t.now(), ttl).catch(() => undefined);
   return result;
 }
@@ -274,7 +291,7 @@ async function run(
 async function knowledgePath(
   scope: PublicScope, queries: PlannedQuery[], key: string, deps: MarketResearchDeps,
   t: { now: () => number; deadline: number; started: number; at: string; wallMs: number; signal: AbortSignal },
-  reasons: string[], searchCalls: number,
+  reasons: string[], searchCalls: number, searchCostUsd = 0,
 ): Promise<MarketResearchResult> {
   const base = (status: MarketResearchResult["status"]): MarketResearchResult => ({
     ...emptyMarketResearch({ status, reasons, researchedAt: t.at, scope, queries: queries.map((q) => q.query) }),
@@ -333,7 +350,7 @@ async function knowledgePath(
     reasons: [...new Set(reasons)].slice(0, 24),
     knowledge: { competitors, marketSize: proposal.marketSize },
     limits: { searchCalls, fetches, extractionCalls: 1, maxSearchCalls: 5, maxFetches: 5, maxExtractionCalls: 1, wallMs: Math.round(t.now() - t.started) },
-    costUsd: Math.min(0.05, costUsd),
+    costUsd: Math.min(0.05, costUsd + searchCostUsd),
   };
   const safe = marketResearchSchema.safeParse(result);
   if (!safe.success) return { ...base("unavailable"), reasons: [...new Set([...reasons, "result_schema_invalid"])] };
@@ -342,15 +359,23 @@ async function knowledgePath(
   return result;
 }
 
-async function safeSearch(provider: MarketSearchProvider, queries: PlannedQuery[], ctx: { signal: AbortSignal; timeoutMs: number; jobId: string; maxCalls: number }): Promise<SearchOutcome> {
-  if (ctx.timeoutMs < 1_000 || ctx.signal.aborted) return { status: "timeout", hits: [], calls: 0, reasons: ["no_time"] };
+type SafeOutcome = Required<Pick<SearchOutcome, "status" | "hits" | "calls" | "reasons" | "competitors" | "costUsd">>;
+
+async function safeSearch(provider: MarketSearchProvider, queries: PlannedQuery[], ctx: { signal: AbortSignal; timeoutMs: number; jobId: string; maxCalls: number; scope?: PublicScope }): Promise<SafeOutcome> {
+  if (ctx.timeoutMs < 1_000 || ctx.signal.aborted) return { status: "timeout", hits: [], calls: 0, reasons: ["no_time"], competitors: [], costUsd: 0 };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const timeout = new Promise<SearchOutcome>((resolve) => { timer = setTimeout(() => resolve({ status: "timeout", hits: [], calls: 0, reasons: [] }), ctx.timeoutMs + 500); });
     const out = await Promise.race([provider.search(queries.slice(0, MAX_SEARCH_CALLS), ctx), timeout]);
-    return { status: out.status, hits: Array.isArray(out.hits) ? out.hits.slice(0, 25) : [], calls: Math.max(0, out.calls | 0), reasons: (out.reasons ?? []).filter((r) => typeof r === "string").map((r) => r.slice(0, 60)).slice(0, 6) };
+    const cost = Number(out.costUsd);
+    return {
+      status: out.status, hits: Array.isArray(out.hits) ? out.hits.slice(0, 25) : [], calls: Math.max(0, out.calls | 0),
+      reasons: (out.reasons ?? []).filter((r) => typeof r === "string").map((r) => r.slice(0, 60)).slice(0, 6),
+      competitors: Array.isArray(out.competitors) ? out.competitors.slice(0, 6) : [],
+      costUsd: Number.isFinite(cost) && cost > 0 ? Math.min(0.05, cost) : 0,
+    };
   } catch {
-    return { status: "unavailable", hits: [], calls: 1, reasons: ["provider_threw"] };
+    return { status: "unavailable", hits: [], calls: 1, reasons: ["provider_threw"], competitors: [], costUsd: 0 };
   } finally { if (timer) clearTimeout(timer); }
 }
 

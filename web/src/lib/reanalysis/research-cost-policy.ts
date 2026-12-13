@@ -46,36 +46,3 @@ export function selectResearchModel(taskInput: unknown, candidates: unknown, pai
   if (!paid || !active(g.observedAt, g.expiresAt, now) || g.taskId !== task.data.id || q.grantId !== g.id || q.taskId !== task.data.id || q.modelId !== paid.id || q.maximumTokens < task.data.maximumTokens || q.costMicroUnits <= 0 || q.costMicroUnits > g.budgetMicroUnits || Date.parse(q.expiresAt) <= now) return deny("paid_authorization_unavailable");
   return admit(paid, q.costMicroUnits, q.id);
 }
-
-export const BRAVE_FREE_QUERY_CAPS = Object.freeze({ question: 3, batch: 6, day: 30, month: 900 });
-const braveRequestSchema = z.object({ questionId: id, batchId: id, queries: count.refine(n => n > 0) }).strict();
-const braveBudgetSchema = z.object({
-  provider: z.literal("brave"), accountId: id, observedAt: stamp, expiresAt: stamp,
-  providerPolicyConfirmed: z.literal(true),
-  paid: z.object({ ownerPolicyId: id, currency: z.literal("USD"), monthlyCapMicroUsd: count.max(5_000_000), committedMicroUsd: count, reservedMicroUsd: count, pricePerQueryMicroUsd: count.refine(n => n > 0), quoteExpiresAt: stamp }).strict().optional(),
-  questionId: id, batchId: id, day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), month: z.string().regex(/^\d{4}-\d{2}$/),
-  used: z.object({ question: count, batch: count, day: count, month: count }).strict(),
-  remainingFreeQueries: count.nullable(),
-}).strict();
-export type BraveResearchBudget = z.infer<typeof braveBudgetSchema>;
-/** No API request, output retention, counter mutation or reservation occurs here. */
-export function admitBraveResearch(requestInput: unknown, authoritativeBudget: unknown, now = Date.now()) {
-  const deny = (reason: string) => ({ ok: false as const, executionAllowed: false as const, reason });
-  const request = braveRequestSchema.safeParse(requestInput), budget = braveBudgetSchema.safeParse(authoritativeBudget);
-  if (!request.success || !budget.success || !Number.isFinite(now)) return deny("brave_budget_unavailable");
-  const r = request.data, b = budget.data;
-  if (!active(b.observedAt, b.expiresAt, now)) return deny("brave_budget_stale");
-  const day = new Date(now).toISOString().slice(0, 10);
-  if (b.questionId !== r.questionId || b.batchId !== r.batchId || b.day !== day || b.month !== day.slice(0, 7)) return deny("brave_budget_scope_mismatch");
-  if (Object.entries(BRAVE_FREE_QUERY_CAPS).some(([key, cap]) => b.used[key as keyof typeof BRAVE_FREE_QUERY_CAPS] > cap - r.queries)) return deny("brave_query_limit");
-  const freeQueries = Math.min(b.remainingFreeQueries ?? 0, r.queries);
-  const paidQueries = r.queries - freeQueries;
-  let costMicroUsd = 0;
-  if (paidQueries > 0) {
-    const p = b.paid;
-    if (!p || Date.parse(p.quoteExpiresAt) <= now) return deny("brave_paid_policy_unavailable");
-    costMicroUsd = paidQueries * p.pricePerQueryMicroUsd;
-    if (!Number.isSafeInteger(costMicroUsd) || p.reservedMicroUsd > p.monthlyCapMicroUsd || p.committedMicroUsd > p.monthlyCapMicroUsd - p.reservedMicroUsd || costMicroUsd > p.monthlyCapMicroUsd - p.reservedMicroUsd - p.committedMicroUsd) return deny("brave_paid_budget_exhausted");
-  }
-  return { ok: true as const, executionAllowed: false as const, requiredNext: "atomic_quota_and_budget_reservation" as const, provider: "brave" as const, accountId: b.accountId, questionId: r.questionId, batchId: r.batchId, queries: r.queries, freeQueries, paidQueries, costMicroUsd, providerOwnerPolicyId: paidQueries ? b.paid!.ownerPolicyId : null, customerCreditConsent: false as const };
-}
