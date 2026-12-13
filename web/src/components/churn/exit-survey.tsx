@@ -1,5 +1,11 @@
 // <ExitSurvey> — captures why a user is cancelling (T-0417).
 //
+// G38 (2026-12-13, subscription rules in ACL s48F from 1 July 2027): the
+// reason is OPTIONAL. Cancelling must take only the steps reasonably
+// necessary to end the contract, and the Explanatory Memorandum names
+// mandatory feedback as unlikely to qualify — so "Cancel my plan" is
+// enabled from the start and a blank answer is sent as no reason.
+//
 // Rendered inside the /account/billing cancel flow before we call
 // /api/stripe/cancel. Submits to the same endpoint with an
 // `exit_survey` payload so churn_events + save-offer routing can
@@ -21,7 +27,8 @@ export const CANCEL_REASONS = [
 export type CancelReason = (typeof CANCEL_REASONS)[number]["id"];
 
 export interface ExitSurveyResult {
-  reason: CancelReason;
+  /** Optional since G38 — undefined when the subscriber skipped the question. */
+  reason?: CancelReason;
   feedback?: string;
   wouldReturnAt?: string;
 }
@@ -41,13 +48,13 @@ export function ExitSurvey({ onSubmit, onCancel, submitting }: ExitSurveyProps) 
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!reason) return;
-        onSubmit({ reason, feedback: feedback.trim() || undefined });
+        onSubmit({ reason: reason ?? undefined, feedback: feedback.trim() || undefined });
       }}
     >
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold text-primary">
-          Before you go — what&apos;s the main reason?
+          Before you go — what&apos;s the main reason?{" "}
+          <span className="font-normal text-secondary">(optional — you can cancel without answering)</span>
         </legend>
         <div className="grid gap-2">
           {CANCEL_REASONS.map((r) => (
@@ -96,7 +103,7 @@ export function ExitSurvey({ onSubmit, onCancel, submitting }: ExitSurveyProps) 
         </button>
         <button
           type="submit"
-          disabled={!reason || submitting}
+          disabled={submitting}
           className="min-h-11 rounded-lg bg-bear px-4 py-2 text-sm font-semibold text-on-action hover:opacity-90 disabled:opacity-60"
         >
           {submitting ? "Cancelling…" : "Cancel my plan"}

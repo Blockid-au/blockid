@@ -1,4 +1,10 @@
-// /api/cron/trial-end-reminder — T-3d trial-ending nudge.
+// /api/cron/trial-end-reminder — trial-ending reminders (T-3d, T-24h, T-6h).
+//
+// G38 (2026-12-13): Terms clause 3 promised reminders 3 days before, 1 day
+// before and on the day; only T-3d was ever sent. The cron now walks
+// TRIAL_REMINDER_STAGES (each stage once, own history key) and names the
+// exact amount Stripe will charge (annual plans had been shown the monthly
+// price) — subscription rules in ACL ss 48D–48F apply from 1 July 2027.
 //
 // W7b: finds subscription_trial_state rows where trial_end is roughly 3
 // days out (window: now+3d → now+3d+1h) and lifecycle_state.history does
@@ -20,7 +26,9 @@ import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { sendEmail, complianceFooter } from "@/lib/email";
 import { sendTelegram } from "@/lib/telegram";
 import { redactPii } from "@/lib/log-redact";
-import { renderReminder, reminderSubject, resolvePlanDisplay } from "./reminder-copy";
+import { TRIAL_REMINDER_STAGES, renderReminder, reminderSubject, resolvePlanDisplay, withExactCharge, type TrialReminderStage } from "./reminder-copy";
+import { resolveSubscriptionCharge } from "@/lib/billing/subscription-charge";
+import { getStripe } from "@/lib/stripe";
 import { countTrialReportsUsed, TRIAL_REPORT_ALLOWANCE } from "@/lib/evaluations/report-quota";
 import { isEvaluatorPlanId } from "@/lib/plans/signup-plans";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
@@ -29,7 +37,6 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const REMINDER_KEY = "trial_reminder_t3d";
 
 function authorised(request: Request): boolean {
   return isCronAuthorised(request, { xCronSecretHeader: true });
@@ -47,6 +54,7 @@ interface TrialRow {
   trial_end: string | null;
   plan_id: string | null;
   status: string | null;
+  stripe_subscription_id?: string | null;
 }
 
 /**
@@ -82,21 +90,23 @@ export async function GET(request: Request) {
   }
 
   const now = Date.now();
-  const windowStart = new Date(now + 3 * 86_400_000).toISOString();
-  const windowEnd = new Date(now + 3 * 86_400_000 + 60 * 60_000).toISOString();
-
-  const { data: candidates, error } = await supabase
-    .from("subscription_trial_state")
-    .select("user_id, trial_start, trial_end, plan_id, status")
-    .in("status", ["trialing", "active"])
-    .gte("trial_end", windowStart)
-    .lt("trial_end", windowEnd);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  const staged: Array<{ row: TrialRow; stage: TrialReminderStage }> = [];
+  for (const stage of TRIAL_REMINDER_STAGES) {
+    const windowStart = new Date(now + stage.hoursBefore * 3_600_000).toISOString();
+    const windowEnd = new Date(now + stage.hoursBefore * 3_600_000 + 60 * 60_000).toISOString();
+    const { data: candidates, error } = await supabase
+      .from("subscription_trial_state")
+      .select("user_id, trial_start, trial_end, plan_id, status, stripe_subscription_id")
+      .in("status", ["trialing", "active"])
+      .gte("trial_end", windowStart)
+      .lt("trial_end", windowEnd);
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    for (const row of (candidates ?? []) as TrialRow[]) staged.push({ row, stage });
   }
 
-  const rows = (candidates ?? []) as TrialRow[];
+  const rows = staged.map((s) => s.row);
   if (rows.length === 0) {
     return NextResponse.json({ ok: true, count: 0, skipped: 0 });
   }
@@ -119,7 +129,8 @@ export async function GET(request: Request) {
   let sent = 0;
   let skipped = 0;
 
-  for (const row of rows) {
+  for (const { row, stage } of staged) {
+    const REMINDER_KEY = stage.key;
     const history = historyById.get(row.user_id) ?? [];
     if (history.some((h) => h?.event === REMINDER_KEY)) {
       skipped += 1;
@@ -138,16 +149,27 @@ export async function GET(request: Request) {
           month: "short",
           timeZone: "Australia/Sydney", // same zone as the workspace trial banner
         })
-      : "in 3 days";
+      : stage.when;
 
-    const [plan, reportsLeft] = await Promise.all([resolvePlanDisplay(row.plan_id), includedReportsLeft(row)]);
-    const subject = reminderSubject(plan, trialEndFmt);
+    const [planRow, reportsLeft, charge] = await Promise.all([
+      resolvePlanDisplay(row.plan_id),
+      includedReportsLeft(row),
+      resolveSubscriptionCharge(row.stripe_subscription_id, getStripe),
+    ]);
+    // A subscription already set to cancel will not be charged — no reminder.
+    if (charge?.cancelAtPeriodEnd) {
+      skipped += 1;
+      continue;
+    }
+    const plan = withExactCharge(planRow, charge);
+    const subject = reminderSubject(plan, trialEndFmt, stage.when);
     const html = renderReminder({
       name: user.display_name ?? "there",
       trialEndFmt,
       planName: plan.name,
       price: plan.price,
       includedReportsLeft: reportsLeft,
+      when: stage.when,
     });
 
     // QA-3 P1-6: identity line + List-Unsubscribe on the reminder.
@@ -171,7 +193,7 @@ export async function GET(request: Request) {
 
     // Best-effort Telegram ping — don't gate on success.
     sendTelegram(
-      `⏰ Trial T-3d reminder → ${user.email} (plan ${row.plan_id ?? "?"})`,
+      `⏰ Trial ${stage.key} reminder → ${user.email} (plan ${row.plan_id ?? "?"})`,
     ).catch(() => {});
 
     const newEntry: HistoryEntry = {

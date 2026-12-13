@@ -131,11 +131,14 @@ export function TrialCountdownBanner(): React.ReactElement | null {
     : "bg-amber-500 text-amber-950 border-amber-600";
 
   const copy =
+    // G38: every trial is card-required, so the banner says when the card on
+    // file is charged and that cancelling before then costs nothing — never
+    // "add a payment method" (that copy was wrong for card-on-file trials).
     daysLeft === 0
-      ? "Trial ends today — add a payment method to keep your workspace."
+      ? "Trial ends today — your card on file is charged when it ends. Cancel before then and pay nothing."
       : daysLeft === 1
-        ? "Trial ends tomorrow — add a payment method to avoid interruption."
-        : `Trial ends in ${daysLeft} days — add a payment method any time.`;
+        ? "Trial ends tomorrow — your card on file is charged when it ends. Cancel before then and pay nothing."
+        : `Trial ends in ${daysLeft} days — your card on file is charged when it ends. Cancel any time before then and pay nothing.`;
 
   const handleDismiss = () => {
     writeSession(DISMISS_KEY);
@@ -162,7 +165,7 @@ export function TrialCountdownBanner(): React.ReactElement | null {
           href="/workspace/billing"
           className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/95 px-3 text-xs font-semibold text-ink-800 shadow-sm transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
-          Add payment method
+          Manage or cancel
           <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
         </Link>
         <button

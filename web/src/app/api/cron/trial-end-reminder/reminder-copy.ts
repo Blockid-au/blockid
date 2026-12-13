@@ -15,6 +15,34 @@ import { EVALUATIONS_COPY, evaluationsCopy } from "@/lib/evaluations/copy";
 /** Absolute deep link the "report still waiting" line points at (S13-A). */
 export const TRIAL_REMINDER_URL = `https://blockid.au${TRIAL_REMINDER_PATH}`;
 
+/**
+ * G38 (2026-12-13): Terms clause 3 promises three trial reminders. The cron
+ * runs hourly and sends each stage once, inside a one-hour window that
+ * opens `hoursBefore` the trial ends. `when` completes "your trial ends …".
+ * The T-3d stage keeps its historical key so trials already reminded are
+ * never e-mailed twice.
+ */
+export const TRIAL_REMINDER_STAGES = [
+  { key: "trial_reminder_t3d", hoursBefore: 72, when: "in 3 days" },
+  { key: "trial_reminder_t1d", hoursBefore: 24, when: "in 24 hours" },
+  { key: "trial_reminder_t6h", hoursBefore: 6, when: "in about 6 hours" },
+] as const;
+
+export type TrialReminderStage = (typeof TRIAL_REMINDER_STAGES)[number];
+
+/**
+ * Replace the plans-table price with the exact amount Stripe will charge
+ * (annual subscribers were shown the monthly figure). No charge → unchanged.
+ */
+export function withExactCharge(
+  plan: ReminderPlanDisplay,
+  charge: { amountCents: number; interval: string; intervalCount?: number } | null,
+): ReminderPlanDisplay {
+  if (!charge || !(charge.amountCents > 0)) return plan;
+  const per = (charge.intervalCount ?? 1) > 1 ? `every ${charge.intervalCount} ${charge.interval}s` : `per ${charge.interval}`;
+  return { ...plan, price: `${formatAud(charge.amountCents)} (${per}, inc. GST)` };
+}
+
 export interface ReminderPlanDisplay {
   /** Public plan name — Scout / Firm / Program for evaluator rungs. */
   name: string;
@@ -45,10 +73,10 @@ export async function resolvePlanDisplay(
 }
 
 /** Email subject — names the charge when the price is known. */
-export function reminderSubject(plan: ReminderPlanDisplay, trialEndFmt: string): string {
+export function reminderSubject(plan: ReminderPlanDisplay, trialEndFmt: string, when: string = "in 3 days"): string {
   return plan.price
-    ? `Your BlockID trial ends in 3 days — your card will be charged ${plan.price} on ${trialEndFmt}`
-    : "Your BlockID trial ends in 3 days";
+    ? `Your BlockID trial ends ${when} — your card will be charged ${plan.price} on ${trialEndFmt}`
+    : `Your BlockID trial ends ${when}`;
 }
 
 /**
@@ -97,6 +125,8 @@ export function renderReminder(args: {
   price: string | null;
   /** Unused included trial reports (evaluator trials only); omitted when 0 / null. */
   includedReportsLeft?: number | null;
+  /** G38 stage wording — "in 3 days" (default) / "in 24 hours" / "in about 6 hours". */
+  when?: string;
 }): string {
   const esc = (s: string) =>
     s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
@@ -104,6 +134,7 @@ export function renderReminder(args: {
     planName: args.planName,
     price: args.price,
     dateStr: args.trialEndFmt,
+    ...(args.when ? { when: args.when } : {}),
   });
   const footnote = TRIAL_COPY.reminder_footnote(args.trialEndFmt);
   const waiting = reportWaitingLine(args.includedReportsLeft, args.trialEndFmt);

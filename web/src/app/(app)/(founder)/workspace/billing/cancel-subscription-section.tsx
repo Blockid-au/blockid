@@ -15,7 +15,7 @@
 //   reseller-managed  the page renders the "managed by your reseller" note
 //                      instead of this section (no cancel here).
 //
-// The confirm dialog embeds the existing exit survey (reason required, note
+// The confirm dialog embeds the existing exit survey (reason optional since G38, note
 // optional); the decline → POST /api/stripe/cancel, which is idempotent.
 
 import * as React from "react";
@@ -52,7 +52,7 @@ export function cancelOutcomeCopy(view: BillingSubscriptionView, planLabel: stri
     case "past_due":
       return {
         headline: `Cancel ${plan}`,
-        body: `You keep everything until ${formatBillingDate(view.currentPeriodEnd)}, then your account drops to Free. There is no refund for the current period.`,
+        body: `You keep everything until ${formatBillingDate(view.currentPeriodEnd)}, then your account drops to Free and you are not charged again. The rest of the current period is not refunded, except under our refund policy — a first monthly payment within 7 days, or an annual charge within 14 days (pro-rata) — or where the Australian Consumer Law requires.`,
       };
     case "cancel_scheduled":
       return {

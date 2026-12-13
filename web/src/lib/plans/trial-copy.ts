@@ -96,10 +96,10 @@ export const TRIAL_COPY = {
    * never "add a payment method"). `price` is null when the plan price
    * could not be resolved.
    */
-  reminder_body: (a: { planName: string; price: string | null; dateStr: string }): string =>
+  reminder_body: (a: { planName: string; price: string | null; dateStr: string; when?: string }): string =>
     a.price
-      ? `Your BlockID ${a.planName} trial ends in 3 days. Your card will be charged ${a.price} on ${a.dateStr} unless you cancel before then.`
-      : `Your BlockID ${a.planName} trial ends in 3 days. Your card will be charged on ${a.dateStr} unless you cancel before then.`,
+      ? `Your BlockID ${a.planName} trial ends ${a.when ?? "in 3 days"}. Your card will be charged ${a.price} on ${a.dateStr} unless you cancel before then.`
+      : `Your BlockID ${a.planName} trial ends ${a.when ?? "in 3 days"}. Your card will be charged on ${a.dateStr} unless you cancel before then.`,
 
   /** T-3d reminder footnote — how to avoid the charge. */
   reminder_footnote: (dateStr: string): string =>

@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getPlanCached = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/plans-db", () => ({ getPlanCached }));
 
-import { TRIAL_REMINDER_URL, includedReportLine, renderReminder, reminderSubject, reportWaitingLine, resolvePlanDisplay } from "./reminder-copy";
+import { TRIAL_REMINDER_STAGES, TRIAL_REMINDER_URL, includedReportLine, renderReminder, reminderSubject, reportWaitingLine, resolvePlanDisplay, withExactCharge } from "./reminder-copy";
 
 const STALE = [/add a payment method/i, /downgrade to the free plan/i, /no charge/i];
 
@@ -156,5 +156,29 @@ describe("resolvePlanDisplay", () => {
   it("zero / non-numeric price → null price", async () => {
     getPlanCached.mockResolvedValue({ id: "investor_vc_ent", name: "VC Enterprise", price_aud_cents: null });
     expect(await resolvePlanDisplay("investor_vc_ent")).toEqual({ name: "VC Enterprise", price: null });
+  });
+});
+
+describe("G38 — three reminder stages and the exact Stripe charge", () => {
+  it("keeps the historical T-3d key and adds T-24h and T-6h stages", () => {
+    expect(TRIAL_REMINDER_STAGES.map((s) => s.key)).toEqual(["trial_reminder_t3d", "trial_reminder_t1d", "trial_reminder_t6h"]);
+    expect(TRIAL_REMINDER_STAGES.map((s) => s.hoursBefore)).toEqual([72, 24, 6]);
+  });
+
+  it("stage wording flows into the subject and body", () => {
+    const plan = { name: "Scout", price: "A$79" };
+    expect(reminderSubject(plan, "Friday 18 Sep", "in 24 hours")).toBe(
+      "Your BlockID trial ends in 24 hours — your card will be charged A$79 on Friday 18 Sep",
+    );
+    const html = renderReminder({ name: "Eva", trialEndFmt: "Friday 18 Sep", planName: "Scout", price: "A$79", when: "in about 6 hours" });
+    expect(html).toContain("Your BlockID Scout trial ends in about 6 hours.");
+    // Default stays the T-3d wording.
+    expect(reminderSubject(plan, "Friday 18 Sep")).toContain("ends in 3 days");
+  });
+
+  it("withExactCharge shows the annual amount Stripe will charge, with its cadence and GST", () => {
+    const plan = withExactCharge({ name: "Firm", price: "A$149" }, { amountCents: 149_000, interval: "year" });
+    expect(plan.price).toBe("A$1490 (per year, inc. GST)");
+    expect(withExactCharge({ name: "Firm", price: "A$149" }, null).price).toBe("A$149");
   });
 });

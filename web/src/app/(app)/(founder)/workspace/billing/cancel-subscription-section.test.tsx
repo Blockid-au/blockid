@@ -55,7 +55,8 @@ describe("CancelSubscriptionSection", () => {
     expect(html).toContain('data-phase="active"');
     expect(html).toContain("Cancel subscription");
     expect(html).toMatch(/renews .*20 Oct 2026/);
-    expect(html).toContain("There is no refund for the current period.");
+    expect(html).toContain("The rest of the current period is not refunded, except under our refund policy");
+    expect(html).not.toContain("There is no refund for the current period.");
     expect(html).toContain('href="/legal/terms#refunds"');
   });
 
