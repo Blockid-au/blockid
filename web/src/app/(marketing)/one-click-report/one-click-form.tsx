@@ -23,15 +23,22 @@
  */
 
 import * as React from "react";
-import { ArrowRight, Loader2, Upload, Link as LinkIcon } from "lucide-react";
+import { ArrowRight, Loader2, Upload, Link as LinkIcon, PenLine } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { LEGACY_REPORT_CENTS, audFromCents, type PaygView } from "@/lib/pricing/payg-copy";
-import { GuestPaidCheckout } from "@/components/analyze/guest-paid-checkout";
+import { GuestPaidCheckout, TERMS_REFUNDS_HREF } from "@/components/analyze/guest-paid-checkout";
+import { GUEST_DESCRIPTION_MAX_CHARS, validateGuestDescription } from "@/lib/guest-analysis/description";
 import { FULL_REPORT_PRODUCT_NAME, FULL_REPORT_WAIT_MINUTES } from "@/lib/pricing/full-report-offer";
 
-type Mode = "pitch" | "url";
+/** G37 UI review: "describe" — the typed description create-order already sells (payg ON only). */
+type Mode = "pitch" | "url" | "describe";
+
+/** The input tabs this form offers: the typed description only while payg is on (pure; tested). */
+export function oneClickModes(paygOn: boolean): Mode[] {
+  return paygOn ? ["describe", "pitch", "url"] : ["pitch", "url"];
+}
 
 /** The guest tier this form sells (G37 D33: Full only; Snapshot is no longer sold). */
 export type GuestPaygTier = "full";
@@ -107,16 +114,29 @@ function isValidUrl(raw: string): boolean {
   }
 }
 
+const MODE_LABEL: Readonly<Record<Mode, string>> = {
+  describe: "Describe your business",
+  pitch: "Upload pitch",
+  url: "Paste website URL",
+};
+
+function focusField(id: string): void {
+  if (typeof document === "undefined") return;
+  // After the dialog unmounts (its focus return runs first).
+  requestAnimationFrame(() => document.getElementById(id)?.focus());
+}
+
 export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
   const ns = variant; // id namespace
   const paygOn = payg?.enabled === true;
+  const modes = oneClickModes(paygOn);
   const tier: GuestPaygTier = "full";
   const [reviewOpen, setReviewOpen] = React.useState(false);
   const [mode, setMode] = React.useState<Mode>("pitch");
   const [email, setEmail] = React.useState("");
   const [file, setFile] = React.useState<File | null>(null);
   const [url, setUrl] = React.useState("");
-  const [consent, setConsent] = React.useState(false);
+  const [description, setDescription] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -146,7 +166,10 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
   };
 
   const validate = (): string | null => {
-    if (mode === "pitch") {
+    if (mode === "describe") {
+      const checked = validateGuestDescription(description);
+      if (!checked.ok) return checked.message;
+    } else if (mode === "pitch") {
       if (!file) return "Choose a pitch deck (PDF or DOCX) to continue.";
     } else {
       if (!url.trim()) return "Paste your website URL to continue.";
@@ -156,9 +179,6 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
     }
     if (!email.trim() || !EMAIL_RE.test(email.trim())) {
       return "Enter a valid email so we can send your report.";
-    }
-    if (!consent) {
-      return "Please confirm you agree to receive your report by email.";
     }
     return null;
   };
@@ -240,50 +260,63 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
   };
 
   return (
+    <>
     <form onSubmit={onSubmit} noValidate className="space-y-5">
       {/* Segmented mode toggle */}
       <div
         role="tablist"
         aria-label="Choose input type"
-        className="grid grid-cols-2 gap-1 rounded-xl border border-surface-200 bg-surface-100 p-1"
+        className={
+          "grid gap-1 rounded-xl border border-surface-200 bg-surface-100 p-1 " +
+          (modes.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2")
+        }
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "pitch"}
-          onClick={() => {
-            setMode("pitch");
-            setErrorMsg(null);
-          }}
-          className={
-            "inline-flex h-10 items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 " +
-            (mode === "pitch"
-              ? "bg-white text-ink-900 shadow-sm"
-              : "text-ink-600 hover:text-ink-800")
-          }
-        >
-          <Upload strokeWidth={1.75} className="h-4 w-4" />
-          Upload pitch
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "url"}
-          onClick={() => {
-            setMode("url");
-            setErrorMsg(null);
-          }}
-          className={
-            "inline-flex h-10 items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 " +
-            (mode === "url"
-              ? "bg-white text-ink-900 shadow-sm"
-              : "text-ink-600 hover:text-ink-800")
-          }
-        >
-          <LinkIcon strokeWidth={1.75} className="h-4 w-4" />
-          Paste website URL
-        </button>
+        {modes.map((m) => {
+          const Icon = m === "describe" ? PenLine : m === "pitch" ? Upload : LinkIcon;
+          return (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={mode === m}
+              data-testid={`one-click-mode-${m}-${ns}`}
+              onClick={() => {
+                setMode(m);
+                setErrorMsg(null);
+              }}
+              className={
+                "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 " +
+                (mode === m
+                  ? "bg-white text-ink-900 shadow-sm"
+                  : "text-ink-600 hover:text-ink-800")
+              }
+            >
+              <Icon strokeWidth={1.75} className="h-4 w-4" aria-hidden />
+              {MODE_LABEL[m]}
+            </button>
+          );
+        })}
       </div>
+
+      {mode === "describe" ? (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={`${ns}-description`}>Describe the business</Label>
+          <textarea
+            id={`${ns}-description`}
+            rows={5}
+            maxLength={GUEST_DESCRIPTION_MAX_CHARS}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What it does, who it is for, where it is up to — a few sentences is enough."
+            aria-describedby={`${ns}-description-hint`}
+            data-testid={`one-click-description-${ns}`}
+            className="w-full resize-y rounded-xl border border-surface-300 bg-white px-3 py-2.5 text-base text-ink-900 placeholder:text-ink-400 focus:border-brand-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 sm:text-sm"
+          />
+          <p id={`${ns}-description-hint`} className="text-xs text-ink-500">
+            At least a sentence or two. Add a website or deck later for a deeper report.
+          </p>
+        </div>
+      ) : null}
 
       {mode === "pitch" ? (
         <div className="flex flex-col gap-2">
@@ -322,7 +355,7 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
             onChange={onFilePick}
           />
         </div>
-      ) : (
+      ) : mode === "url" ? (
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${ns}-url`}>Website URL</Label>
           <Input
@@ -335,10 +368,10 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
             onChange={(e) => setUrl(e.target.value)}
           />
         </div>
-      )}
+      ) : null}
 
       {paygOn && payg ? (
-        <p data-testid="one-click-tier" className="rounded-xl border border-surface-300 bg-surface-50 px-3 py-2.5 text-sm">
+        <p data-testid={`one-click-tier-${ns}`} className="rounded-xl border border-surface-300 bg-surface-50 px-3 py-2.5 text-sm">
           <span className="font-medium text-ink-800">
             {FULL_REPORT_PRODUCT_NAME} · {payg.full} <span className="font-normal text-ink-500">inc. GST, one-off</span>
           </span>
@@ -358,26 +391,23 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
         />
       </div>
 
-      <label
-        htmlFor={`${ns}-consent`}
-        className="flex cursor-pointer items-start gap-3 text-sm text-ink-600"
-      >
-        <input
-          id={`${ns}-consent`}
-          type="checkbox"
-          checked={consent}
-          onChange={(e) => setConsent(e.target.checked)}
-          className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-surface-300 text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
-        />
-        <span>I agree to receive my report by email.</span>
-      </label>
+      {/* G37 UI review: no "I agree to receive my report" box — delivery is
+          part of the purchase, and paying is the agreement to the Terms. */}
+      <p className="text-xs text-ink-600" data-testid={`one-click-terms-${ns}`}>
+        The report is e-mailed to this address as part of your purchase. By paying you agree to the{" "}
+        <a href={TERMS_REFUNDS_HREF} target="_blank" rel="noopener" className="font-medium text-action underline underline-offset-2">
+          Terms
+        </a>{" "}
+        (refunds: clause 3A).
+      </p>
 
       <Button
         type="submit"
         variant="primary"
         size="lg"
         disabled={submitting}
-        className="w-full"
+        // Navy palette (G37 UI review): the site's action colour, not the legacy brand blue.
+        className="w-full bg-action text-on-action hover:bg-action-hover"
       >
         {submitting ? (
           <>
@@ -392,18 +422,7 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
         )}
       </Button>
 
-      {paygOn ? (
-        <GuestPaidCheckout
-          open={reviewOpen}
-          onClose={() => setReviewOpen(false)}
-          inputType={mode === "pitch" ? "pitch_file" : "website_url"}
-          file={file}
-          url={url.trim()}
-          initialEmail={email.trim().toLowerCase()}
-          locale="en"
-          onEdit={() => setReviewOpen(false)}
-        />
-      ) : null}
+
 
       <p className="text-center text-xs text-ink-500 leading-relaxed">
         {paygOn && payg
@@ -418,5 +437,24 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
         ) : null}
       </div>
     </form>
+    {/* The review dialog is its own <form> — rendered outside this one (no nested forms). */}
+    {paygOn ? (
+      <GuestPaidCheckout
+        open={reviewOpen}
+        onClose={() => setReviewOpen(false)}
+        inputType={mode === "describe" ? "description" : mode === "pitch" ? "pitch_file" : "website_url"}
+        file={mode === "pitch" ? file : null}
+        url={mode === "url" ? url.trim() : undefined}
+        description={mode === "describe" ? description.trim() : undefined}
+        initialEmail={email.trim().toLowerCase()}
+        locale="en"
+        onEdit={() => {
+          // Back to the form with everything kept; the active field takes focus.
+          setReviewOpen(false);
+          focusField(`${ns}-${mode === "describe" ? "description" : mode === "pitch" ? "pitch-file" : "url"}`);
+        }}
+      />
+    ) : null}
+    </>
   );
 }

@@ -137,7 +137,7 @@ function EmptyState() {
         href="/analyze"
         className="mt-6 inline-flex items-center gap-2 rounded-xl bg-action px-5 py-2.5 text-sm font-semibold text-on-action transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
       >
-        Score your startup free
+        Score your startup
       </Link>
     </div>
   );
@@ -388,7 +388,7 @@ export default async function ListingsDirectoryPage({ searchParams }: PageProps)
             href="/analyze"
             className="mt-4 inline-flex items-center gap-2 rounded-xl bg-action px-5 py-2.5 text-sm font-semibold text-on-action transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
           >
-            Start a free analysis
+            Start an analysis
           </Link>
         </section>
 

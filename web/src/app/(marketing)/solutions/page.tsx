@@ -71,7 +71,7 @@ export default function SolutionsIndexPage() {
 
       <CtaBand
         title="Not sure which fits? Start by scoring one idea."
-        sub="The first run is free and needs no card."
+        sub="You see the price and review your order before anything is charged."
         primary={{ href: "/analyze", label: "Analyse an idea", ctaId: "solutions_final_score" }}
         secondary={{ href: "/pricing", label: "See pricing" }}
       />

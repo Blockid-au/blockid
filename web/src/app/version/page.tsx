@@ -39,7 +39,7 @@ const GROWTH_PHASES = [
     sviRange: "SVI < 30",
     description: "You have an idea. BlockID helps you validate it, understand your market, and start building evidence.",
     features: [
-      { name: "Free SVI Analysis", desc: "Get your Startup Value Index score instantly — understand where you stand", link: "/score" },
+      { name: "SVI Analysis", desc: "Get your Startup Value Index score — understand where you stand", link: "/score" },
       { name: "Idea Valuation Tool", desc: "Pre-incorporation valuation using Berkus + Scorecard methods", link: "/tools/idea-valuation" },
       { name: "AI Mentor Report", desc: "Assessment and guidance based on the submitted evidence", link: "/score" },
       { name: "Market Size Analysis", desc: "TAM/SAM/SOM estimation and competitive landscape mapping" },
@@ -762,13 +762,13 @@ export default function VersionPage() {
         <section className="text-center bg-surface-sunken rounded-2xl p-8 border border-line-subtle">
           <h2 className="text-2xl font-bold text-primary mb-2">Ready to start?</h2>
           <p className="text-secondary mb-6">
-            Get your free SVI analysis and discover where your startup stands today.
+            Get your SVI analysis and discover where your startup stands today.
           </p>
           <Link
             href="/score"
             className="inline-flex min-h-11 items-center bg-action text-on-action px-6 py-3 rounded-xl font-semibold hover:bg-action-hover transition-colors"
           >
-            Get Your Free SVI Score
+            Get Your SVI Score
           </Link>
         </section>
       </main>

@@ -255,7 +255,7 @@ Target keywords: ${articleKeywords.join(", ")}
 Angle/brief: ${nextTopic.angle}
 
 Internal links to include:
-- BlockID SVI Score: [Get your free SVI score](/)
+- BlockID SVI Score: [Get your SVI score](/)
 - Relevant tool: [${nextTopic.cta.label}](${nextTopic.cta.href})
 - Insights page: [More founder guides](/insights)
 

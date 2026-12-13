@@ -31,9 +31,9 @@ export default function SubmitPage() {
           feature={FEATURE}
           title="Submit your startup"
           icon={BarChart3}
-          reason="A self-serve listing form is not offered yet. Every startup that runs the free score is already ranked on the Startup Value Index from its graded report — nothing to submit."
+          reason="A self-serve listing form is not offered yet. Every startup that runs a score is already ranked on the Startup Value Index from its graded report — nothing to submit."
           alternatives={[
-            { href: "/analyze", label: "Score your startup — free, 60 seconds" },
+            { href: "/analyze", label: "Score your startup" },
             { href: "/startup-index", label: "Browse the Startup Value Index" },
           ]}
           backHref="/startup-index"

@@ -49,6 +49,16 @@ function formatCreditAmount(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2);
 }
 
+/**
+ * G37 UI review — the price is said once. When the body line already states
+ * the quote's amount ("Full Business Report — A$9.99 inc. GST, one-off …"),
+ * the separate bold quote line would repeat it word for word. Pure; tested.
+ */
+export function quoteRepeatsBody(quoteLabel: string, body: string): boolean {
+  const amount = /A\$\s?\d[\d,]*(?:\.\d+)?/.exec(quoteLabel)?.[0];
+  return Boolean(amount) && body.includes(amount as string);
+}
+
 export interface FreeReportPayPanelProps {
   copy: FreeReportCopy["pay"];
   quote: FreeReportPayQuote | null;
@@ -124,6 +134,7 @@ export function FreeReportPayPanel({
         .trim()}
       aria-labelledby="free-report-pay-heading"
       data-testid="analyze-free-report-pay"
+      data-analyze-step-panel=""
       data-sku={quote?.sku ?? undefined}
     >
       <div className="flex items-start gap-3">
@@ -133,7 +144,7 @@ export function FreeReportPayPanel({
             {copy.heading}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-secondary">{copy.body}</p>
-          {quote && (
+          {quote && !quoteRepeatsBody(paygQuoteLabel ?? quote.label, copy.body) && (
             <p className="mt-2 text-sm font-semibold text-primary" data-testid="analyze-free-report-quote">
               {paygQuoteLabel ?? quote.label}
             </p>

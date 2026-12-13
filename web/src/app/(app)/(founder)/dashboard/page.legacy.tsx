@@ -114,7 +114,7 @@ function computeNextAction(sviScore: number | null): {
 } {
   if (sviScore == null) {
     return {
-      text: "Describe your startup idea to get your free SVI score. It takes less than 60 seconds and helps you understand where you stand.",
+      text: "Describe your startup idea to get your SVI score. It takes a few minutes and helps you understand where you stand.",
       label: "Get My SVI Score",
       url: "/analyze",
       phase: "start",

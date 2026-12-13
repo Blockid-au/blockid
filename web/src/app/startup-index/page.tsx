@@ -438,11 +438,11 @@ export default async function IndexExchangePage() {
           <Zap className="h-8 w-8 mx-auto mb-3 text-action" aria-hidden />
           <h2 className="text-2xl font-bold mb-2 text-primary">Where does your startup sit on the index?</h2>
           <p className="text-sm text-secondary mb-5 max-w-xl mx-auto">
-            Get a free SVI analysis in under 60 seconds. Evidence-backed evaluation against the AU companies on the index ({data.bsiAu.label}).
+            Get an SVI analysis — you see the price before anything is charged. Evidence-backed evaluation against the AU companies on the index ({data.bsiAu.label}).
           </p>
           <div className="flex items-center gap-3 flex-wrap justify-center">
             <Link href="/score" className="inline-flex min-h-11 items-center gap-1.5 bg-action text-on-action px-6 py-3 rounded-xl font-bold text-sm hover:bg-action-hover transition-colors">
-              Get your score free
+              Get your score
               <ArrowRight className="h-4 w-4" />
             </Link>
             {/* Wave 25B — sample TBR CTA for visitors who want to preview

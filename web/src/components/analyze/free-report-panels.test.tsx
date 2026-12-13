@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { FreeReportEmailPanel, localEmailError } from "./free-report-email-panel";
-import { FreeReportPayPanel } from "./free-report-pay-panel";
+import { FreeReportPayPanel, quoteRepeatsBody } from "./free-report-pay-panel";
 import { fillFreeReportLine, guestInputTypeForSubmission } from "./analyze-root";
 import { freeReportCopy, fillStatusLine } from "@/lib/reports/free-report-copy";
 import { getMessagesSync } from "@/lib/i18n/t";
@@ -81,7 +81,12 @@ describe("FreeReportEmailPanel", () => {
     expect(out).toContain('data-testid="analyze-free-report-email"');
     expect(out).toContain('type="email"');
     expect(out).toContain("Get your score free");
-    expect(out).toContain(DATA_PRINCIPLE_SENTENCE);
+    // G37 UI review: the principle's first sentence is said ONCE — in the
+    // purpose line (with the privacy link), not again in a second paragraph.
+    expect(out).toContain('data-testid="analyze-free-report-purpose"');
+    expect(out).not.toContain('data-testid="analyze-free-report-principle"');
+    expect(out).not.toContain(DATA_PRINCIPLE_SENTENCE);
+    expect(out.split("Your data belongs to your startup.").length - 1).toBe(1);
     expect(out).toMatch(/unsubscribe any time/i);
     expect(out).toContain(`name="${FREE_REPORT_HONEYPOT_FIELD}"`);
     expect(out).toContain('tabindex="-1"');
@@ -98,6 +103,23 @@ describe("FreeReportEmailPanel", () => {
     expect(input).not.toMatch(/checked/);
     expect(input).not.toMatch(/required/);
     expect(out).toContain("Email me occasional tips, product news and offers from BlockID.");
+  });
+
+  it("G37 UI review: the box is hidden where the review dialog's 'Keep me posted' is the flow's one marketing box", () => {
+    const out = html(<FreeReportEmailPanel {...base} showMarketingConsent={false} />);
+    expect(out).not.toContain('data-testid="analyze-free-report-marketing-consent"');
+    expect(out).not.toContain("Email me occasional tips");
+  });
+
+  it("G37 UI review: the paid e-mail step shows the price (EN / VI)", () => {
+    const enPaid = freeReportCopy(getMessagesSync("en"), "en", PAYG_ON_VIEW, { freeAvailable: false });
+    const viPaid = freeReportCopy(getMessagesSync("vi"), "vi", PAYG_ON_VIEW, { freeAvailable: false });
+    expect(enPaid.email.priceLine).toBe("Full Business Report: A$9.99 inc. GST, one-off");
+    expect(viPaid.email.priceLine).toContain("A$9.99 inc. GST");
+    expect(EN.email.priceLine).toBeUndefined();
+    const out = html(<FreeReportEmailPanel {...base} copy={enPaid.email} />);
+    expect(out).toContain('data-testid="analyze-free-report-email-price"');
+    expect(out).toContain("Full Business Report: A$9.99 inc. GST, one-off");
   });
 
   it("pre-fills a remembered address and shows the server's verdict", () => {
@@ -231,6 +253,14 @@ describe("G37 — free reports off: the paid copy and the signed-in card path", 
     expect(enPaid.intakeBanner).toContain("Full Business Report");
     expect(viPaid.pay.body).toContain("A$9.99 inc. GST");
     expect(viPaid.intakeBanner).not.toMatch(/miễn phí/i);
+  });
+
+  it("G37 UI review: the price is said once — the bold quote line is dropped when the body already states it", () => {
+    expect(quoteRepeatsBody("Full Business Report A$9.99 inc. GST", enPaid.pay.body)).toBe(true);
+    expect(quoteRepeatsBody("Full Business Report A$9.99 inc. GST", "Nothing has been charged.")).toBe(false);
+    const out = html(<FreeReportPayPanel {...base} copy={enPaid.pay} paygQuoteLabel="Full Business Report A$9.99 inc. GST" authenticated={false} guestSellable onGuestCheckout={() => {}} />);
+    expect(out).not.toContain('data-testid="analyze-free-report-quote"');
+    expect(out.split("A$9.99").length - 1).toBe(1);
   });
 
   it("signed-in with no credits: card is the primary button; with credits it sits beside the credits run", () => {

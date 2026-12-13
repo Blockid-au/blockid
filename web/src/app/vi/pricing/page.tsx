@@ -13,7 +13,7 @@ import { OG_IMAGE } from "@/lib/seo/page-meta";
 import { getPaygView } from "@/lib/pricing/payg-view.server";
 import type { PaygView } from "@/lib/pricing/payg-copy";
 import { refundFaqAnswerVi, singleReportFaqSentenceVi } from "@/lib/pricing/pricing-faq-copy-vi";
-import { PaygBlock } from "@/components/pricing/payg-block";
+import { PaygBlock, PaygOneOffLink } from "@/components/pricing/payg-block";
 
 export const dynamic = "force-dynamic";
 
@@ -120,6 +120,7 @@ export default async function ViPricingPage({ searchParams }: ViPricingPageProps
         title={t(m, "pricing.title")}
         sub={t(m, "pricing.subtitle")}
         align="start"
+        footnote={<PaygOneOffLink view={payg} locale="vi" />}
       />
 
       <Section id="guarantees" ariaLabel="Cam kết bảng giá" spacing="sm" divider={false}>

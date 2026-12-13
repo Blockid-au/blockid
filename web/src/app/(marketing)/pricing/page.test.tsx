@@ -148,6 +148,10 @@ describe("/pricing — Pricing v5 P5 payg_enabled switch", () => {
       expect(out).toContain("one-off · inc. GST");
       expect(out).toContain("Scout (10 Full reports a month included) pays for itself after eight Full reports.");
       expect(out).toContain('href="/analyze?tier=paid&amp;payg=full"');
+      // G37 UI review: the hero points at the one-off option; no stale "Pricing v4" badge.
+      expect(out).toContain('data-testid="pricing-payg-oneoff-link"');
+      expect(out.indexOf('data-testid="pricing-payg-oneoff-link"')).toBeLessThan(out.indexOf('data-testid="payg-block"'));
+      expect(out).not.toMatch(/Pricing v4/i);
       expect(out).not.toContain("payg=snapshot");
       expect(out).not.toContain("checkout.stripe.com");
       expect(decode(out)).toMatch(/free\s+preview, (<!-- -->)?A\$9\.99(<!-- -->)? for a full report/);

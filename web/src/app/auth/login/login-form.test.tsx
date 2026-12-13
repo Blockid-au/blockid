@@ -17,7 +17,8 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/analytics", () => ({ trackEvent: () => {} }));
 
-import { LoginForm, followUpBody, googleRedirectHref } from "./login-form";
+import { LoginForm, followUpBody, googleRedirectHref, showGoogleRedirect } from "./login-form";
+import { HOMEPAGE_HERO } from "@/lib/marketing/homepage-hero";
 import { FOLLOW_UP_CONSENT_LABEL } from "@/lib/email/marketing-consent-copy";
 
 const savedClient = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -40,19 +41,41 @@ function html(): string {
 }
 
 describe("LoginForm — Google redirect fallback", () => {
-  it("always renders 'Continue with Google (redirect)' → /api/auth/google/start, carrying ?next=", () => {
+  it("G37 UI review: ONE Google button at rest — the redirect button is not rendered next to the pop-up button", () => {
     nav.qs = "next=%2Fworkspace%2Fanalyses";
     const out = html();
-    expect(out).toContain("Continue with Google (redirect)");
-    expect(out).toContain('href="/api/auth/google/start?next=%2Fworkspace%2Fanalyses"');
+    expect(out).toContain('data-testid="google-sign-in"');
+    expect(out).not.toContain('data-testid="google-redirect-button"');
+    expect(out).not.toContain("(redirect)");
     expect(out).not.toContain('data-testid="google-error"');
   });
 
+  it("after a Google error the redirect button replaces it → /api/auth/google/start, carrying ?next=", () => {
+    nav.qs = "next=%2Fworkspace%2Fanalyses&google_error=access_denied";
+    const out = html();
+    expect(out).toContain('data-testid="google-redirect-button"');
+    expect(out).toContain("Continue with Google");
+    expect(out).toContain('href="/api/auth/google/start?next=%2Fworkspace%2Fanalyses"');
+  });
+
+  it("showGoogleRedirect: only when the pop-up failed / never loaded or an error came back", () => {
+    expect(showGoogleRedirect({ gsiError: false, errorCode: null })).toBe(false);
+    expect(showGoogleRedirect({ gsiError: true, errorCode: null })).toBe(true);
+    expect(showGoogleRedirect({ gsiError: false, errorCode: "access_denied" })).toBe(true);
+  });
+
   it("drops an off-origin ?next from the redirect link (open-redirect guard)", () => {
-    nav.qs = "next=https%3A%2F%2Fevil.com";
+    nav.qs = "next=https%3A%2F%2Fevil.com&google_error=access_denied";
     expect(html()).toContain('href="/api/auth/google/start"');
     expect(googleRedirectHref(null)).toBe("/api/auth/google/start");
     expect(googleRedirectHref("/a b")).toBe("/api/auth/google/start?next=%2Fa%20b");
+  });
+
+  it("G37 UI review: the tagline is the homepage hero line, and the interest picker the consent wording names is always on screen", () => {
+    const out = html();
+    expect(out).toContain(HOMEPAGE_HERO.en.title);
+    expect(out).not.toContain("Own your cap table");
+    expect(out).toContain('id="signin-follow-up-interest"');
   });
 
   it("renders nothing for Google when NEXT_PUBLIC_GOOGLE_CLIENT_ID is unset", () => {

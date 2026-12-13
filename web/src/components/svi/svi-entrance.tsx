@@ -1268,7 +1268,7 @@ export function SVIEntrance({ chrome = true }: SVIEntranceProps = {}) {
             <div className="mt-4 flex w-full flex-col items-center justify-center gap-3 sm:flex-row">
               <button type="submit" disabled={state === "submitting"}
                 className="h-12 w-full max-w-xs px-8 rounded-2xl bg-action text-base font-bold text-on-action hover:bg-action-hover transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed cta-glow sm:w-auto">
-                {state === "submitting" ? <span className="flex items-center gap-2"><span className="h-3.5 w-3.5 rounded-full border-2 border-line border-t-white animate-spin shrink-0" /><span className="truncate max-w-[200px]">{rndStatusEntries.length > 0 ? (rndStatusEntries[rndStatusEntries.length - 1].message.length > 30 ? rndStatusEntries[rndStatusEntries.length - 1].message.slice(0, 30) + "…" : rndStatusEntries[rndStatusEntries.length - 1].message) : SVI_FALLBACK_MESSAGES[sviFallbackIdx]}</span></span> : "Get My SVI — Free"}
+                {state === "submitting" ? <span className="flex items-center gap-2"><span className="h-3.5 w-3.5 rounded-full border-2 border-line border-t-white animate-spin shrink-0" /><span className="truncate max-w-[200px]">{rndStatusEntries.length > 0 ? (rndStatusEntries[rndStatusEntries.length - 1].message.length > 30 ? rndStatusEntries[rndStatusEntries.length - 1].message.slice(0, 30) + "…" : rndStatusEntries[rndStatusEntries.length - 1].message) : SVI_FALLBACK_MESSAGES[sviFallbackIdx]}</span></span> : "Get My SVI"}
               </button>
               <button type="button" onClick={() => { setText(QUICK_EXAMPLES[Math.floor(Math.random() * QUICK_EXAMPLES.length)]); textareaRef.current?.focus(); trackEvent("svi_form_started", { method: "example" }); }}
                 className="h-10 w-full max-w-xs px-5 rounded-xl border border-surface-300 bg-white text-sm font-medium text-ink-700 hover:bg-surface-100 transition-colors cursor-pointer sm:w-auto">
@@ -1528,7 +1528,7 @@ export function SVIEntrance({ chrome = true }: SVIEntranceProps = {}) {
                 Value Your Idea Free <ArrowRight className="h-4 w-4" />
               </a>
               <p className="mt-3 text-xs text-ink-500">
-                No signup required. First analysis is free.
+                No signup required. You see the price before anything is charged.
               </p>
             </div>
           </div>
@@ -1631,7 +1631,7 @@ export function SVIEntrance({ chrome = true }: SVIEntranceProps = {}) {
             {/* Free analysis banner */}
             <div className="mx-auto max-w-lg mb-10 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-brand-50 px-6 py-4 text-center shadow-sm">
               <p className="text-base font-bold text-emerald-800 flex items-center justify-center gap-2">
-                <Zap strokeWidth={1.75} className="h-5 w-5 text-emerald-600" /> Your first SVI analysis is completely free.
+                <Zap strokeWidth={1.75} className="h-5 w-5 text-emerald-600" /> You see the price before anything is charged.
               </p>
               <p className="text-sm text-emerald-700 mt-1">No signup needed. Just describe your idea and go.</p>
             </div>
@@ -1960,7 +1960,7 @@ function SVIPaywall({
             <Sparkles strokeWidth={1.75} className="h-7 w-7 text-brand-600" />
           </div>
           <h3 className="text-2xl font-bold text-ink-900">
-            Your Free Analysis is Complete!
+            Your Analysis is Complete!
           </h3>
           <p className="mt-2 text-ink-500 text-sm leading-relaxed">
             Great start! Unlock more analyses to keep building your startup value.

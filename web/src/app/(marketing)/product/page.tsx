@@ -152,7 +152,7 @@ export default function ProductPage() {
 
       <CtaBand
         title="Score your first startup."
-        sub="The free score takes sixty seconds and needs no card. Evaluators can run a whole intake; founders get their own feedback."
+        sub="You see the price and review your order before anything is charged. Evaluators can run a whole intake; founders get their own feedback."
         primary={{ href: "/analyze", label: "Score a startup", ctaId: "product_cta_score" }}
         secondary={{ href: "/pricing", label: "See pricing" }}
       />

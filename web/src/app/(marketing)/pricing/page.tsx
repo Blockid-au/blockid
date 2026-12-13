@@ -20,7 +20,7 @@ import { checkoutReviewHref } from "@/lib/billing/checkout-review";
 import { getPaygView } from "@/lib/pricing/payg-view.server";
 import type { PaygView } from "@/lib/pricing/payg-copy";
 import { moneyFinderFaqAnswer, refundFaqAnswer, singleReportFaqSentence } from "@/lib/pricing/pricing-faq-copy";
-import { PaygBlock } from "@/components/pricing/payg-block";
+import { PaygBlock, PaygOneOffLink } from "@/components/pricing/payg-block";
 
 // S31-D: static + ISR (300 s, the edge TTL in
 // lib/security/public-cacheable-routes.ts). The catalogue is code
@@ -146,7 +146,7 @@ export default async function PricingPage() {
           PageHero (one h1); the trust row + guarantees sit in its footnote
           so nothing reflows across the hydration boundary. */}
       <PageHero
-        eyebrow="Pricing v4"
+        eyebrow="Pricing"
         title="One methodology. Choose the plan for your side of the table."
         sub="Free trial on every self-serve plan — Founder (Starter, Growth), Evaluator (Scout, Firm, Program, Fund) or Programs (Intake link, Cohort 25, Cohort 100). Card required at signup, charged only when the trial ends (7 days; 14 days on Programs). Cancel anytime before with no charge. Enterprise on request."
         ctas={[
@@ -157,6 +157,8 @@ export default async function PricingPage() {
         align="start"
         footnote={
           <span className="flex flex-col gap-3">
+            {/* G37 UI review — the one-off option, one click from the hero. */}
+            <PaygOneOffLink view={payg} />
             <span aria-label="Pricing trust row" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-secondary">
               <span>Cancel any time</span>
               <span aria-hidden="true">&middot;</span>

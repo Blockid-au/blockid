@@ -330,7 +330,7 @@ export default function ToolsPage() {
                 href="/score"
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-action px-8 py-3 text-sm font-semibold text-on-action hover:bg-action-hover transition-colors"
               >
-                Get Your Free SVI Score →
+                Get Your SVI Score →
               </Link>
               <Link
                 href="/pricing"

@@ -322,7 +322,7 @@ export default function ValuationMethodsGuidePage() {
 
           <section className="mt-16 rounded-2xl border border-gold-200 bg-gradient-to-br from-gold-50 to-white p-6 md:p-8">
             <h2 className="text-2xl font-semibold text-ink-800">
-              Run all six on your startup — free
+              Run all six on your startup
             </h2>
             <p className="mt-2 text-sm md:text-base text-ink-600 max-w-2xl">
               BlockID&apos;s valuation engine runs Berkus, Scorecard, Risk-Factor

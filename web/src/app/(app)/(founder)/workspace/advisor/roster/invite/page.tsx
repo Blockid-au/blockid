@@ -15,7 +15,7 @@ export default function InviteClientPage() {
       path="/workspace/advisor/roster/invite"
       title="Invite a client"
       icon={UserPlus}
-      reason="A separate invite composer is not offered. Add a client by e-mail straight from your roster; they get their score for free and you see it on the roster row."
+      reason="A separate invite composer is not offered. Add a client by e-mail straight from your roster; they run their score and you see it on the roster row."
       alternatives={[
         { href: "/workspace/advisor/roster", label: "Client roster — add a client" },
         { href: "/workspace/advisor/notes", label: "Engagement notes" },

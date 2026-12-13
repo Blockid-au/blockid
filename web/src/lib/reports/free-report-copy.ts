@@ -23,6 +23,8 @@ export interface FreeReportCopy {
     label: string;
     placeholder: string;
     cta: string;
+    /** G37 UI review — "Full Business Report: A$9.99 inc. GST, one-off" on the e-mail step (paid copy only). */
+    priceLine?: string;
     consent: string;
     /** The approved data-principle sentence, verbatim. */
     principle: string;
@@ -87,7 +89,7 @@ export function freeReportCopy(
   if (freeAvailable) return base;
   return {
     ...base,
-    email: { ...base.email, body: paid("email_body"), cta: paid("email_cta") },
+    email: { ...base.email, body: paid("email_body"), cta: paid("email_cta"), priceLine: paid("email_price") },
     pay: { ...base.pay, heading: paid("heading"), body: paid("body"), cta: paid("cta") },
     intakeBanner: paid("intake_banner"),
     freeAvailable: false,

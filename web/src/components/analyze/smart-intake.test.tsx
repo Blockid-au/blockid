@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { classifyInput, SmartIntake } from "./smart-intake";
+import { SMART_INTAKE_MAX_ROWS, autoGrowHeight, classifyInput, SmartIntake, smartIntakeSeed } from "./smart-intake";
 
 describe("classifyInput — truth table", () => {
   it("accepts direct images through the existing file flow", () => {
@@ -191,5 +191,43 @@ describe("ER1 — deck walk is capped", () => {
     expect(slideTickMs(3)).toBe(320);
     expect(slideTickMs(20) * 20).toBeLessThanOrEqual(DECK_WALK_MAX_MS);
     expect(slideTickMs(200)).toBeGreaterThanOrEqual(40);
+  });
+});
+
+describe("G37 UI review — the description box", () => {
+  it("is a multi-line textarea (one row at rest), still labelled + test-id'd", () => {
+    const out = renderToStaticMarkup(<SmartIntake />);
+    expect(out).toMatch(/<textarea[^>]*id="smart-intake-input"/);
+    expect(out).toMatch(/<textarea[^>]*rows="1"/);
+    expect(out).toContain('data-testid="smart-intake-text"');
+    expect(out).not.toMatch(/<input[^>]*id="smart-intake-input"/);
+  });
+
+  it("autoGrowHeight: one 44 px line, grows with the content, caps at SMART_INTAKE_MAX_ROWS then scrolls", () => {
+    expect(autoGrowHeight(20)).toBe(44);
+    expect(autoGrowHeight(120)).toBe(120);
+    const cap = autoGrowHeight(10_000);
+    expect(cap).toBe(SMART_INTAKE_MAX_ROWS * 24 + 20);
+    expect(autoGrowHeight(cap + 1)).toBe(cap);
+  });
+
+  it("the classifier reason and the chip both count words (no 'tokens' on screen)", () => {
+    const long = Array.from({ length: 102 }, (_, i) => `word${i}`).join(" ");
+    const r = classifyInput({ text: long, file: null });
+    expect(r.reason).toBe("Detected idea text (102 words)");
+    expect(r.chipLabel).toBe("Idea · 102 words");
+    expect(r.reason).not.toMatch(/tokens/);
+  });
+
+  it("back-to-edit: smartIntakeSeed restores the text / URL / file, and the box renders it", () => {
+    const file = new File(["x"], "deck.pdf", { type: "application/pdf" });
+    expect(smartIntakeSeed(null)).toEqual({ text: "", file: null });
+    expect(smartIntakeSeed({ variant: "idea", text: "A typed description of the business." })).toEqual({ text: "A typed description of the business.", file: null });
+    expect(smartIntakeSeed({ variant: "url", text: "https://x.au", url: "https://x.au" })).toEqual({ text: "https://x.au", file: null });
+    expect(smartIntakeSeed({ variant: "deck", file })).toEqual({ text: "", file });
+    const out = renderToStaticMarkup(<SmartIntake initialValue={{ text: "We sell compliance software to aged-care providers in Australia.", file: null }} autoFocus />);
+    expect(out).toContain("We sell compliance software to aged-care providers in Australia.</textarea>");
+    const withFile = renderToStaticMarkup(<SmartIntake initialValue={{ text: "", file }} />);
+    expect(withFile).toContain("deck.pdf");
   });
 });

@@ -59,6 +59,7 @@ const COPY = {
     signIn: "Sign-in required — the review is tied to your account.",
     sla: (days: number) => `Delivered within ${days} business ${days === 1 ? "day" : "days"}`,
     cta: { snapshot: "Get a Snapshot", full: "Get the Full report", verified: "Sign in for Verified" },
+    oneOff: (price: string) => `Just need one report? Full Business Report ${price}, one-off`,
   },
   vi: {
     eyebrow: "Không cần gói thuê bao",
@@ -74,6 +75,7 @@ const COPY = {
     signIn: "Cần đăng nhập — việc xem xét gắn với tài khoản của bạn.",
     sla: (days: number) => `Giao trong vòng ${days} ngày làm việc`,
     cta: { snapshot: "Mua Snapshot", full: "Mua báo cáo Full", verified: "Đăng nhập để mua Verified" },
+    oneOff: (price: string) => `Chỉ cần một báo cáo? Full Business Report ${price}, trả một lần`,
   },
 } as const;
 
@@ -115,6 +117,26 @@ export function paygCardBullets(view: PaygView, tier: PaygTier, locale: PaygBloc
   return out;
 }
 
+/**
+ * G37 UI review — the line under the /pricing hero that points at the
+ * one-off option ("Just need one report? Full Business Report A$9.99,
+ * one-off →", anchored to the PAYG Full card). Nothing while payg is off.
+ */
+export function PaygOneOffLink({ view, locale = "en" }: { view: PaygView; locale?: PaygBlockLocale }) {
+  if (!view.enabled) return null;
+  return (
+    <a
+      href="#payg-full"
+      data-testid="pricing-payg-oneoff-link"
+      data-cta-id="pricing_hero_payg_full"
+      className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-action underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2"
+    >
+      {COPY[locale].oneOff(tierPriceLabel(view, "full"))}
+      <span aria-hidden="true">→</span>
+    </a>
+  );
+}
+
 export interface PaygBlockProps {
   view: PaygView;
   locale?: PaygBlockLocale;
@@ -144,7 +166,7 @@ export function PaygBlock({ view, locale = "en" }: PaygBlockProps) {
             key={tier}
             id={`payg-${tier}`}
             data-testid={`payg-card-${tier}`}
-            className="flex flex-col rounded-2xl border border-line-subtle bg-surface p-5 sm:p-6"
+            className="flex scroll-mt-24 flex-col rounded-2xl border border-line-subtle bg-surface p-5 sm:p-6"
           >
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">{TIER_NAME[tier]}</p>
             <p className="mt-3 flex flex-wrap items-baseline gap-1.5">
@@ -171,7 +193,12 @@ export function PaygBlock({ view, locale = "en" }: PaygBlockProps) {
             <Link
               href={paygTierHref(tier)}
               data-cta-id={`pricing_payg_${tier}`}
-              className="mt-5 inline-flex min-h-11 items-center justify-center rounded-lg border border-line px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-surface-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2"
+              className={
+                // G37 UI review: the one public offer's button is the primary style.
+                tier === "full"
+                  ? "mt-5 inline-flex min-h-11 items-center justify-center rounded-lg bg-action px-4 py-2.5 text-sm font-semibold text-on-action transition-colors hover:bg-action-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2"
+                  : "mt-5 inline-flex min-h-11 items-center justify-center rounded-lg border border-line px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-surface-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2"
+              }
             >
               {c.cta[tier]}
             </Link>

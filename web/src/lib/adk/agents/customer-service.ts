@@ -17,7 +17,7 @@ import { LlmAgent, SequentialAgent, newSession, type ModelCaller } from "@/lib/a
 const BLOCKID_KB = `BlockID.au — Australian AI startup valuation platform.
 - Core product: Startup Value Index (SVI), a 0-100 evidence-backed score across 8 dimensions (FTV, MPC, PTD, TRE, CGH, IRI, LCO, SVM).
 - Outputs: dollar valuation, multi-agent reports (Standard/Premium/Investor Memo), cap table, equity & tokenization tools.
-- Pricing: free SVI score; paid reports cost credits (shown before purchase).
+- Pricing: score and report are paid; the Full Business Report is a one-off card purchase or credits (price shown before purchase).
 - Audience: Australian founders, pre-seed to Series A. Context: ASIC, ATO, ESIC, AUD.
 - Account: users sign in by email; data is per-project.`;
 
@@ -90,7 +90,7 @@ export async function handleSupportQuery(
     sentiment: "neutral",
     escalate: true,
     reply:
-      "Thanks for reaching out! Our team will follow up with you shortly. In the meantime, you can explore your free Startup Value Index on BlockID.au.",
+      "Thanks for reaching out! Our team will follow up with you shortly. In the meantime, you can explore the Startup Value Index on BlockID.au.",
   };
 
   if (!message.trim()) return fallback;

@@ -350,7 +350,7 @@ export const CLOSING_COPY: Readonly<
     },
     founder: {
       title: "Know what to fix before your next application.",
-      sub: "You'll know exactly what to fix before your next application or investor meeting. The first run is free and needs no card.",
+      sub: "You'll know exactly what to fix before your next application or investor meeting. You see the price before anything is charged.",
     },
   },
   vi: {

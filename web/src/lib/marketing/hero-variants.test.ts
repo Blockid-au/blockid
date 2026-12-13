@@ -72,7 +72,7 @@ describe("catalogue shape", () => {
     expect(heroLine("E1").en).toBe("Score any Australian startup in 60 seconds.");
     expect(heroLine("E1").words).toBeLessThanOrEqual(9);
     expect(heroLine("E2").en).toBe(
-      "One rubric for every deal — eight dimensions, an evidence-backed valuation range and an Investor Dossier. Investors, accelerators and advisors use it; founders get the feedback free.",
+      "One rubric for every deal — eight dimensions, an evidence-backed valuation range and an Investor Dossier. Investors, accelerators and advisors use it; founders get the same feedback.",
     );
     expect(heroLine("F1").en).toBe(
       "See your startup the way an investor will — your score, what it's worth, and where the money is, in 60 seconds.",
@@ -88,7 +88,8 @@ describe("catalogue shape", () => {
     // A$3 Money Finder, the free thing is the grant directory.
     expect(heroLine("F3").en).toMatch(/^Paste your idea\./);
     expect(heroLine("F3").en).not.toMatch(/qualify for/);
-    expect(heroLine("F3").en).toMatch(/free\.$/);
+    // G37: the score is paid (Full Business Report) — no "free" promise.
+    expect(heroLine("F3").en).not.toMatch(/free/i);
   });
 
   it("throws on an id that is not in the catalogue", () => {

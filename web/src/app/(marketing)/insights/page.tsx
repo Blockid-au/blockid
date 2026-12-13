@@ -90,7 +90,7 @@ export default function InsightsPage() {
               and fundraising strategies for Australian founders.
             </p>
             <Link href="/analyze" className={CTA_CLASS.primary}>
-              Get your free SVI score
+              Get your SVI score
               <ArrowRight strokeWidth={1.75} aria-hidden className="h-4 w-4" />
             </Link>
           </div>
@@ -110,8 +110,8 @@ export default function InsightsPage() {
 
       <CtaBand
         title="Know your startup's value today."
-        sub="The first run is free and needs no card."
-        primary={{ href: "/analyze", label: "Get your free SVI score", ctaId: "insights_final_score" }}
+        sub="You see the price and review your order before anything is charged."
+        primary={{ href: "/analyze", label: "Get your SVI score", ctaId: "insights_final_score" }}
         secondary={{ href: "/pricing", label: "View pricing" }}
       />
     </MarketingShell>

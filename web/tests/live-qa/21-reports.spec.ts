@@ -20,6 +20,7 @@ import { test, expect } from "./fixtures";
 import { getScratch, setScratch } from "./lib/run-state";
 import { anonRequest, evidence, get, paygEnabled, post } from "./lib/api";
 import { env } from "./lib/env";
+import { PAYG_SKUS } from "../../src/lib/pricing/v5-payg";
 
 const RANDOM_UUID = "00000000-0000-4000-8000-00000000c0de";
 
@@ -212,15 +213,41 @@ test.describe("Trust BizReport — checkout and credit contracts (no session cre
     await credits.assertUnchanged(before, "reports checkout preview");
   });
 
-  test("POST /api/reports/redeem (credit path) answers 402 insufficient_credits with the quote and balance — nothing debited", async ({ api, credits }, testInfo) => {
+  test("POST /api/reports/redeem (credit path) answers 402 insufficient_credits with the quote and balance — nothing debited", async ({ api, qa, credits }, testInfo) => {
     const before = await credits.snapshot();
-    const r = await post<{ ok: boolean; reason?: string; quote?: { credits: number }; balance?: number }>(api, "/api/reports/redeem", { businessId: RANDOM_UUID });
-    await evidence(testInfo, "POST /api/reports/redeem", r.body);
-    // A full report quotes ≥ 40 credits (BASE_UNITS_PER_SECTION) — the QA
-    // balance can never afford it, so this is always the 402 branch.
+    const on = await paygEnabled(api);
+    if (!on) {
+      // Flag OFF: the legacy path quotes a full report (≥ 40 credits,
+      // BASE_UNITS_PER_SECTION) — the QA balance can never afford it.
+      const r = await post<{ ok: boolean; reason?: string; quote?: { credits: number }; balance?: number }>(api, "/api/reports/redeem", { businessId: RANDOM_UUID });
+      await evidence(testInfo, "POST /api/reports/redeem (OFF)", r.body);
+      expect(r.status).toBe(402);
+      expect(r.body.reason).toBe("insufficient_credits");
+      expect(r.body.quote?.credits ?? 0).toBeGreaterThan(before);
+      expect(r.body.balance).toBe(before);
+      await credits.assertUnchanged(before, "reports redeem 402");
+      return;
+    }
+    // Flag ON (G37 D33): `tier: "full"` is required (no tier → 400
+    // tier_required) and the Full report costs the catalogue's credits
+    // (10). The QA balance MAY cover that — this test must never spend, so
+    // the redeem call is only made when the balance is short of the cost.
+    const cost = PAYG_SKUS.report_full.creditCost ?? 0;
+    expect(cost, "the Full report has a credit price").toBeGreaterThan(0);
+    const noTier = await post<{ ok: boolean; code?: string }>(api, "/api/reports/redeem", { businessId: RANDOM_UUID });
+    expect(noTier.status).toBe(400);
+    expect(noTier.body.code).toBe("tier_required");
+    if (before >= cost) {
+      testInfo.annotations.push({ type: "not-exercised", description: `balance ${before} ≥ ${cost} credits — a Full redeem would spend; the 402 branch is not called` });
+      await credits.assertUnchanged(before, "reports redeem (skipped, no call)");
+      return;
+    }
+    test.skip(!qa.projectId, "no QA project — the ON branch checks project scope before the balance");
+    const r = await post<{ ok: boolean; reason?: string; credits?: number; balance?: number }>(api, "/api/reports/redeem", { businessId: qa.projectId, tier: "full" });
+    await evidence(testInfo, "POST /api/reports/redeem (ON, tier full)", { status: r.status, body: r.body, cost, before });
     expect(r.status).toBe(402);
     expect(r.body.reason).toBe("insufficient_credits");
-    expect(r.body.quote?.credits ?? 0).toBeGreaterThan(before);
+    expect(r.body.credits).toBe(cost);
     expect(r.body.balance).toBe(before);
     await credits.assertUnchanged(before, "reports redeem 402");
   });

@@ -277,7 +277,7 @@ export default async function VerifyProofPage({
             href="/score"
             className="inline-flex items-center gap-2 mt-3 rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-700 transition-colors"
           >
-            Get Your Free SVI Score →
+            Get Your SVI Score →
           </Link>
         </section>
 

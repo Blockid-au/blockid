@@ -74,9 +74,11 @@ export async function FundingLanding({ messages = null, view: viewProp }: Fundin
     fundingCopy(group, key, tokens, messages, view);
   // TBR (not Money Finder) price mentions: legacy single price when OFF,
   // the Full Business Report price when ON (G37 D33).
+  // G37 (D32): no free score any more — the report is the paid, one-off step.
   const tbrClause = view.enabled
-    ? `the free score, then a Full Business Report for ${view.full}.`
-    : `the free score, then the full Trusted Business Report for ${view.reportEntry}.`;
+    ? `in the Full Business Report, ${view.full} one-off.`
+    : `in the full Trusted Business Report, ${view.reportEntry} one-off.`;
+  const scoreCta = view.enabled ? `Get my report — ${view.full}` : `Get my report — ${view.reportEntry}`;
   const evaluatorPrice = view.enabled ? `for ${view.full}` : `for ${view.reportEntry}`;
 
   const [grants, programs] = await Promise.all([
@@ -139,7 +141,7 @@ export async function FundingLanding({ messages = null, view: viewProp }: Fundin
               title: "Investors: get investor-ready first",
               body: `Your Startup Value Index across 8 dimensions, an AUD valuation range and the next three moves — ${tbrClause}`,
               href: "/analyze",
-              cta: "Get my score — free",
+              cta: scoreCta,
               ctaId: "funding_path_score",
             },
           ]}

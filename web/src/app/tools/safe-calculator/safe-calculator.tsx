@@ -365,14 +365,14 @@ export function SAFECalculator() {
           Want to see how this SAFE looks on your live cap table?
         </p>
         <p className="text-sm text-ink-500 mt-1">
-          Generate your free Startup Value Index report and see SAFE conversion
+          Generate your Startup Value Index report and see SAFE conversion
           modelled against your real shareholders.
         </p>
         <Link
           href="/score"
           className="inline-flex items-center gap-2 mt-4 rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-700 transition-colors"
         >
-          Get your score free
+          Get your score
           <ArrowRight strokeWidth={1.75} className="h-4 w-4" />
         </Link>
       </div>

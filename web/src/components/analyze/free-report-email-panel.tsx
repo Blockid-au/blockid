@@ -49,7 +49,14 @@ export interface FreeReportEmailPanelProps {
    * nothing commercial.
    */
   onContinue: (email: string, honeypot: string, marketingConsent: boolean) => void;
-  onEdit?: () => void;
+  /** Back to the input box — the address typed so far is handed back so nothing is lost. */
+  onEdit?: (typedEmail: string) => void;
+  /**
+   * G37 UI review — the optional marketing box is shown only where it is the
+   * flow's ONE such box. With payg on, the review dialog's "Keep me posted"
+   * box is that one, so the e-mail step hides its own (default: shown).
+   */
+  showMarketingConsent?: boolean;
   className?: string;
 }
 
@@ -60,6 +67,7 @@ export function FreeReportEmailPanel({
   busy = false,
   onContinue,
   onEdit,
+  showMarketingConsent = true,
   className,
 }: FreeReportEmailPanelProps) {
   const [email, setEmail] = React.useState(initialEmail ?? "");
@@ -75,7 +83,7 @@ export function FreeReportEmailPanel({
     const problem = localEmailError(email);
     setLocalError(problem);
     if (problem) return;
-    onContinue(email.trim(), honeypot, marketingConsent);
+    onContinue(email.trim(), honeypot, showMarketingConsent && marketingConsent);
   }
 
   const errorText =
@@ -97,6 +105,7 @@ export function FreeReportEmailPanel({
         .trim()}
       aria-labelledby="free-report-email-heading"
       data-testid="analyze-free-report-email"
+      data-analyze-step-panel=""
     >
       <div className="flex items-start gap-3">
         <Mail aria-hidden strokeWidth={1.75} className="mt-0.5 h-5 w-5 shrink-0 text-action" />
@@ -105,6 +114,12 @@ export function FreeReportEmailPanel({
             {copy.heading}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-secondary">{copy.body}</p>
+          {copy.priceLine ? (
+            // G37 UI review — the price is on screen from the first ask.
+            <p className="mt-2 text-sm font-semibold text-primary" data-testid="analyze-free-report-email-price">
+              {copy.priceLine}
+            </p>
+          ) : null}
         </div>
       </div>
 
@@ -163,26 +178,28 @@ export function FreeReportEmailPanel({
           {copy.consent}
         </p>
         {/* G34-BT2 EM05 (D24-e): optional marketing opt-in, never pre-ticked. */}
-        <label className="flex min-h-11 items-start gap-2 text-xs leading-relaxed text-secondary">
-          <input
-            type="checkbox"
-            name="marketing_consent"
-            checked={marketingConsent}
-            onChange={(e) => setMarketingConsent(e.target.checked)}
-            className={`mt-0.5 h-4 w-4 shrink-0 ${FOCUS_RING}`}
-            data-testid="analyze-free-report-marketing-consent"
-          />
-          <span>{MARKETING_CONSENT_LABEL}</span>
-        </label>
-        <p className="text-xs leading-relaxed text-tertiary" data-testid="analyze-free-report-principle">
-          {copy.principle}
-        </p>
-        {/* G34 DC10 — purpose line + privacy link at the guest address ask. */}
+        {showMarketingConsent && (
+          <label className="flex min-h-11 items-start gap-2 text-xs leading-relaxed text-secondary">
+            <input
+              type="checkbox"
+              name="marketing_consent"
+              checked={marketingConsent}
+              onChange={(e) => setMarketingConsent(e.target.checked)}
+              className={`mt-0.5 h-4 w-4 shrink-0 ${FOCUS_RING}`}
+              data-testid="analyze-free-report-marketing-consent"
+            />
+            <span>{MARKETING_CONSENT_LABEL}</span>
+          </label>
+        )}
+        {/* G34 DC10 — purpose line + privacy link at the guest address ask.
+            It carries the approved principle's first sentence ("Your data
+            belongs to your startup."), so the full principle paragraph is
+            not repeated above it (G37 UI review: the sentence showed twice). */}
         <DataPurposeNote testId="analyze-free-report-purpose" />
         {onEdit && (
           <button
             type="button"
-            onClick={onEdit}
+            onClick={() => onEdit(email)}
             className={`inline-flex min-h-11 items-center self-start rounded-md text-sm font-medium text-action underline-offset-2 hover:underline ${FOCUS_RING}`}
             data-testid="analyze-free-report-email-edit"
           >

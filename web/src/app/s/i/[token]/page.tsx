@@ -226,7 +226,7 @@ export default async function InvestorViewLinkPage({
             <div className="rounded-2xl border border-surface-200 bg-white p-6">
               <h2 className="text-lg font-semibold text-ink-800 inline-flex items-center gap-2">
                 <Sparkles strokeWidth={1.75} className="h-5 w-5 text-brand-600" />
-                Get your own free score
+                Get your own score
               </h2>
               <p className="mt-2 text-sm text-ink-400 leading-relaxed">
                 BlockID gives every Australian founder a free Investor-Ready

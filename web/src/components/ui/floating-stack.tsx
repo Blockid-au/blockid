@@ -78,8 +78,12 @@ export function useFloatingStackLift(ref: React.RefObject<HTMLElement | null>, a
 }
 
 /** Shared positioning for the host and the no-host fallback. */
+// `floating-stack` is a hook for globals.css: while any `aria-modal` dialog is
+// open the stack (cookie-prefs pill, feedback FAB) is hidden — it sits at
+// z-70, above the z-50 modals, and covered their Pay / Close controls on a
+// phone (G37 UI review).
 export const FLOATING_STACK_CLASS =
-  "fixed z-[70] flex flex-col items-end gap-3 pointer-events-none print:hidden " +
+  "floating-stack fixed z-[70] flex flex-col items-end gap-3 pointer-events-none print:hidden " +
   "right-[max(1rem,env(safe-area-inset-right))] " +
   "bottom-[calc(max(1rem,env(safe-area-inset-bottom))+var(--floating-stack-lift,0px))] " +
   "max-w-[calc(100vw-2rem)]";

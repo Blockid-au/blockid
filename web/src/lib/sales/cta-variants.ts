@@ -57,7 +57,7 @@ export interface CtaVariant {
 const VARIANTS: Record<`${SviPhase}:${CtaSurface}`, CtaVariant> = {
   // ── Vision (day 0 – no product yet) ──────────────────────────────────
   "vision:pricing": {
-    label: "Get your first SVI score — free",
+    label: "Get your first SVI score",
     href: "/signup?plan=free&from=pricing",
     tone: "accent",
     subtext: "No card required. Takes 2 minutes.",
@@ -69,7 +69,7 @@ const VARIANTS: Record<`${SviPhase}:${CtaSurface}`, CtaVariant> = {
     subtext: "7-day trial. Data room + investor link.",
   },
   "vision:landing": {
-    label: "Score my startup — free",
+    label: "Score my startup",
     href: "/signup?plan=free&from=landing",
     tone: "accent",
     subtext: "First SVI score in 2 minutes.",

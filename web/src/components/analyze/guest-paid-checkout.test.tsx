@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GuestPaidCheckout, completenessForInput, startGuestCheckout } from "./guest-paid-checkout";
+import { GuestPaidCheckout, TERMS_REFUNDS_HREF, completenessForInput, emailOnOpen, startGuestCheckout } from "./guest-paid-checkout";
 import { buildPaygOffer } from "@/lib/pricing/payg-offer";
 import type { PublicPaygPricing } from "@/lib/pricing/use-payg-pricing";
 import { REPORT_CHECKOUT_CONSENT_LABEL } from "@/lib/email/marketing-consent-copy";
@@ -198,6 +198,55 @@ describe("G37 review-before-pay dialog (flag ON)", () => {
     expect(out).toContain(REPORT_CHECKOUT_CONSENT_LABEL.replace(/'/g, "&#x27;"));
     expect(out).not.toMatch(/id="guest-paid-follow-up"[^>]*checked/);
     expect(out).not.toMatch(/data-testid="guest-paid-submit"[^>]*disabled=""/);
+  });
+
+  it("G37 UI review: no required delivery checkbox — delivery is stated, Terms (clause 3A) linked as text; ONE checkbox (Keep me posted)", () => {
+    for (const out of [review(), review({ pricingOverride: null, inputType: "website_url", url: "https://example.com", description: undefined })]) {
+      expect(out).not.toContain("guest-paid-consent");
+      expect(out).not.toMatch(/agree to receive my report/i);
+      expect(out).toContain('data-testid="guest-review-terms"');
+      expect(out).toContain('href="/legal/terms#refunds"');
+      expect(out).toContain("(refunds: clause 3A)");
+      expect(out).toContain('data-testid="guest-review-delivery"');
+    }
+    expect(review().match(/type="checkbox"/g) ?? []).toHaveLength(1);
+    expect(TERMS_REFUNDS_HREF).toBe("/legal/terms#refunds");
+  });
+
+  it("G37 UI review: an accessible modal — aria-modal, labelled by a focusable heading (initial focus target), 44 px Close / Add more detail / checkbox label", () => {
+    const out = review({ onEdit: () => {} });
+    expect(out).toContain('role="dialog"');
+    expect(out).toContain('aria-modal="true"');
+    expect(out).toContain('aria-labelledby="guest-paid-checkout-title"');
+    expect(out).toMatch(/<h2 id="guest-paid-checkout-title" tabindex="-1"/);
+    const tag = (id: string) => {
+      const i = out.indexOf(id);
+      const start = out.lastIndexOf("<", i);
+      return out.slice(start, out.indexOf(">", i));
+    };
+    expect(tag('data-testid="guest-paid-close"')).toContain("h-11 w-11");
+    expect(tag('data-testid="guest-review-edit"')).toContain("min-h-11");
+    expect(tag('for="guest-paid-follow-up"')).toContain("min-h-11");
+  });
+
+  it("G37 UI review: the price and Pay sit in a sticky footer outside the scrolling body", () => {
+    const out = review();
+    const body = out.indexOf('data-testid="guest-review-body"');
+    const footer = out.indexOf('data-testid="guest-review-footer"');
+    expect(body).toBeGreaterThan(-1);
+    expect(footer).toBeGreaterThan(body);
+    const footerHtml = out.slice(footer);
+    expect(footerHtml).toContain('data-testid="guest-review-footer-price"');
+    expect(footerHtml).toContain("A$9.99");
+    expect(footerHtml).toContain('data-testid="guest-paid-submit"');
+  });
+
+  it("G37 UI review P1: the e-mail step's address is carried into the dialog (and re-synced on every open)", () => {
+    expect(review({ initialEmail: "founder@example.com" })).toContain('value="founder@example.com"');
+    expect(emailOnOpen("", "founder@example.com")).toBe("founder@example.com");
+    expect(emailOnOpen("old@example.com", "new@example.com")).toBe("new@example.com");
+    expect(emailOnOpen("typed@example.com", undefined)).toBe("typed@example.com");
+    expect(emailOnOpen("typed@example.com", "  ")).toBe("typed@example.com");
   });
 
   it("a typed description is not sellable with the flag OFF (no legacy SKU for it)", () => {

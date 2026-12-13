@@ -137,9 +137,9 @@ export default function AboutPage() {
       </Section>
 
       <CtaBand
-        title="Get your free Startup Value Index analysis in under 60 seconds."
-        sub="Paste a name, a deck or a URL. No card, no account needed for the first run."
-        primary={{ href: "/analyze", label: "Get your free SVI", ctaId: "about_final_score" }}
+        title="Get your Startup Value Index analysis."
+        sub="Paste a name, a deck or a URL. No account needed — you see the price and review your order before anything is charged."
+        primary={{ href: "/analyze", label: "Get your SVI", ctaId: "about_final_score" }}
         secondary={{ href: "/contact", label: "Contact us" }}
       />
     </MarketingShell>

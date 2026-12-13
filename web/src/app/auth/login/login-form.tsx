@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { trackEvent } from "@/lib/analytics";
+import { HOMEPAGE_HERO } from "@/lib/marketing/homepage-hero";
 import { broadcastAuthEvent } from "@/components/auth/auth-sync-logic";
 import { withClaimedParam } from "@/lib/analyses/summary";
 import { safeNextPath, withRedirectQueryParam } from "@/lib/security/safe-redirect";
@@ -95,25 +96,25 @@ function FollowUpBox({ value, onChange }: { value: FollowUpState; onChange: (v: 
           <span className="text-xs leading-relaxed text-ink-600">{FOLLOW_UP_CONSENT_LABEL}</span>
         </span>
       </label>
-      {value.consent && (
-        <div className="mt-2 pl-6">
-          <label htmlFor="signin-follow-up-interest" className="block text-xs font-medium text-ink-700 mb-1">
-            I&rsquo;m interested in
-          </label>
-          <select
-            id="signin-follow-up-interest"
-            value={value.interest}
-            onChange={(e) => onChange({ ...value, interest: e.target.value as FollowUpInterest })}
-            className="w-full h-9 rounded-md border border-surface-300 bg-white px-2 text-xs text-ink-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
-          >
-            {FOLLOW_UP_INTERESTS.map((v) => (
-              <option key={v} value={v}>
-                {FOLLOW_UP_INTEREST_LABELS[v]}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      {/* G37 UI review: the wording names "the interest I picked", so the
+          picker is always on screen (it only matters once the box is ticked). */}
+      <div className="mt-2 pl-6">
+        <label htmlFor="signin-follow-up-interest" className="block text-xs font-medium text-ink-700 mb-1">
+          I&rsquo;m interested in
+        </label>
+        <select
+          id="signin-follow-up-interest"
+          value={value.interest}
+          onChange={(e) => onChange({ ...value, interest: e.target.value as FollowUpInterest })}
+          className="w-full h-11 rounded-md border border-surface-300 bg-white px-2 text-sm text-ink-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+        >
+          {FOLLOW_UP_INTERESTS.map((v) => (
+            <option key={v} value={v}>
+              {FOLLOW_UP_INTEREST_LABELS[v]}
+            </option>
+          ))}
+        </select>
+      </div>
       <p id="signin-follow-up-scope" className="mt-1.5 pl-6 text-[11px] text-ink-500">
         Applies when you continue with Google or a sign-in link.
       </p>
@@ -134,6 +135,15 @@ const ONE_TAP_HARD_REASONS = new Set([
 ]);
 
 type GoogleFlow = "gis" | "redirect";
+
+/**
+ * G37 UI review — whether the redirect Google button is shown (pure; tested).
+ * The GIS pop-up button is the one Google button; the redirect button replaces
+ * it once the pop-up failed / never loaded, or after a redirect-flow error.
+ */
+export function showGoogleRedirect(s: { gsiError: boolean; errorCode: string | null }): boolean {
+  return s.gsiError || s.errorCode !== null;
+}
 
 function GoogleSignIn({
   nextUrl,
@@ -319,8 +329,11 @@ function GoogleSignIn({
         ref={btnRef}
         className={`w-full min-h-[44px] ${!gsiReady && !gsiError ? "animate-pulse bg-surface-100 rounded-lg" : ""} ${gsiError ? "hidden" : ""}`}
       />
-      {/* Server-side redirect flow — always offered; no pop-up, no third-party cookies. */}
-      <a
+      {/* Server-side redirect flow — no pop-up, no third-party cookies. G37 UI
+          review: ONE Google button on screen — it appears only when the
+          pop-up button failed or never loaded (gsiError after the 3 s
+          timeout, or a GIS error), so there are never two at once. */}
+      {showGoogleRedirect({ gsiError, errorCode }) && <a
         href={redirectHref}
         data-testid="google-redirect-button"
         onClick={(e) => {
@@ -339,8 +352,8 @@ function GoogleSignIn({
         }`}
       >
         {GOOGLE_LOGO}
-        Continue with Google (redirect)
-      </a>
+        Continue with Google
+      </a>}
       {gsiError && !copy && (
         <p className="text-xs text-ink-500 text-center">
           Google&rsquo;s sign-in pop-up didn&rsquo;t load here &mdash; the redirect option above works without it.
@@ -911,7 +924,8 @@ export function LoginForm() {
         <h1 className="text-lg font-semibold">Sign in to BlockID</h1>
       </div>
       <p className="text-ink-600 text-sm leading-relaxed mb-4">
-        Own your cap table. Prove your equity. Raise with confidence.
+        {/* G37 UI review: the current positioning — the homepage hero line. */}
+        {HOMEPAGE_HERO.en.title}
       </p>
       {plan && (
         <p className="text-xs text-ink-600 mb-4">

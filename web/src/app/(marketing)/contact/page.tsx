@@ -122,7 +122,7 @@ export default function ContactPage() {
 
       <CtaBand
         title="Prefer to see it first?"
-        sub="Score a startup free, or open the sample Investor Dossier — no call needed."
+        sub="Score a startup — you see the price before anything is charged — or open the sample Investor Dossier. No call needed."
         primary={{ href: "/analyze", label: "Score a startup", ctaId: "contact_final_score" }}
         secondary={{ href: "/tbr/demo", label: "See a sample dossier" }}
         tone="base"

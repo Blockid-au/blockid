@@ -738,9 +738,9 @@ export default async function ShareScorePage({
           <section className="mt-8">
             <div className="rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50 to-white p-6 text-center">
               <p className="text-lg font-semibold text-ink-800">Want to know your startup&apos;s value?</p>
-              <p className="text-sm text-ink-500 mt-1">Get your free Startup Value Index in 60 seconds</p>
+              <p className="text-sm text-ink-500 mt-1">Get your own Startup Value Index score</p>
               <Link href="/score" className="inline-flex items-center gap-2 mt-4 rounded-xl bg-action px-6 py-3 text-sm font-semibold text-on-action hover:bg-action-hover">
-                Get Your Free SVI Score →
+                Get Your SVI Score →
               </Link>
             </div>
           </section>
@@ -853,7 +853,7 @@ export default async function ShareScorePage({
                   </div>
                   <h3 className="text-sm font-semibold text-ink-800">Get Your Own SVI</h3>
                   <p className="mt-1 text-xs text-ink-400 leading-relaxed">
-                    Generate a free Startup Value Index for your own company in under 5 minutes.
+                    Generate a Startup Value Index for your own company in about 5 minutes.
                   </p>
                   <Link href="/score" className="mt-3 inline-flex">
                     <Button variant="primary" size="sm" className="text-xs">

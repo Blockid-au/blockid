@@ -22,7 +22,7 @@ import type { FinalReportUpdate } from "./full-report-panel";
 
 import * as React from "react";
 import dynamic from "next/dynamic";
-import { SmartIntake, type SmartIntakeSubmission } from "./smart-intake";
+import { SmartIntake, smartIntakeSeed, type SmartIntakeSubmission } from "./smart-intake";
 import { AnalyzeCostModal, type CostRow } from "./analyze-cost-modal";
 import { SavedAnalysisPanel } from "./saved-analysis-panel";
 import { FreeSummaryPanel } from "./free-summary-panel";
@@ -447,6 +447,9 @@ export function AnalyzeRoot({
   const [creditsCharged, setCreditsCharged] = React.useState<number | null>(null);
   const [ocrOffered, setOcrOffered] = React.useState(false);
   const [guestCheckoutOpen, setGuestCheckoutOpen] = React.useState(false);
+  // G37 UI review — what the visitor entered, handed back to the input box
+  // by "Add more detail" / "Change what I entered" (nonce remounts the box).
+  const [editSeed, setEditSeed] = React.useState<{ submission: SmartIntakeSubmission; nonce: number } | null>(null);
   // Bumped when the free-summary card reports a send, so the full-report
   // panel re-polls at once and the guest's locked sections open without a
   // reload.
@@ -712,6 +715,13 @@ export function AnalyzeRoot({
       // and must never be rendered as one: the price is shown, then the
       // existing A$3 path takes over.
       if (data.ok === false && data.reason === FREE_REPORT_ALLOWANCE_USED) {
+        // G37 UI review P1: the address given on the e-mail step goes on to
+        // the review dialog — set it BEFORE this early return.
+        if (guest) {
+          setReportEmail(guest.email);
+          setEmailError(null);
+          rememberEmail(guest.email);
+        }
         setPayInfo({
           quote: data.price ?? null,
           payHref: data.payHref ?? "/workspace/reports/business",
@@ -850,6 +860,18 @@ export function AnalyzeRoot({
     [],
   );
 
+  /**
+   * "Add more detail" / "Change what I entered" (G37 UI review P1): back to
+   * the input box with EVERYTHING kept — the typed description, URL, file
+   * and the e-mail — and the description field focused. Unlike
+   * handleReset ("Analyse another"), nothing typed is thrown away.
+   */
+  function handleBackToEdit() {
+    const keep = submission;
+    handleReset();
+    if (keep) setEditSeed({ submission: keep, nonce: Date.now() });
+  }
+
   function handleReset() {
     // The run's permalink (AF09) goes back to the empty intake URL.
     try {
@@ -875,7 +897,23 @@ export function AnalyzeRoot({
     setErrorMsg(null);
     setOcrOffered(false);
     setGuestCheckoutOpen(false);
+    setEditSeed(null);
   }
+
+  // G37 UI review — the e-mail ask and the quote replace a taller (or
+  // shorter) box; the page kept its scroll position and the new panel's
+  // heading sat above the fold / under the sticky header. Bring the panel's
+  // top into view when it appears (only when it is out of view).
+  React.useEffect(() => {
+    if (phase !== "email" && phase !== "pay") return;
+    if (typeof document === "undefined") return;
+    const el = document.querySelector<HTMLElement>("[data-analyze-step-panel]");
+    if (!el || typeof el.scrollIntoView !== "function") return;
+    const top = el.getBoundingClientRect().top;
+    if (top >= 72 && top <= window.innerHeight * 0.5) return;
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  }, [phase]);
 
   // ── Render ─────────────────────────────────────────────────────────
   // A real claim count from the signup that just ran. `claimedMessage`
@@ -888,8 +926,13 @@ export function AnalyzeRoot({
     return (
       <div className="flex w-full flex-col items-center gap-3">
         <FreeReportEmailPanel
+          className="scroll-mt-24"
           copy={freeReportCopy.email}
           initialEmail={reportEmail}
+          // G37 UI review: ONE optional marketing box per flow. With payg on
+          // the review dialog's "Keep me posted" is that box (recorded after
+          // payment), so the e-mail step does not ask a second time.
+          showMarketingConsent={!payg.enabled}
           serverError={emailError}
           busy={intakeLoading}
           onContinue={(email, honeypot, marketingConsent) => {
@@ -900,7 +943,11 @@ export function AnalyzeRoot({
               guest: { email, honeypot, marketingConsent },
             });
           }}
-          onEdit={handleReset}
+          onEdit={(typedEmail) => {
+            // Keep an address typed here but not yet sent.
+            if (typedEmail.trim()) setReportEmail(typedEmail.trim());
+            handleBackToEdit();
+          }}
         />
         {/* 26/09 — the upload and reading, live, while the request is in flight. */}
         {intakeLoading && intakeProgress && <IntakeProgressCard progress={intakeProgress} className="w-full max-w-2xl text-left" />}
@@ -917,6 +964,7 @@ export function AnalyzeRoot({
     return (
       <div className="flex w-full flex-col items-center gap-3">
         <FreeReportPayPanel
+          className="scroll-mt-24"
           copy={freeReportCopy.pay}
           quote={payInfo?.quote ?? null}
           paygQuoteLabel={paidCopy.quoteLabel}
@@ -944,7 +992,7 @@ export function AnalyzeRoot({
           guestSellable={Boolean(sellable)}
           onGuestCheckout={sellable ? () => setGuestCheckoutOpen(true) : undefined}
           onCardCheckout={cardForAccount ? () => setGuestCheckoutOpen(true) : undefined}
-          onEdit={handleReset}
+          onEdit={handleBackToEdit}
         />
         {sellable && (authenticated !== true || cardForAccount) && (
           <GuestPaidCheckout
@@ -959,7 +1007,7 @@ export function AnalyzeRoot({
             priceLabel={paidCopy.checkoutPrice}
             initialTier={paidCopy.tier}
             locale={locale}
-            onEdit={handleReset}
+            onEdit={handleBackToEdit}
           />
         )}
       </div>
@@ -1017,7 +1065,13 @@ export function AnalyzeRoot({
             travel in a link. Drop it here once and the analysis starts.
           </div>
         )}
-        <SmartIntake onSubmit={(sub) => void handleSubmit(sub)} busy={intakeLoading} />
+        <SmartIntake
+          key={editSeed?.nonce ?? "fresh"}
+          onSubmit={(sub) => void handleSubmit(sub)}
+          busy={intakeLoading}
+          initialValue={editSeed ? smartIntakeSeed(editSeed.submission) : undefined}
+          autoFocus={Boolean(editSeed)}
+        />
         {/* G34 DC10 — the purpose line at the intake box. */}
         <DataPurposeNote testId="analyze-data-purpose" />
         {intakeLoading && (intakeProgress ? (
@@ -1101,7 +1155,7 @@ export function AnalyzeRoot({
           priceLabel={paidCopy.checkoutPrice}
           initialTier={paidCopy.tier}
           locale={locale}
-          onEdit={handleReset}
+          onEdit={handleBackToEdit}
         />
       )}
 

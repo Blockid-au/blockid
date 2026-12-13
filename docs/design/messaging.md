@@ -29,10 +29,10 @@ Sources of truth this map condenses (it does not replace them): `docs/plans/unic
 | Secondary CTA | `Score my startup` → `/analyze` | `Chấm điểm startup của tôi` |
 | Trust line | `Australian-built · Evidence-backed · Founder-controlled data` | — |
 | **H1 (E1, legacy arm)** | `Score any Australian startup in 60 seconds.` | `Chấm điểm bất kỳ startup Úc nào trong 60 giây.` |
-| **Sub (E2)** | `One rubric for every deal — eight dimensions, an evidence-backed valuation range and an Investor Dossier. Investors, accelerators and advisors use it; founders get the feedback free.` | `Một thước đo cho mọi thương vụ — tám chiều đánh giá, khoảng định giá có bằng chứng và một Hồ sơ Nhà đầu tư. Nhà đầu tư, vườn ươm và cố vấn dùng nó; founder nhận phản hồi miễn phí.` |
+| **Sub (E2)** | `One rubric for every deal — eight dimensions, an evidence-backed valuation range and an Investor Dossier. Investors, accelerators and advisors use it; founders get the same feedback.` | `Một thước đo cho mọi thương vụ — tám chiều đánh giá, khoảng định giá có bằng chứng và một Hồ sơ Nhà đầu tư. Nhà đầu tư, vườn ươm và cố vấn dùng nó; founder nhận cùng phản hồi đó.` |
 | Primary CTA | `Score a startup` → search box / `/analyze` | `Chấm điểm một startup` |
 | Secondary CTA | `See a sample dossier` → `/tbr/demo` | `Xem Hồ sơ mẫu` |
-| Founder line under the box | `Founder? Get your own score free.` | `Là founder? Nhận điểm của chính bạn, miễn phí.` |
+| Founder line under the box | `Founder? Get your own score.` | `Là founder? Nhận điểm của chính bạn.` |
 
 The catalogue of speakable lines (E1/E2, F1–F4, I1–I3, G1–G3) lives in `web/src/lib/marketing/hero-variants.ts`; `messages/{en,vi}.json` mirror them under `hero.line.*`. Nothing else may introduce a new hero line.
 
@@ -65,7 +65,7 @@ Every `/vi` mirror renders these bands in Vietnamese by construction — `TrustB
 | Advisor | `Every client on the same score, with an evidence-backed valuation range you can put your name to.` | `/solutions/advisor` |
 | Founder | `See your startup the way an investor will — your score, what it's worth, and where the money is, in 60 seconds.` (F1) | `/solutions/founder` |
 
-Order on any page that lists audiences: **Investors → Accelerators → Advisors**, founders on the second line ("founders get the feedback free"). Evaluators pay; founders get the feedback free — never the other way round.
+Order on any page that lists audiences: **Investors → Accelerators → Advisors**, founders on the second line ("founders get the same feedback"). Evaluators pay for the workspace; founders get the same feedback. (G37, 12/12/2026: the score is no longer free — the Full Business Report is a one-off purchase — so no line promises a free score or report.)
 
 ## 4. Product vocabulary (canonical names)
 
@@ -134,7 +134,7 @@ One switch (`platform_config.payg_enabled`, read through `web/src/lib/pricing/pa
 
 - Short, concrete, **Australian English** (organisation, capitalise, licence, programme → we use "program" for accelerator programs as the sector does).
 - No hype adjectives: never "revolutionary", "cutting-edge", "world-class", "unparalleled", "game-changing", "next-generation".
-- Numbers only when live or verifiable (60 seconds = the on-screen free score; 8 dimensions = the shipped rubric). No user counts, no agent counts.
+- Numbers only when live or verifiable (8 dimensions = the shipped rubric; G37: no score or report is free, so never "free score"). No user counts, no agent counts.
 - Numerals in UI labels, chips, tables and meta descriptions (`8 SVI dimensions`); words in prose sentences (`eight dimensions`). VI prose: `tám chiều đánh giá`; VI labels: `8 chiều`.
 - Verbs first in CTAs. One primary CTA per screen.
 - No "beta", "coming soon", "launching soon", "waitlist" on a public page — a feature is either live and linked, or absent.
@@ -156,7 +156,7 @@ One switch (`platform_config.payg_enabled`, read through `web/src/lib/pricing/pa
 | Evaluator primary | `Score a startup` |
 | Evaluator secondary | `See a sample dossier` |
 | Programs | `Start a cohort` |
-| Founder primary | `Get your score free` |
+| Founder primary | `Get your score` (G37: no "free") |
 | Buy the TBR | `Get the Trusted Business Report` (+ the SKU price from lane A's constant) |
 | Pricing | `See pricing` |
 | Contact | `Talk to us` |

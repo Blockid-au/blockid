@@ -123,13 +123,13 @@ describe("tx", () => {
   it("returns the EN string for a known key with locale='en'", () => {
     expect(tx("executive_summary", "en")).toBe("Executive Summary");
     expect(tx("svi_score", "en")).toBe("SVI Score");
-    expect(tx("first_free", "en")).toBe("First analysis FREE");
+    expect(tx("first_free", "en")).toBe("Price shown before you pay");
   });
 
   it("returns the VI string for a known key with locale='vi'", () => {
     expect(tx("executive_summary", "vi")).toBe("Tóm Tắt Điều Hành");
     expect(tx("svi_score", "vi")).toBe("Điểm SVI");
-    expect(tx("first_free", "vi")).toBe("Phân tích đầu tiên MIỄN PHÍ");
+    expect(tx("first_free", "vi")).toBe("Thấy giá trước khi trả");
   });
 
   it("falls back to EN when the requested locale is missing for a key", () => {

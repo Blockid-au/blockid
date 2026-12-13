@@ -181,8 +181,8 @@ export default function TokenizePage() {
       />
 
       <CtaBand
-        title="Start with the free analysis. Turn tokenization on when you're ready."
-        primary={{ href: "/analyze", label: "Analyse my startup — free", ctaId: "tokenize_final_score" }}
+        title="Start with the analysis. Turn tokenization on when you're ready."
+        primary={{ href: "/analyze", label: "Analyse my startup", ctaId: "tokenize_final_score" }}
         secondary={{ href: "/pricing", label: "See pricing" }}
       />
     </MarketingShell>

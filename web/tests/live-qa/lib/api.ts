@@ -196,8 +196,16 @@ export async function creditBalance(ctx: APIRequestContext): Promise<number> {
  * site publishes it on GET /api/platform-config. Specs that pin a price branch
  * on it — flag OFF asserts the legacy copy, flag ON the v5 copy. A route that
  * predates P5 (no key) reads as OFF.
+ *
+ * G37 live QA (13/12): the specs now read the SAME signal the pages' client
+ * islands read — GET /api/pricing/payg `{ enabled }` (usePaygPricing) — so a
+ * spec never takes the legacy branch while the page renders the v5 one. The
+ * ISR-cached /api/platform-config is only the fallback when that route is
+ * unavailable.
  */
 export async function paygEnabled(ctx: APIRequestContext): Promise<boolean> {
+  const p = await get<{ ok?: boolean; enabled?: boolean }>(ctx, "/api/pricing/payg");
+  if (p.status === 200 && typeof p.body.enabled === "boolean") return p.body.enabled;
   const r = await get<{ payg_enabled?: boolean }>(ctx, "/api/platform-config");
   return r.status === 200 && r.body.payg_enabled === true;
 }

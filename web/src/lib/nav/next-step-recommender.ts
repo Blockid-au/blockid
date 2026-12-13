@@ -112,7 +112,7 @@ export interface RecommendNextStepInput {
 const PHASE_0_STEP: RecommendedNextStep = {
   href: "/analyze",
   label: "Run your 8-dimension SVI evaluation",
-  reason: "A free analysis takes 3 minutes and gives you a baseline on 8 dimensions",
+  reason: "An analysis takes about 5 minutes and gives you a baseline on 8 dimensions",
   ctaLabel: "Start",
   icon: "sparkles",
 };

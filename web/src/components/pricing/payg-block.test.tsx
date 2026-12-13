@@ -13,7 +13,7 @@ vi.mock("@/components/site/page-view-tracker", () => ({
 
 import { PAYG_OFF_VIEW, PAYG_ON_VIEW, paygView } from "@/lib/pricing/payg-copy";
 import { fullReportContents } from "@/lib/pricing/full-report-offer";
-import { PaygBlock, paygCardBullets, paygTierHref } from "./payg-block";
+import { PaygBlock, PaygOneOffLink, paygCardBullets, paygTierHref } from "./payg-block";
 
 describe("<PaygBlock />", () => {
   it("flag OFF renders nothing (today's /pricing)", () => {
@@ -72,5 +72,24 @@ describe("<PaygBlock />", () => {
       const vi = paygCardBullets(PAYG_ON_VIEW, tier, "vi");
       en.forEach((line, i) => expect(vi[i], line).not.toBe(line));
     }
+  });
+});
+
+describe("G37 UI review — the one-off option on /pricing", () => {
+  it("PaygOneOffLink: 'Just need one report? Full Business Report A$9.99, one-off →' anchored to the PAYG Full card; nothing while payg is off", () => {
+    const out = renderToStaticMarkup(<PaygOneOffLink view={PAYG_ON_VIEW} />);
+    expect(out).toContain('href="#payg-full"');
+    expect(out).toContain(`Just need one report? Full Business Report ${PAYG_ON_VIEW.full}, one-off`);
+    expect(out).toContain("min-h-11");
+    expect(renderToStaticMarkup(<PaygOneOffLink view={PAYG_ON_VIEW} locale="vi" />)).toContain("Chỉ cần một báo cáo?");
+    expect(renderToStaticMarkup(<PaygOneOffLink view={PAYG_OFF_VIEW} />)).toBe("");
+  });
+
+  it("the Full card's button is the primary (navy action) style; the card id is the anchor target", () => {
+    const out = renderToStaticMarkup(<PaygBlock view={PAYG_ON_VIEW} />);
+    expect(out).toContain('id="payg-full"');
+    const cta = out.slice(out.lastIndexOf("<a", out.indexOf('data-cta-id="pricing_payg_full"')), out.indexOf(">", out.indexOf('data-cta-id="pricing_payg_full"')));
+    expect(cta).toContain("bg-action");
+    expect(cta).toContain("text-on-action");
   });
 });
