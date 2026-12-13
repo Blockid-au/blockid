@@ -24,8 +24,15 @@
  * claimed — paid orders stay `queued` instead of burning their retries into a
  * refund, and drain again on the first tick after the flag clears.
  *
+ * Guest paid-order sweep (G37 F1-1): before the drain, paid guest orders the
+ * webhook / runner left without a report job are re-driven (3 attempts,
+ * then the claim-first auto-refund + a P1 alert), and pending guest orders
+ * whose Stripe session is actually paid are flipped and run. See
+ * lib/guest-analysis/paid-sweep.ts. Not gated by the balance pause: a
+ * re-driven hand-off queues its own ReportV2 job.
+ *
  * Response:
- *   { ok: true, processed, remaining, results[], reclaimed[], paused? }
+ *   { ok: true, processed, remaining, results[], reclaimed[], paused?, guestSweep? }
  *   { ok: false, error }
  */
 
@@ -50,6 +57,7 @@ import { mdEscape, sendTelegram } from "@/lib/telegram";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 import type { SettledOrder } from "@/lib/paywall/report-order-worker";
 import { readBalanceFlags } from "@/lib/ai/balance-flags";
+import { sweepPaidGuestOrders, type SweepResult } from "@/lib/guest-analysis/paid-sweep";
 
 /** G35 Pricing v5 (D29): Verified SLA days from platform_config (default 2). */
 async function verifiedSlaBusinessDays(): Promise<number> {
@@ -138,6 +146,17 @@ async function handle(request: Request): Promise<Response> {
     // Never block the drain on the sweep — next tick retries it.
     console.error(
       "[blockid:report-order-drain] reclaim threw",
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+
+  // ── G37 F1-1: paid guest orders never handed off / missed webhooks.
+  let guestSweep: SweepResult | null = null;
+  try {
+    guestSweep = await sweepPaidGuestOrders();
+  } catch (err) {
+    console.error(
+      "[blockid:report-order-drain] guest sweep threw",
       err instanceof Error ? err.message : String(err),
     );
   }
@@ -238,6 +257,7 @@ async function handle(request: Request): Promise<Response> {
     })),
   };
   if (reclaim.skipped) body.reclaimSkipped = reclaim.skipped;
+  if (guestSweep && guestSweep.entries.length > 0) body.guestSweep = guestSweep.entries;
   if (paused) body.paused = paused;
   const refundWork = refundReconcile ? refundReconcile.checked + refundReconcile.operator.length : 0;
   if (refundWork > 0 && refundReconcile) {
@@ -260,7 +280,8 @@ async function handle(request: Request): Promise<Response> {
     reclaim.reclaimed.length === 0 &&
     refundWork === 0 &&
     !body.refundRetry &&
-    !body.unrefundedFailed
+    !body.unrefundedFailed &&
+    !body.guestSweep
   ) {
     body.noop = true;
   }
