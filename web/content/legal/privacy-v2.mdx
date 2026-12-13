@@ -1,15 +1,15 @@
 ---
 title: Privacy Policy
-version: 2.5
-effective_from: 2026-12-13
-last_updated: 2026-12-13
+version: 2.6
+effective_from: 2026-12-14
+last_updated: 2026-12-14
 ---
 
 # Privacy Policy
 
 **{{LEGAL_ENTITY.statutoryLine}}**
 
-**Last updated: 13 December 2026**
+**Last updated: 14 December 2026**
 
 {{LEGAL_ENTITY.operator}} ("{{LEGAL_ENTITY.short}}", "we", "us", "our") operates the BlockID
 platform at `blockid.au`. This Privacy Policy explains how we collect,
@@ -17,13 +17,16 @@ hold, use, disclose, and protect personal information in accordance with
 the *Privacy Act 1988* (Cth) (the "Privacy Act") and the **Australian
 Privacy Principles (APPs 1–13)** in Schedule 1 of that Act.
 
-This version 2.5 takes effect on **13 December 2026** and replaces all
+This version 2.6 takes effect on **14 December 2026** and replaces all
 prior versions, including the separate notice that was previously
 published at `/privacy`. This page, `/legal/privacy`, is the single
-canonical Privacy Policy for BlockID. Version 2.5 corrects where our
+canonical Privacy Policy for BlockID. Version 2.6 stops sending
+market-research searches to Brave Search: a DeepInfra model now chooses the
+public pages to read and may search Wikipedia (clause 5A); it removes a
+recipient, so it takes effect on publication. Version 2.5 corrected where our
 database is hosted (clause 5: Google Cloud in the United States, not
-Sydney), lists the AI providers and the web-search provider the platform
-actually uses today (clause 5A), adds clause 2F on children, adds grant
+Sydney), listed the AI providers and the web-search provider the platform
+used (clause 5A), adds clause 2F on children, adds grant
 and investor matching to the automated-decision disclosure in clause 2E,
 and links our new [AI Transparency Statement](/legal/ai). It describes how
 we already handle your information and does not change it, so it takes
@@ -473,7 +476,7 @@ consistent with the APPs. Our current providers are:
 - **Cloudflare, Inc.** — DNS, DDoS mitigation, and web application firewall. United States headquarters, global edge.
 - **Resend, Inc.** — transactional email delivery. United States.
 - **AI inference providers** (clause 5A) — generation of Reports, scores, valuations, and translations.
-- **Brave Software, Inc.** — web-search queries for market research (clause 5A). United States.
+- **Wikimedia Foundation, Inc.** — encyclopedia search queries for market research (clause 5A). United States.
 
 ### 5A. AI inference providers {#ai-providers}
 
@@ -502,12 +505,14 @@ models we run on our own infrastructure. Those connections are switched
 off today and receive no data; we will add a provider to the list above
 before we switch it on.
 
-For market research, the platform may send **web-search queries** built
-from the company's name, sector, and likely competitors to **Brave
-Software, Inc.** (United States). Search queries do not include uploaded
-documents, contact details, or payment details. The platform may also
-fetch the public websites of the company and its competitors to check
-what the research found.
+For market research, a DeepInfra model (above) chooses which public pages
+to read: it receives the company's name, website, sector, and country, and
+may send **search queries** built from them and from likely competitors'
+names to the Wikipedia search service of the **Wikimedia Foundation,
+Inc.** (United States). The platform then fetches the public pages it
+chose — for example the websites of the company and its competitors, and
+public statistics pages — to check what the research found. Search queries
+do not include uploaded documents, contact details, or payment details.
 
 Only after you accept analytics cookies, **Google LLC** (United States)
 also receives aggregated product analytics (Google Analytics 4).
@@ -617,6 +622,14 @@ Privacy Officer: `privacy@blockid.au`
 ---
 
 ## Changelog {#changelog}
+
+**v2.6 — effective 14 December 2026**
+
+- Clause 5 and clause 5A: market-research searches no longer go to Brave
+  Software, Inc.; a DeepInfra model now chooses the public pages to read
+  and may search Wikipedia (Wikimedia Foundation, Inc., United States) with
+  the company's name, sector, and likely competitors. Search queries still
+  exclude uploaded documents, contact details, and payment details.
 
 **v2.5 — effective 13 December 2026**
 

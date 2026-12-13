@@ -79,7 +79,12 @@ export const DISCLAIMER_VERSIONS: Record<DisclaimerKind, string> = {
   // matching; new 2F children (Children's Online Privacy Code) and 2G AI
   // transparency link; clause 10 drops the never-published history page.
   // Registry row: supabase/pending-authority/0485_g38_legal_registry.sql.
-  privacy: "v2.5-2026-12-13",
+  // v2.6 (G39, 2026-12-14): clause 5/5A — Brave Search removed; a DeepInfra
+  // model chooses the public pages to read and may search Wikipedia
+  // (Wikimedia Foundation, United States). Removes a recipient and narrows
+  // the search terms to public identifiers, so it takes effect on
+  // publication. Registry row: supabase/pending-authority/0486_g39_privacy_v2_6_registry.sql.
+  privacy: "v2.6-2026-12-14",
   general_advice_warning: "v1.0-2026-07-16",
   wholesale_certification: "v1.0-2026-07-16",
   equity_offer_disclaimer: "v1.0-2026-07-16",

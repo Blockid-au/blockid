@@ -68,9 +68,9 @@ describe("DISCLAIMER_VERSIONS registry integrity", () => {
     }
   });
 
-  it("G38 (2026-12-13): tos v2.4 and privacy v2.5 ship together, with distinct version strings", () => {
+  it("G38 (2026-12-13) tos v2.4; G39 (2026-12-14) privacy v2.6 — distinct version strings", () => {
     expect(DISCLAIMER_VERSIONS.tos).toBe("v2.4-2026-12-13");
-    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.5-2026-12-13");
+    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.6-2026-12-14");
     expect(DISCLAIMER_VERSIONS.tos).not.toBe(DISCLAIMER_VERSIONS.privacy);
   });
 
@@ -89,6 +89,20 @@ describe("DISCLAIMER_VERSIONS registry integrity", () => {
     const privacyBody = sql.slice(sql.indexOf("privacy_body text := '"), sql.indexOf("';", sql.indexOf("privacy_body text := '")));
     expect(privacyBody).toMatch(/United States/);
     expect(privacyBody).not.toMatch(/Sydney/);
+  });
+
+  it("G39 registry row privacy_au_v2_6 is written insert-only in 0486 (Brave gone, Wikipedia named)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const sql = readFileSync(join(process.cwd(), "supabase", "pending-authority", "0486_g39_privacy_v2_6_registry.sql"), "utf8");
+    expect(sql).toContain("'privacy_au_v2_6'");
+    expect(sql).toContain("'2.6'");
+    expect(sql).toContain("timestamptz '2026-12-14 00:00:00+00'");
+    expect((sql.match(/on conflict \(id\) do nothing/g) ?? []).length).toBe(1);
+    const body = sql.slice(sql.indexOf("privacy_body text := '"), sql.indexOf("';", sql.indexOf("privacy_body text := '")));
+    expect(body).toMatch(/Privacy Policy v2\.6/);
+    expect(body).toMatch(/Wikipedia/);
+    expect(body).not.toMatch(/Brave/);
   });
 
   it("history: tos v2.3 (G37 D31, 2026-12-12) was newer than privacy v2.4 (2026-09-26)", () => {
@@ -228,10 +242,10 @@ describe("registry / guard cross-invariants", () => {
     const unique = new Set(versions);
     expect(unique.size).toBe(3);
     expect(unique.has("v2.4-2026-12-13")).toBe(true);
-    expect(unique.has("v2.5-2026-12-13")).toBe(true);
+    expect(unique.has("v2.6-2026-12-14")).toBe(true);
     expect(unique.has("v1.0-2026-07-16")).toBe(true);
     expect(DISCLAIMER_VERSIONS.tos).toBe("v2.4-2026-12-13");
-    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.5-2026-12-13");
+    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.6-2026-12-14");
     for (const kind of [
       "general_advice_warning",
       "wholesale_certification",

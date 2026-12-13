@@ -27,10 +27,11 @@ const DATA_PRINCIPLE =
   "Your data belongs to your startup. We store it so every report builds on your own evidence and the AI reasons on your case. Founder-consented access tiers control who sees what.";
 
 describe("/legal/privacy — the one privacy policy (T0275)", () => {
-  it("renders version 2.5, effective and last updated 13 December 2026", async () => {
+  it("renders version 2.6, effective and last updated 14 December 2026", async () => {
     const html = await render("privacy");
-    expect(html).toContain("This version 2.5 takes effect on");
-    expect(html).toContain("Last updated: 13 December 2026");
+    expect(html).toContain("This version 2.6 takes effect on");
+    expect(html).toContain("Last updated: 14 December 2026");
+    expect(html).not.toContain("This version 2.5 takes effect on");
     expect(html).not.toContain("This version 2.4 takes effect on");
     expect(html).not.toContain("This version 2.3 takes effect on");
     expect(html).not.toContain("This version 2.2 takes effect on");
@@ -91,10 +92,13 @@ describe("/legal/privacy — the one privacy policy (T0275)", () => {
     expect(html).toMatch(/Google Cloud infrastructure in the <strong[^>]*>United\s+States<\/strong>/);
   });
 
-  it("v2.5 (G38): switched-off providers are named as receiving no data, Brave Search is listed, clauses 2F/2G exist", async () => {
+  it("v2.5 (G38) / v2.6 (G39): switched-off providers receive no data, Wikimedia replaces Brave, clauses 2F/2G exist", async () => {
     const html = await render("privacy");
     expect(html).toMatch(/Those connections are switched\s+off today and receive no data/);
-    expect(html).toContain("Brave Software, Inc.");
+    expect(html).toContain("Wikimedia Foundation, Inc.");
+    // Brave may be named only in the changelog (where its removal is recorded).
+    expect(html.slice(0, html.indexOf('id="changelog"'))).not.toContain("Brave");
+    expect(html).toContain("v2.6 — effective 14 December 2026");
     expect(html).toContain('id="children"');
     expect(html).toContain("Children&#39;s Online Privacy Code");
     expect(html).toContain('id="ai-transparency"');
