@@ -32,6 +32,13 @@
 // send is attempted — the same claim-then-act shape the Stripe webhook uses
 // for its status flips. A second run of this job matches zero rows.
 //
+// G37 F1-1 — e-mail split. Phase 1 sends no marketing e-mail (a recovered
+// order only gets the transactional report delivery its payment bought), so
+// it runs on every call. Phase 2 (the recovery e-mail, a commercial message)
+// runs ONLY when GUEST_RECONCILE_EMAIL=1 in the environment — default OFF
+// while the founder's 25/09 e-mail pause holds — and `?email=0` forces it
+// off regardless. The cron line could be re-enabled for phase 1 alone.
+//
 // Auth: CRON_SECRET via `x-cron-secret` or `Authorization: Bearer`, matching
 // every other cron here. GET and POST both work (cron-runner.sh POSTs).
 // `?dry=1` reports the plan and writes/sends nothing.
@@ -45,6 +52,8 @@ import { canSendEmail } from "@/lib/email-preferences";
 import { sendGuestCheckoutRecovery } from "@/lib/email";
 import { sendTelegram } from "@/lib/telegram";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
+import { paidPatchFromSession, isSessionPaid } from "@/lib/guest-analysis/paid-sweep";
+import { startGuestAnalysisRunner } from "@/lib/guest-analysis/start-runner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -67,6 +76,15 @@ const RECOVERY_MAX_AGE_HOURS = Number(
   process.env.GUEST_RECOVERY_MAX_AGE_HOURS ?? 72,
 );
 const MAX_ROWS = 100;
+
+/**
+ * G37 F1-1: phase 2 (the recovery e-mail) is opt-in. Default OFF — the
+ * founder paused customer e-mail on 25/09; phase 1 never needed it.
+ */
+function recoveryEmailEnabled(url: URL, env: Record<string, string | undefined> = process.env): boolean {
+  if (url.searchParams.get("email") === "0") return false;
+  return env.GUEST_RECONCILE_EMAIL === "1";
+}
 
 function authorised(request: Request): boolean {
   return isCronAuthorised(request, { xCronSecretHeader: true });
@@ -142,8 +160,10 @@ async function run(request: Request) {
   const url = new URL(request.url);
   const dry = url.searchParams.get("dry") === "1";
 
+  const emailOn = recoveryEmailEnabled(url);
+
   const reconciled = await reconcilePending(supabase, stripe, dry);
-  const recovered = await sendRecoveryEmails(supabase, dry);
+  const recovered = emailOn ? await sendRecoveryEmails(supabase, dry) : [];
 
   const missedWebhooks = reconciled.filter(
     (r) => r.outcome === "paid_recovered",
@@ -161,6 +181,7 @@ async function run(request: Request) {
   return NextResponse.json({
     ok: true,
     dry,
+    recovery_email: emailOn ? "on" : "off",
     reconciled,
     recovery: recovered,
     counts: {
@@ -243,9 +264,7 @@ async function reconcilePending(
     }
 
     const stripeStatus = `${session.status ?? "unknown"}/${session.payment_status ?? "unknown"}`;
-    const paid =
-      session.payment_status === "paid" ||
-      session.payment_status === "no_payment_required";
+    const paid = isSessionPaid(session);
     const expiresAtMs = session.expires_at ? session.expires_at * 1000 : 0;
     const pastExpiry = expiresAtMs > 0 && expiresAtMs < Date.now();
 
@@ -286,18 +305,10 @@ async function recoverMissedWebhook(
     return { id: row.id, outcome: "paid_recovered", stripe_status: stripeStatus, detail: "dry_run" };
   }
 
-  const paymentIntent =
-    typeof session.payment_intent === "string" ? session.payment_intent : null;
-
+  // Same flip as the webhook + the paid-order sweep (paid-sweep.ts).
   const { data: claimed, error: updErr } = await supabase
     .from("guest_analyses")
-    .update({
-      status: "paid",
-      stripe_payment_intent: paymentIntent,
-      paid_amount_aud_cents: session.amount_total ?? null,
-      stripe_session_status: stripeStatus,
-      reconciled_at: new Date().toISOString(),
-    })
+    .update(paidPatchFromSession(session, new Date().toISOString()))
     .eq("id", row.id)
     .eq("status", "pending")
     .select("id");
@@ -310,8 +321,8 @@ async function recoverMissedWebhook(
     return { id: row.id, outcome: "still_open", stripe_status: stripeStatus, detail: "claim_lost_to_webhook" };
   }
 
-  const { runGuestAnalysis } = await import("@/lib/guest-analysis/runner");
-  const result = await runGuestAnalysis(row.id);
+  // Tracked (G37 F1-1) so deploy retirement waits for the run.
+  const result = await startGuestAnalysisRunner(row.id, "guest_reconcile");
 
   return {
     id: row.id,
