@@ -73,7 +73,10 @@ export function ConsentBanner() {
       role="dialog"
       aria-label="Analytics consent"
       aria-live="polite"
-      className="fixed inset-x-0 bottom-0 z-[80] px-4 pb-4 sm:px-6 sm:pb-6"
+      // `consent-banner`: globals.css hides it while an aria-modal dialog is
+      // open — at z-80 it covered the review dialog's sticky Pay button
+      // (G37 qa:live 34-k). It comes back as soon as the dialog closes.
+      className="consent-banner fixed inset-x-0 bottom-0 z-[80] px-4 pb-4 sm:px-6 sm:pb-6"
     >
       <div className="mx-auto max-w-4xl rounded-2xl border border-brand-900/10 bg-white/95 p-4 shadow-2xl backdrop-blur dark:border-white/10 dark:bg-brand-900/90 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">

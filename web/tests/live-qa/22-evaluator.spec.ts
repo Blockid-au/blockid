@@ -72,7 +72,7 @@ test.describe("Pricing — evaluator segment", () => {
       const report = g.report(path);
       await evidence(testInfo, "page", { h1: text, guard: report });
       if (path.startsWith("/compare")) expect(text).toMatch(/BlockID vs ChatGPT vs a valuer/);
-      else expect(text).toMatch(/A\$3/);
+      else expect(text).toMatch(/A\$9\.99/);
       if (report.allowed.length) testInfo.annotations.push({ type: "allow-listed", description: `${report.allowed.length}× Cloudflare-injected GTM bootstrap refused by CSP` });
       expect(report.errors, "unexpected console errors").toEqual([]);
       expect(report.failedRequests, "unexpected failed requests (≥400)").toEqual([]);

@@ -22,3 +22,9 @@ describe("consent banner — template buttons", () => {
     }
   });
 });
+
+describe("G37 — the banner steps aside for modal dialogs", () => {
+  it("carries the `consent-banner` hook class globals.css hides while an aria-modal dialog is open", () => {
+    expect(src).toMatch(/className="consent-banner fixed/);
+  });
+});
