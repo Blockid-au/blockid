@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  detectSector,
   extractSignals,
   computeSVI,
   detectStage,
@@ -848,5 +849,21 @@ describe("computeSVI — evidenceGaps / nextActions read the one lift model (G19
     // Never the pre-S43 literals.
     expect(a.evidenceGaps.map((g) => g.impact)).not.toContain(18);
     expect(a.nextActions.map((n) => n.impact)).not.toContain("+18 SVI points");
+  });
+});
+
+describe("detectSector — scored, not first match (G39, 13/12/2026)", () => {
+  it("one stray health word in a long services list does not beat a marketplace self-description", () => {
+    const list = Array.from({ length: 200 }, (_, i) => `Category ${i} cleaning gardening removals`).join(" ");
+    const text = `Airtasker — post a task and hire someone. Taskers near you get anything done. ${list} Aged care patient transport. ${list} Our marketplace connects you with Taskers.`;
+    expect(detectSector(text)).toBe("marketplace");
+  });
+  it("the opening self-description outweighs scattered later mentions", () => {
+    const text = `Acme Health is a telehealth platform for patient triage in Australian hospitals. ${"x ".repeat(2000)} We take payment by card. Payment terms apply.`;
+    expect(detectSector(text)).toBe("healthtech");
+  });
+  it("a tie keeps the old priority order; no match → undefined", () => {
+    expect(detectSector("A clinical payment app")).toBe("healthtech");
+    expect(detectSector("A clever app for dogs")).toBeUndefined();
   });
 });

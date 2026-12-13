@@ -123,33 +123,61 @@ export const SECTOR_LABELS: Record<string, string> = {
   gaming: "Gaming / Interactive",
 };
 
+/**
+ * Sector rules in priority order (a tie keeps the earlier sector).
+ * 13/12/2026 (G39 simulated purchase): detection used to return the FIRST
+ * rule that matched anywhere — one "patient" in a 60 000-char services
+ * category list made airtasker.com "HealthTech / MedTech" (and its market
+ * research searched health care). It now scores every rule: matches in the
+ * whole text (capped) + double weight for the opening 3 000 chars, where a
+ * site or deck describes itself.
+ */
+const SECTOR_RULES: ReadonlyArray<readonly [string, RegExp]> = [
+  ["healthtech", /\bhealthtech\b|health\s*tech\b|medtech\b|digital\s*health\b|telehealth\b|clinical\b|tga\b|patient\b|ehr\b|emr\b|hospital\b/ig],
+  ["biotech", /\bbiotech\b|bio\s*tech\b|life\s*science\b|genomic\b|crispr\b|pharmaceutical\b|drug\s*discovery\b/ig],
+  ["fintech", /\bfintech\b|fin\s*tech\b|financial\s*technology\b|neobank\b|payment|afsl\b|open\s*banking\b|lending\b|credit\b|crypto\b|blockchain\b/ig],
+  ["wealthtech", /\bwealthtech\b|wealth\s*tech\b|invest\s*tech\b|robo.advisor\b|portfolio\b|trading\s*platform\b|etf\b/ig],
+  ["insurtech", /\binsurtech\b|insur\s*tech\b|insurance\s*tech\b|underwriting\b|claims\s*processing\b/ig],
+  ["edtech", /\bedtech\b|ed\s*tech\b|education\s*tech\b|e-learning\b|lms\b|online\s*course\b|learning\s*platform\b|tutoring\b|curriculum\b/ig],
+  ["deeptech", /\bdeeptech\b|deep\s*tech\b|r&d\s*heavy\b|hardware\b|quantum\b|semiconductor\b|robotics\b|drone\b|sensor\b/ig],
+  ["legaltech", /\blegaltech\b|legal\s*tech\b|lawtech\b|contract\s*automation\b|e.discovery\b|legal\s*ai\b|law\s*firm\b/ig],
+  ["proptech", /\bproptech\b|prop\s*tech\b|real\s*estate\s*tech\b|property\s*management\b|rental\s*platform\b|landlord\b|tenant\b/ig],
+  ["hrtech", /\bhrtech\b|hr\s*tech\b|human\s*resources\b|payroll\b|recruitment\b|talent\b|ats\b|workforce\b/ig],
+  ["agtech", /\bagtech\b|ag\s*tech\b|foodtech\b|food\s*tech\b|agriculture\b|precision\s*farming\b|food\s*delivery\b/ig],
+  ["cleantech", /\bcleantech\b|clean\s*tech\b|climatetech\b|climate\s*tech\b|renewabl\b|carbon\b|sustainability\b|net.zero\b|solar\b|battery\b/ig],
+  ["spacetech", /\bspacetech\b|space\s*tech\b|satellite\b|launch\s*vehicle\b|aerospace\b/ig],
+  ["constructiontech", /\bconstruction\s*tech\b|contech\b|building\s*management\b|bim\b|smart\s*building\b/ig],
+  ["cybertech", /\bcybersecurity\b|cyber\s*security\b|cyber\s*tech\b|infosec\b|soc\b|zero.trust\b|devsecops\b/ig],
+  ["logisticstech", /\blogistic\b|supply\s*chain\b|freight\b|last.mile\b|fulfilment\b|warehouse\b/ig],
+  ["retailtech", /\bretailtech\b|retail\s*tech\b|pos\b|point\s*of\s*sale\b|inventory\s*management\b|omnichannel\b/ig],
+  ["govtech", /\bgovtech\b|gov\s*tech\b|civic\s*tech\b|government\s*software\b|public\s*sector\b/ig],
+  ["sportstech", /\bsportstech\b|sports\s*tech\b|fitness\s*tech\b|wearable\b|athletic\b|sports\s*analytics\b/ig],
+  ["traveltech", /\btraveltech\b|travel\s*tech\b|hospitality\s*tech\b|booking\s*platform\b|hotel\b|flight\b|tourism\b/ig],
+  ["mediatech", /\bmediatech\b|media\s*tech\b|creator\b|content\s*platform\b|streaming\b|podcast\b|newsletter\b/ig],
+  ["gaming", /\bgaming\b|game\s*studio\b|interactive\b|esport\b|metaverse\b|web3\s*game\b/ig],
+  ["marketplace", /\bmarketplace\b|two.sided\b|multi.sided\b|platform\s*connecting\b|gig\s*economy\b|peer.to.peer\b|post\s*a\s*task\b|taskers?\b|hire\s*(?:someone|a\s*local|local)\b|service\s*providers?\b|freelancers?\b/ig],
+  ["ecommerce", /\be-?commerce\b|d2c\b|direct.to.consumer\b|online\s*store\b|shopify\b|dropship\b/ig],
+  ["saas", /\bsaas\b|software.as.a.service\b|\bmrr\b|\barr\b|subscription\s*(model|software)\b|b2b\s*software\b/ig],
+];
+
+const SECTOR_HEAD_CHARS = 3_000;
+
+function countMatches(text: string, re: RegExp): number {
+  re.lastIndex = 0;
+  return text.match(re)?.length ?? 0;
+}
+
 export function detectSector(text: string): string | undefined {
-  if (/\bhealthtech\b|health\s*tech\b|medtech\b|digital\s*health\b|telehealth\b|clinical\b|tga\b|patient\b|ehr\b|emr\b|hospital\b/i.test(text)) return "healthtech";
-  if (/\bbiotech\b|bio\s*tech\b|life\s*science\b|genomic\b|crispr\b|pharmaceutical\b|drug\s*discovery\b/i.test(text)) return "biotech";
-  if (/\bfintech\b|fin\s*tech\b|financial\s*technology\b|neobank\b|payment|afsl\b|open\s*banking\b|lending\b|credit\b|crypto\b|blockchain\b/i.test(text)) return "fintech";
-  if (/\bwealthtech\b|wealth\s*tech\b|invest\s*tech\b|robo.advisor\b|portfolio\b|trading\s*platform\b|etf\b/i.test(text)) return "wealthtech";
-  if (/\binsurtech\b|insur\s*tech\b|insurance\s*tech\b|underwriting\b|claims\s*processing\b/i.test(text)) return "insurtech";
-  if (/\bedtech\b|ed\s*tech\b|education\s*tech\b|e-learning\b|lms\b|online\s*course\b|learning\s*platform\b|tutoring\b|curriculum\b/i.test(text)) return "edtech";
-  if (/\bdeeptech\b|deep\s*tech\b|r&d\s*heavy\b|hardware\b|quantum\b|semiconductor\b|robotics\b|drone\b|sensor\b/i.test(text)) return "deeptech";
-  if (/\blegaltech\b|legal\s*tech\b|lawtech\b|contract\s*automation\b|e.discovery\b|legal\s*ai\b|law\s*firm\b/i.test(text)) return "legaltech";
-  if (/\bproptech\b|prop\s*tech\b|real\s*estate\s*tech\b|property\s*management\b|rental\s*platform\b|landlord\b|tenant\b/i.test(text)) return "proptech";
-  if (/\bhrtech\b|hr\s*tech\b|human\s*resources\b|payroll\b|recruitment\b|talent\b|ats\b|workforce\b/i.test(text)) return "hrtech";
-  if (/\bagtech\b|ag\s*tech\b|foodtech\b|food\s*tech\b|agriculture\b|precision\s*farming\b|food\s*delivery\b/i.test(text)) return "agtech";
-  if (/\bcleantech\b|clean\s*tech\b|climatetech\b|climate\s*tech\b|renewabl\b|carbon\b|sustainability\b|net.zero\b|solar\b|battery\b/i.test(text)) return "cleantech";
-  if (/\bspacetech\b|space\s*tech\b|satellite\b|launch\s*vehicle\b|aerospace\b/i.test(text)) return "spacetech";
-  if (/\bconstruction\s*tech\b|contech\b|building\s*management\b|bim\b|smart\s*building\b/i.test(text)) return "constructiontech";
-  if (/\bcybersecurity\b|cyber\s*security\b|cyber\s*tech\b|infosec\b|soc\b|zero.trust\b|devsecops\b/i.test(text)) return "cybertech";
-  if (/\blogistic\b|supply\s*chain\b|freight\b|last.mile\b|fulfilment\b|warehouse\b/i.test(text)) return "logisticstech";
-  if (/\bretailtech\b|retail\s*tech\b|pos\b|point\s*of\s*sale\b|inventory\s*management\b|omnichannel\b/i.test(text)) return "retailtech";
-  if (/\bgovtech\b|gov\s*tech\b|civic\s*tech\b|government\s*software\b|public\s*sector\b/i.test(text)) return "govtech";
-  if (/\bsportstech\b|sports\s*tech\b|fitness\s*tech\b|wearable\b|athletic\b|sports\s*analytics\b/i.test(text)) return "sportstech";
-  if (/\btraveltech\b|travel\s*tech\b|hospitality\s*tech\b|booking\s*platform\b|hotel\b|flight\b|tourism\b/i.test(text)) return "traveltech";
-  if (/\bmediatech\b|media\s*tech\b|creator\b|content\s*platform\b|streaming\b|podcast\b|newsletter\b/i.test(text)) return "mediatech";
-  if (/\bgaming\b|game\s*studio\b|interactive\b|esport\b|metaverse\b|web3\s*game\b/i.test(text)) return "gaming";
-  if (/\bmarketplace\b|two.sided\b|multi.sided\b|platform\s*connecting\b|gig\s*economy\b|peer.to.peer\b/i.test(text)) return "marketplace";
-  if (/\be-?commerce\b|d2c\b|direct.to.consumer\b|online\s*store\b|shopify\b|dropship\b/i.test(text)) return "ecommerce";
-  if (/\bsaas\b|software.as.a.service\b|\bmrr\b|\barr\b|subscription\s*(model|software)\b|b2b\s*software\b/i.test(text)) return "saas";
-  return undefined;
+  const head = text.slice(0, SECTOR_HEAD_CHARS);
+  let best: string | undefined;
+  let bestScore = 0;
+  for (const [sector, re] of SECTOR_RULES) {
+    const all = countMatches(text, re);
+    if (!all) continue;
+    const score = Math.min(all, 20) + 2 * Math.min(countMatches(head, re), 10);
+    if (score > bestScore) { best = sector; bestScore = score; }
+  }
+  return best;
 }
 
 export interface SVIExtractedSignals {

@@ -50,7 +50,8 @@ describe("DeepInfra web research (G39)", () => {
     ], { "https://www.xplor.com/au": html("Xplor Education | Childcare software") });
     const out = await createDeepInfraWebSearch(d).search(QUERIES, ctx());
     expect(respond).toHaveBeenCalledTimes(2);
-    expect(fetchPage).toHaveBeenCalledTimes(2);
+    // 2 check_url calls + 1 post-submit homepage check (Invented Co); the company's own site is never fetched as a competitor.
+    expect(fetchPage.mock.calls.map((c) => c[0])).toEqual(["https://www.xplor.com/au", "https://parked.example.com/", "https://invented.example.org/"]);
     expect(out.status).toBe("ok");
     expect(out.hits.map((h) => h.url)).toEqual(["https://en.wikipedia.org/wiki/Child_care_in_Australia", "https://www.xplor.com/au"]);
     expect(out.hits[0]!.queryIds).toEqual(["q2"]);
@@ -120,5 +121,27 @@ describe("DeepInfra web research (G39)", () => {
     await createDeepInfraWebSearch(d).search(QUERIES, ctx());
     const user = (respond.mock.calls[0] as unknown as [{ input: Array<{ role?: string; content?: string }> }])[0].input.find((i) => i.role === "user")!.content!;
     expect(JSON.parse(user)).toEqual({ company: "Kindy Hub", website: "kindyhub.com.au", sector: "childcare software", country: "Australia", stage: null, goals: QUERIES.map((q) => ({ id: q.id, intent: q.intent, query: q.query })) });
+  });
+
+  it("a competitor homepage the loop never opened is fetched after submit and verified there", async () => {
+    const { d, fetchPage } = deps([
+      turn(call("submit_sources", { sources: [], competitors: [{ name: "Hipages", homepage: "hipages.com.au" }, { name: "Nowhere", homepage: "https://nowhere.example.com" }] }, "s")),
+    ], { "https://hipages.com.au/": html("hipages | Find trusted tradies") });
+    const out = await createDeepInfraWebSearch(d).search(QUERIES, ctx());
+    expect(fetchPage.mock.calls.map((c) => c[0]).sort()).toEqual(["https://hipages.com.au/", "https://nowhere.example.com/"]);
+    expect(out.competitors).toEqual([
+      expect.objectContaining({ name: "Hipages", verified: true, homepage: "https://hipages.com.au/", matchedOn: "title" }),
+      expect.objectContaining({ name: "Nowhere", verified: false }),
+    ]);
+    expect(out.reasons).toContain("homepage_checks_2");
+  });
+
+  it("the last allowed turn carries a submit-now instruction", async () => {
+    const searchTurn = (i: number) => turn(call("wikipedia_search", { query: `q${i}` }, `w${i}`));
+    const { d, respond } = deps([searchTurn(1), searchTurn(2), searchTurn(3), searchTurn(4), searchTurn(5), turn(call("submit_sources", { sources: [] }, "s"))]);
+    await createDeepInfraWebSearch(d).search(QUERIES, ctx());
+    expect(respond).toHaveBeenCalledTimes(6);
+    const last = (respond.mock.calls[5] as unknown as [{ input: Array<{ role?: string; content?: unknown }> }])[0].input;
+    expect(last.filter((i) => i.role === "user").at(-1)?.content).toMatch(/Last turn: call submit_sources now/);
   });
 });

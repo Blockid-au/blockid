@@ -186,6 +186,8 @@ export function createDeepInfraWebSearch(deps: DeepInfraWebSearchDeps): MarketSe
       };
 
       while (turns < WEB_RESEARCH_MAX_TURNS && !submitted && !ctx.signal.aborted && left() >= TURN_MIN_MS && modelIdx < deps.models.length) {
+        // Last allowed turn (or little wall clock left): ask for the submit now — the 13/12 production run spent all 6 turns searching.
+        if (turns === WEB_RESEARCH_MAX_TURNS - 1 || (turns > 0 && left() < 8_000)) input.push({ role: "user", content: "Last turn: call submit_sources now with the best sources and the direct competitors you found." });
         let turn: ResponsesTurn;
         try {
           turn = await deps.respond({ model: deps.models[modelIdx]!, input, tools: WEB_RESEARCH_TOOLS as unknown as unknown[], maxOutputTokens: 900, timeoutMs: Math.min(TURN_MAX_MS, left()), signal: ctx.signal });
@@ -228,9 +230,37 @@ export function createDeepInfraWebSearch(deps: DeepInfraWebSearchDeps): MarketSe
       }
       if (!hits.length) for (const s of seen.values()) if (s.via === "check_url" && s.body) pushHit(s);
 
-      // ── Competitors: verified only on a homepage check_url loaded (brand in title / og:site_name / h1, same site, not parked).
+      // ── Competitors: verified only on a homepage WE loaded (brand in title / og:site_name / h1, same site, not parked).
       const competitors: KnowledgeCompetitor[] = [];
       const ownHost = scope?.websiteHost ?? null;
+      const normHomepage = (v: unknown): string | null => {
+        const raw = clean(v, 2048);
+        return raw ? fetchableCandidate(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`) : null;
+      };
+      // A proposed homepage the loop never opened is fetched here (≤ 4, parallel, one short deadline) — the same R01 fetcher, same rules.
+      if (submitted && Array.isArray(submitted.competitors)) {
+        const unchecked = [...new Set(submitted.competitors.slice(0, 6).map((c) => normHomepage(c && typeof c === "object" ? (c as Record<string, unknown>).homepage : null)).filter((u): u is string => {
+          if (!u) return false;
+          const host = websiteHostOf(u);
+          if (!host || (ownHost && (host === ownHost || host.endsWith(`.${ownHost}`)))) return false;
+          const key = seenKey(u);
+          return Boolean(key) && !(seen.get(key!)?.body);
+        }))].slice(0, 4);
+        if (unchecked.length && left() >= 2_000 && !ctx.signal.aborted) {
+          const timeoutMs = Math.min(5_000, Math.max(1_000, left() - 500));
+          await Promise.all(unchecked.map(async (url) => {
+            try {
+              const page = await deps.fetchPage(url, { signal: ctx.signal, timeoutMs });
+              if (!page.ok || (page.contentType && !/html/i.test(page.contentType))) return;
+              const finalUrl = page.finalUrl && page.finalUrl !== url ? fetchableCandidate(page.finalUrl) : url;
+              if (!finalUrl) return;
+              const { title } = deps.toText(page.body);
+              remember(url, { title: title || new URL(url).hostname, via: "check_url", body: page.body.slice(0, 200_000), finalUrl });
+            } catch { /* stays unverified */ }
+          }));
+          reasons.push(`homepage_checks_${unchecked.length}`);
+        }
+      }
       if (submitted && Array.isArray(submitted.competitors)) {
         for (const raw of submitted.competitors.slice(0, 10)) {
           if (competitors.length >= 6) break;
@@ -239,8 +269,7 @@ export function createDeepInfraWebSearch(deps: DeepInfraWebSearchDeps): MarketSe
           if (!name || name.length < 2 || competitors.some((c) => c.name.toLowerCase() === name.toLowerCase())) continue;
           if (scope?.company && name.toLowerCase() === scope.company.toLowerCase()) continue;
           const row: KnowledgeCompetitor = { name, homepage: null, verified: false, matchedOn: null, positioning: clean(r.positioning, 240), strengths: [], weaknesses: [] };
-          const hpRaw = clean(r.homepage, 2048);
-          const hp = hpRaw ? fetchableCandidate(/^https?:\/\//i.test(hpRaw) ? hpRaw : `https://${hpRaw}`) : null;
+          const hp = normHomepage(r.homepage);
           const host = hp ? websiteHostOf(hp) : null;
           if (hp && host && !(ownHost && (host === ownHost || host.endsWith(`.${ownHost}`)))) {
             const key = seenKey(hp);
