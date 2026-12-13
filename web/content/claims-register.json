@@ -407,5 +407,24 @@
       "30 companies"
     ],
     "note": "A publication rule, not a measurement: the index page and listings carry a 'sample' label below the n = 30 floor (G29-D)."
+  },
+  {
+    "id": "trial-reminders",
+    "claim": "Trial reminder e-mails go out 72 hours, 24 hours and about 6 hours before a trial converts to a paid plan.",
+    "class": "proven",
+    "value": "T-72h / T-24h / T-6h",
+    "source": "src/app/api/cron/trial-end-reminder/reminder-copy.ts (TRIAL_REMINDER_STAGES); route.ts runs hourly (scripts/crontab.production)",
+    "surfaces": [
+      "/checkout/review",
+      "/signup",
+      "onboarding payment step",
+      "Terms clause 3",
+      "Trial e-mails"
+    ],
+    "reviewed": "2026-12-13",
+    "patterns": [
+      "24 hours",
+      "6 hours"
+    ]
   }
 ]
