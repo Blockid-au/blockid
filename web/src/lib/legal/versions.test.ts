@@ -86,8 +86,9 @@ describe("DISCLAIMER_VERSIONS registry integrity", () => {
     expect((sql.match(/on conflict \(id\) do nothing/g) ?? []).length).toBe(2);
     expect(sql).not.toMatch(/A\$\d/);
     expect(sql).toMatch(/Australian Consumer Law guarantees are not excluded/);
-    expect(sql).toMatch(/United States/);
-    expect(sql).not.toMatch(/Sydney/);
+    const privacyBody = sql.slice(sql.indexOf("privacy_body text := '"), sql.indexOf("';", sql.indexOf("privacy_body text := '")));
+    expect(privacyBody).toMatch(/United States/);
+    expect(privacyBody).not.toMatch(/Sydney/);
   });
 
   it("history: tos v2.3 (G37 D31, 2026-12-12) was newer than privacy v2.4 (2026-09-26)", () => {

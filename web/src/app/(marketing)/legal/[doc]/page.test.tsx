@@ -101,7 +101,8 @@ describe("/legal/privacy — the one privacy policy (T0275)", () => {
     expect(html).toContain('<a href="/legal/ai"');
     expect(html).toMatch(/grant and program matches/);
     expect(html).toMatch(/investor matches/);
-    expect(html).not.toContain("/legal/privacy/history");
+    // Only the v2.5 changelog may name the never-published history page.
+    expect(html.slice(0, html.indexOf('id="changelog"'))).not.toContain("/legal/privacy/history");
     expect(html).toContain("v2.5 — effective 13 December 2026");
   });
 
