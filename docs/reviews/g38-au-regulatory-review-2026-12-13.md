@@ -76,3 +76,23 @@ on publication.
 - AI washing risk (ACCC snapshot): https://www.minterellison.com/articles/contentious-ai-the-legal-risk-of-ai-washing
 - Ransomware payment reporting: https://www.cyber.gov.au/srp/ransomware-payment
 - Scams Prevention Framework: https://www.asic.gov.au/regulatory-resources/scams/scams-prevention-framework
+
+## 6. Subscription-law readiness (ACL ss 48B–48F, from 1 July 2027) — added 13/12/2026
+
+Source: Competition and Consumer Amendment (Unfair Trading Practices) Act 2026 (passed July 2026, commences 1 July 2027). The subscription rules protect consumers **and small businesses** (fewer than 100 employees and/or under A$10M turnover, standard-form contracts), which covers almost every BlockID customer. Penalties: the greater of A$100M, 3× the benefit, or 30% of turnover. Sources: [DLA Piper](https://www.dlapiper.com/en/insights/publications/2026/07/australia-introduces-new-unfair-trading-practices-laws), [Allens](https://www.allens.com.au/insights-news/insights/2026/07/australias-new-unfair-trading-practices-regime-what-businesses-need-to-know/), [McCullough (draft bill)](https://mccullough.com.au/2026/02/23/competition-and-consumer-law-unfair-trading-practices-bill/).
+
+| Requirement | Before | Now (shipped) |
+|---|---|---|
+| s48D pre-contract disclosure: it is a subscription, what you pay, period, renewal, notice period, how to end; legible, prominent and close to where the customer agrees | Review step had price, trial, renewal and cancel lines, but said "at the same price" (wrong given 30-day price notice). Stripe Checkout, where the customer actually agrees, showed nothing | Review step, sign-up form and onboarding say "This is a subscription", no minimum term or notice period, then-current price, cancel online with no reason needed. **Stripe Checkout `custom_text.submit`** carries the key terms next to the Subscribe button (`lib/billing/subscription-key-terms.ts`). `/pricing` names auto-renewal. Terms clause 3 is a key-terms table (v2.5, registry 0487) |
+| s48E ongoing notices (regulations not yet made; the draft said before each fixed-term renewal and every 6 months) | Only a T-3d trial e-mail, which showed annual subscribers the monthly price. Terms promised T-1d and day-of reminders that were never sent | Trial reminders at 72 h, 24 h and about 6 h, each using **the exact amount Stripe will charge** (`lib/billing/subscription-charge.ts`); none sent if already cancelling. **Prepared, DRY-RUN:** `/api/cron/subscription-renewal-reminder` (annual about 30 days before renewal; monthly every 182 days) |
+| s48F cancellation: easy to find, straightforward, only the steps reasonably necessary; online if sign-up was online | Self-serve and online, but the **exit survey was mandatory** (the EM names mandatory feedback as unlikely to be reasonably necessary). Cancel copy said "no refund", contradicting Terms 3A | Reason **optional** (button enabled from the start, "(optional — you can cancel without answering)"). Copy states the refund policy. No retention offer is shown; buttons are neutral (no confirm-shaming) |
+| s28B dark patterns (no misleading urgency, no obstruction) | Trial banner told card-on-file trials to "add a payment method" | Banner now says when the card is charged and that cancelling before then costs nothing. No countdown or scarcity copy on `/pricing` (the Founding-50 countdown component is unused) |
+| Trial disclaimer (`/legal/disclaimers`) | Cited "ACL s31" (wrong), said 7 days only, "no refund", and gave a non-existent billing@ mailbox | Rewritten in EN and VI as the subscription key terms; support@ used |
+
+**Founder decisions / before 1 July 2027**
+1. Turn on renewal reminders: set `SUBSCRIPTION_RENEWAL_REMINDERS=send` in the runtime env and add the crontab line `15 23 * * * $RUN subscription-renewal-reminder` (09:15 AEST). Then add "about 30 days before each annual renewal" to Terms clause 3. Until regulations are made this is good practice; it is likely to become mandatory.
+2. When the s48E regulations are published, align the reminder timing and content with them (`lib/billing/subscription-reminders.ts`).
+3. The paid-plan cancel confirmation is e-mailed; trial cancellation is confirmed on screen only. Consider adding a trial-cancel e-mail.
+4. `allow_promotion_codes: true` on Checkout is still enabled even though there is no coupon policy. Consider turning it off (founder rule: no coupons).
+5. The Index API subscription checkout (`api/svi-api/checkout`) has no tax settings or key-terms text. Align it if it is sold to small businesses.
+6. Price-change notice: Terms promises 30 days. There is no template yet. Build one before the first price change.
