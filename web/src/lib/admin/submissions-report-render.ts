@@ -165,7 +165,7 @@ export function headlineText(report: SubmissionsReport): string {
 function tilesHtml(report: SubmissionsReport): string {
   const t = report.totals;
   const kinds = SUBMISSION_KINDS.filter((k) => t.byKind[k] > 0)
-    .map((k) => `${t.byKind[k]} ${KIND_LABELS[k].toLowerCase()}`)
+    .map((k) => `${t.byKind[k]} ${KIND_LABELS[k]}`)
     .join(" · ");
   return `<table role="presentation" cellpadding="0" cellspacing="6" style="width:100%;border-collapse:separate;">
     <tr>

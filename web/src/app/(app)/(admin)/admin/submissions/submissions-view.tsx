@@ -57,7 +57,7 @@ export function exportHref(query: SubmissionsViewProps["query"]): string {
 export function SubmissionsView({ user, report, query }: SubmissionsViewProps) {
   const t = report.totals;
   const excluded = report.excluded.qa + report.excluded.internal;
-  const kinds = SUBMISSION_KINDS.filter((k) => t.byKind[k] > 0).map((k) => `${t.byKind[k]} ${KIND_LABELS[k].toLowerCase()}`).join(" · ");
+  const kinds = SUBMISSION_KINDS.filter((k) => t.byKind[k] > 0).map((k) => `${t.byKind[k]} ${KIND_LABELS[k]}`).join(" · ");
   const statuses = SUBMISSION_STATUSES.filter((s) => t.byStatus[s] > 0).map((s) => `${STATUS_LABELS[s]} ${t.byStatus[s]}`).join(" · ");
 
   return (

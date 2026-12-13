@@ -217,7 +217,11 @@ export function decodeEntities(s: string): string {
 /** A stored company name fit for a title: entities decoded, "[Source: …]" tags dropped, placeholders rejected. */
 export function cleanTitle(raw: string | null | undefined, max = 90): string | null {
   if (typeof raw !== "string") return null;
-  const s = decodeEntities(raw).replace(/\[source:[^\]]*\]/gi, " ").replace(/\s+/g, " ").trim();
+  const s = decodeEntities(raw)
+    .replace(/\[source:[^\]]*\]/gi, " ")
+    .replace(/^\[source\b[^\]]*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
   if (s.length < 2 || /^(source|untitled|unknown|n\/a)$/i.test(s)) return null;
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 }

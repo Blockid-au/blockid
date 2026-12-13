@@ -98,6 +98,7 @@ describe("helpers", () => {
     expect(cleanTitle("[Source: https://x.ai/] x.ai")).toBe("x.ai");
     expect(cleanTitle("Audit &amp; compliance")).toBe("Audit & compliance");
     expect(cleanTitle("Source")).toBeNull();
+    expect(cleanTitle("[Source")).toBeNull();
   });
 
   it("flags QA and internal addresses", () => {
