@@ -75,8 +75,9 @@ function optionValues(file: string, name: string): string[] {
 
 // ─── Legacy vocabularies (the ≥ 6 sector + ≥ 5 stage lists §B.1 names) ───────
 
-const DETECT_SECTOR_SLUGS_FROM_SOURCE = [...readFileSync(resolve(SRC, "lib/svi-analysis.ts"), "utf8").matchAll(/return "([a-z]+)";/g)]
-  .map((m) => m[1])
+// G39 (13/12/2026): detectSector scores a SECTOR_RULES table (`  ["slug", /…/gi],`) instead of first-match `return "slug";` lines — read both forms.
+const DETECT_SECTOR_SLUGS_FROM_SOURCE = [...readFileSync(resolve(SRC, "lib/svi-analysis.ts"), "utf8").matchAll(/return "([a-z]+)";|^\s*\["([a-z]+)", \//gm)]
+  .map((m) => m[1] ?? m[2])
   .filter((s, i, arr) => arr.indexOf(s) === i);
 
 const SECTOR_VOCABULARIES: Array<{ name: string; values: string[]; min: number }> = [
