@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import extraction from "./__fixtures__/market-research-extraction-2026-12-12.json";
 import knowledge from "./__fixtures__/market-research-knowledge-2026-12-12.json";
 import { EXTRACT_MIN_MS, MARKET_RESEARCH_WALL_MS, extractionErrorKind, researchMarketForValuation, type MarketSearchProvider, type SearchOutcome } from "./market-research";
-import { brandMatch, homepageIdentity, KNOWLEDGE_SYSTEM, parseKnowledge } from "./market-research-core";
+import { brandMatch, homepageIdentity, KNOWLEDGE_SYSTEM, parkedPageReason, parseKnowledge, registrableSite, sameRegistrableSite } from "./market-research-core";
 import { marketResearchSchema } from "./market-research-contract";
 import { DEEPINFRA_MIN_ATTEMPT_MS } from "@/lib/ai-client";
 
@@ -102,7 +102,10 @@ describe("knowledge path: DeepInfra proposal + homepage verification (recorded f
     const byName = Object.fromEntries(r.knowledge!.competitors.map((c) => [c.name, c]));
     expect(byName.Afterpay).toMatchObject({ verified: true, homepage: "https://afterpay.com/", matchedOn: "title" });
     expect(byName["Zip Co"]).toMatchObject({ verified: true, homepage: "https://zip.co/", matchedOn: "og_site_name" });
-    expect(byName.PayPal).toMatchObject({ verified: true, homepage: "https://paypal.com/", matchedOn: "title" });
+    // G37 F2-5: paypal.com served curl a page whose only text is its own domain
+    // name ("paypal.com", empty body) — near-empty, the shape of a parked page,
+    // so it is kept AI-identified, unverified, with no url.
+    expect(byName.PayPal).toMatchObject({ verified: false, homepage: null, matchedOn: null });
     // squareup.com was not readable → kept as AI-identified, with NO url (an unread page is never cited).
     expect(byName["Square (Block)"]).toMatchObject({ verified: false, homepage: null, matchedOn: null });
     expect((d.fetchPage as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]).sort()).toEqual(["https://afterpay.com/", "https://paypal.com/", "https://squareup.com/", "https://zip.co/"]);
@@ -141,6 +144,60 @@ describe("knowledge path: DeepInfra proposal + homepage verification (recorded f
     expect(out.competitors[0]).toMatchObject({ homepage: "https://rival.com.au/", positioning: null, strengths: ["Fast onboarding"], weaknesses: ["Small team"] });
     expect(out.competitors[1].homepage).toBeNull();
     expect(out.marketSize).toEqual([{ value: 2.5, unit: "billion", currency: "AUD", year: 2025, geography: "Australia", basis: "model_knowledge_unverified" }]);
+  });
+
+  it("F2-5: a parked / for-sale page that names the brand is NOT verified", async () => {
+    const parked = `<html><head><title>Afterpay.com is for sale | Sedo</title><meta property="og:site_name" content="Afterpay" /></head>
+<body><h1>afterpay.com</h1><p>This domain may be for sale. Buy this domain today — make an offer.</p><script src="https://img.sedoparking.com/js/park.js"></script></body></html>`;
+    const r = await researchMarketForValuation(ACME, knowledgeDeps({
+      fetchPage: vi.fn(async () => ({ ok: true, body: parked, contentType: "text/html" })),
+    }));
+    expect(r.knowledge!.competitors.every((c) => !c.verified && c.homepage === null)).toBe(true);
+  });
+
+  it("F2-5: a homepage that redirects to another site is NOT verified, even when the brand is on the final page", async () => {
+    const real = '<html><head><title>Buy Now Pay Later with Afterpay</title></head><body><h1>Shop now. Enjoy now. Pay later.</h1><p>Split your purchase into four payments.</p></body></html>';
+    const r = await researchMarketForValuation(ACME, knowledgeDeps({
+      fetchPage: vi.fn(async (url: string) =>
+        url === "https://afterpay.com/"
+          ? { ok: true, body: real, contentType: "text/html", finalUrl: "https://www.brand-marketplace.example.net/afterpay" }
+          : homepages[url]
+            ? { ok: true, body: homepages[url], contentType: "text/html", finalUrl: url.replace("https://", "https://www.") }
+            : { ok: false, body: "" },
+      ),
+    }));
+    const byName = Object.fromEntries(r.knowledge!.competitors.map((c) => [c.name, c]));
+    expect(byName.Afterpay).toMatchObject({ verified: false, homepage: null });
+    // …while a same-site hop (zip.co → www.zip.co) is still fine.
+    expect(byName["Zip Co"]).toMatchObject({ verified: true, homepage: "https://www.zip.co/", matchedOn: "og_site_name" });
+  });
+
+  it("F2-5: parkedPageReason — for-sale copy, parking providers, near-empty; a real page passes", () => {
+    expect(parkedPageReason("<title>example-brand.com</title><body><h1>The domain example-brand.com is for sale</h1></body>", "example-brand.com")).toBe("for_sale_text");
+    expect(parkedPageReason('<title>Brandly</title><body><p>Welcome to Brandly, a great name for your next venture and project.</p><a href="https://dan.com/buy-domain/brandly.com">Get it</a></body>', "brandly.com")).toBe("parking_provider");
+    expect(parkedPageReason('<html><head><title>Rival</title></head><body><script src="https://img1.wsimg.com/parking-lander/static/js/main.js"></script></body></html>', "rival.com.au")).toBe("parking_provider");
+    expect(parkedPageReason("<title>rival.com.au</title><body></body>", "rival.com.au")).toBe("near_empty");
+    expect(parkedPageReason("<title>Rival | Payroll software for Australian small business</title><body></body>", "rival.com.au")).toBeNull();
+    expect(parkedPageReason("<title>Rival</title><body><h1>Payroll that runs itself</h1><p>Rival pays your team on time, every time, with STP built in.</p></body>", "rival.com.au")).toBeNull();
+  });
+
+  it("F2-5: registrable-site equality handles ccTLD second levels", () => {
+    expect(registrableSite("www.shop.acme.com.au")).toBe("acme.com.au");
+    expect(registrableSite("https://app.zip.co/x")).toBe("zip.co");
+    expect(registrableSite("acme.co.uk")).toBe("acme.co.uk");
+    expect(sameRegistrableSite("https://afterpay.com/", "https://www.afterpay.com/au")).toBe(true);
+    expect(sameRegistrableSite("https://rival.com.au/", "https://rival.com/")).toBe(false);
+    expect(sameRegistrableSite("https://acme.com.au/", "https://other.com.au/")).toBe(false);
+    expect(sameRegistrableSite("https://afterpay.com/", "https://sedo.com/search?keyword=afterpay")).toBe(false);
+  });
+
+  it("F2-5: brandMatch is whole-token — never a substring of a longer word", () => {
+    expect(brandMatch("Lend", homepageIdentity("<title>Lendlease | Property</title>"))).toBeNull();
+    expect(brandMatch("Zip", homepageIdentity("<title>Zipline drone delivery</title>"))).toBeNull();
+    expect(brandMatch("Xero", homepageIdentity("<title>Xero | Beautiful business</title>"))).toBe("title");
+    expect(brandMatch("PayPal", homepageIdentity("<title>Pay Pal: send money</title>"))).toBe("title");
+    expect(brandMatch("Pay Pal", homepageIdentity("<title>PayPal</title>"))).toBe("title");
+    expect(brandMatch("Tyro", homepageIdentity("<h1>Tyropay</h1>"))).toBeNull();
   });
 
   it("brandMatch reads title / og:site_name / h1, ignoring legal suffixes; a parenthetical alone never verifies", () => {
