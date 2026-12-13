@@ -24,6 +24,7 @@ import { AlertCircle, ArrowLeft, Calendar, FileText } from "lucide-react";
 
 import type { IntakeResult } from "@/lib/intake/analyze-input";
 import type { CompactSvi } from "@/lib/analyses/payload";
+import { AiReportNotice } from "@/components/legal/ai-report-notice";
 import {
   claimedMessage,
   describeInput,
@@ -324,6 +325,11 @@ export function SavedAnalysisView({ id, claimed = 0, token = null }: SavedAnalys
           token={token}
           showChargeLine={false}
         />
+      </div>
+
+      {/* G38: AI-generated / general information / human review notice. */}
+      <div className="mx-auto mt-6 max-w-6xl px-4">
+        <AiReportNotice />
       </div>
     </div>
   );

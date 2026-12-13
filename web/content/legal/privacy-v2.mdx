@@ -1,15 +1,15 @@
 ---
 title: Privacy Policy
-version: 2.4
-effective_from: 2026-09-26
-last_updated: 2026-09-26
+version: 2.5
+effective_from: 2026-12-13
+last_updated: 2026-12-13
 ---
 
 # Privacy Policy
 
 **{{LEGAL_ENTITY.statutoryLine}}**
 
-**Last updated: 26 September 2026**
+**Last updated: 13 December 2026**
 
 {{LEGAL_ENTITY.operator}} ("{{LEGAL_ENTITY.short}}", "we", "us", "our") operates the BlockID
 platform at `blockid.au`. This Privacy Policy explains how we collect,
@@ -17,10 +17,17 @@ hold, use, disclose, and protect personal information in accordance with
 the *Privacy Act 1988* (Cth) (the "Privacy Act") and the **Australian
 Privacy Principles (APPs 1–13)** in Schedule 1 of that Act.
 
-This version 2.4 takes effect on **26 September 2026** and replaces all
+This version 2.5 takes effect on **13 December 2026** and replaces all
 prior versions, including the separate notice that was previously
 published at `/privacy`. This page, `/legal/privacy`, is the single
-canonical Privacy Policy for BlockID. Version 2.4 adds clause 2E, which
+canonical Privacy Policy for BlockID. Version 2.5 corrects where our
+database is hosted (clause 5: Google Cloud in the United States, not
+Sydney), lists the AI providers and the web-search provider the platform
+actually uses today (clause 5A), adds clause 2F on children, adds grant
+and investor matching to the automated-decision disclosure in clause 2E,
+and links our new [AI Transparency Statement](/legal/ai). It describes how
+we already handle your information and does not change it, so it takes
+effect on publication. Version 2.4 added clause 2E, which
 explains the automated decisions and AI analysis the platform runs and
 how to ask a person to review them (APP 1.7); version 2.3 added the
 investor data-room confidentiality (NDA) acceptance record and engagement
@@ -258,7 +265,19 @@ result before it is shown to you or to the person who asked for it:
   and
 - a **valuation range**, only when the evidence is enough to support one.
   When it is not, the report says the valuation is pending instead of
-  guessing a number.
+  guessing a number;
+- **grant and program matches** (Money Finder) — which grants, programs,
+  and incentives your startup appears eligible for, and the Founder Radar
+  deadline alerts that follow from them; and
+- **investor matches** — whether a startup fits an investor's stated
+  thesis (sectors, stages, geographies, cheque band, and minimum score),
+  which decides which startups an investor sees and, where the investor
+  has opted in, which investors a founder sees (clause 2D).
+
+A result stays an automated decision even though a person can review it
+on request (see below). How each model weighs individual inputs is
+commercially confidential, but the method, the inputs, and the weights of
+the published index are set out at [/methodology](/methodology).
 
 **Personal information these programs may use.** Founder and team details
 supplied by you, your team, or an evaluator (names, roles, experience,
@@ -322,7 +341,20 @@ yêu cầu:
 - **nhãn gặp mặt và dải kết luận** — ví dụ "Đáng tìm hiểu", "Có vấn đề
   lớn cần giải quyết" hoặc "Chưa đủ bằng chứng"; và
 - **khoảng định giá**, chỉ khi bằng chứng đủ để hỗ trợ. Khi chưa đủ, báo
-  cáo ghi rõ định giá đang chờ thay vì đoán một con số.
+  cáo ghi rõ định giá đang chờ thay vì đoán một con số;
+- **kết quả khớp grant và chương trình** (Money Finder) — startup của bạn
+  có vẻ đủ điều kiện cho grant, chương trình và ưu đãi nào, cùng các cảnh
+  báo hạn chót Founder Radar đi kèm; và
+- **kết quả khớp nhà đầu tư** — startup có khớp tiêu chí đầu tư đã nêu
+  của nhà đầu tư hay không (ngành, giai đoạn, khu vực, quy mô rót vốn và
+  điểm tối thiểu), quyết định nhà đầu tư thấy những startup nào và, khi
+  nhà đầu tư đã bật hiển thị, nhà sáng lập thấy những nhà đầu tư nào
+  (điều 2D).
+
+Một kết quả vẫn là quyết định tự động dù có người xem xét lại khi được yêu
+cầu (xem bên dưới). Cách từng mô hình cân nhắc từng dữ liệu đầu vào là bí
+mật kinh doanh, nhưng phương pháp, dữ liệu đầu vào và trọng số của chỉ số
+được công bố tại [/vi/methodology](/vi/methodology).
 
 **Thông tin cá nhân các chương trình này có thể dùng.** Thông tin về nhà
 sáng lập và đội ngũ do bạn, đội ngũ của bạn hoặc một evaluator cung cấp
@@ -366,6 +398,25 @@ có startup do một evaluator nhập — hãy viết tới
 [/contact?topic=legal](/contact?topic=legal). Chúng tôi phản hồi trong
 vòng **30 ngày** và không thu phí. Đơn vị chịu trách nhiệm về các quyết
 định này là {{LEGAL_ENTITY.operator}} ({{LEGAL_ENTITY.abnLabel}}).
+
+### 2F. Children {#children}
+
+BlockID is a business service for adults. You must be at least 18 to
+create an account (Terms clause 2), and the platform is not designed for,
+directed at, or marketed to children. We do not knowingly collect
+personal information from anyone under 18. If we learn that we have, we
+delete it — write to `{{LEGAL_ENTITY.privacyEmail}}` if you believe a
+child has given us their information. We keep this clause under review
+against the Children's Online Privacy Code registered by the OAIC on
+10 December 2026.
+
+### 2G. AI transparency {#ai-transparency}
+
+Our [AI Transparency Statement](/legal/ai) explains in plain language
+what the AI on BlockID does and does not do, how a person stays in
+control, the quality checks we run, the known limitations, and how we
+apply Australian law and the National AI Centre's Guidance for AI
+Adoption.
 
 ## 3. Cookies, analytics, and consent
 
@@ -417,11 +468,12 @@ run BlockID. Each is bound by its business or enterprise terms to use
 the information solely to provide the service to us and to protect it
 consistent with the APPs. Our current providers are:
 
-- **Supabase** (self-hosted {{LEGAL_ENTITY.short}} deployment) — primary database, storage, and authentication. Sydney, Australia (`ap-southeast-2`).
+- **Google LLC — Google Cloud Platform** — the virtual server that runs the BlockID application and our self-hosted Supabase database, file storage, and authentication. **United States** (Iowa, `us-central1`). Google provides the infrastructure; the database software is operated by us, and the disk is encrypted at rest by Google Cloud.
 - **Stripe Payments Australia Pty Ltd** — card processing, subscription billing, and tax invoices. Australian processing entity; parent processing in the United States.
 - **Cloudflare, Inc.** — DNS, DDoS mitigation, and web application firewall. United States headquarters, global edge.
 - **Resend, Inc.** — transactional email delivery. United States.
 - **AI inference providers** (clause 5A) — generation of Reports, scores, valuations, and translations.
+- **Brave Software, Inc.** — web-search queries for market research (clause 5A). United States.
 
 ### 5A. AI inference providers {#ai-providers}
 
@@ -429,21 +481,36 @@ Reports, Startup Value Index scores, valuation ranges, C-Level agent
 reviews, and translations are generated by large language models. The
 platform runs a **provider chain**: each request is sent to the first
 provider in the chain with available capacity, and falls back to the
-next if that provider is rate-limited, unavailable, or fails. The chain,
-in the order the platform tries it, is:
+next if that provider is rate-limited, unavailable, or fails. The
+providers the platform uses today, in the order it tries them for
+Reports, are:
 
-- **Groq, Inc.** — United States.
-- **Cerebras Systems, Inc.** — United States.
-- **SambaNova Systems, Inc.** — United States.
-- **DeepInfra, Inc.** — United States (used only when a paid key is configured).
-- **Anthropic, PBC** — Claude models, United States (regional endpoints where available).
-- **Ollama** — models run on infrastructure we operate; no third-party disclosure.
-- **OpenRouter, Inc.** — United States; a routing service that forwards each request to one of several upstream model hosts under OpenRouter's terms.
+- **DeepInfra, Inc.** — United States. The primary provider: it writes,
+  summarises, and reviews paid reports.
+- **Google LLC** — Gemini models, United States. Also used for report
+  imagery and interface translation.
+- **Anthropic, PBC** — Claude models, United States; a fallback only,
+  used when the providers above are unavailable.
+- **Groq, Inc.** — United States; mainly for short interactive requests.
+- **OpenRouter, Inc.** — United States; a routing service that forwards
+  each request to one of several upstream model hosts under OpenRouter's
+  terms; a last-resort fallback.
 
-Where a key is configured, **Google LLC** (United States) is also used
-for report imagery and interface translation (Gemini) and, only after
-you accept analytics cookies, for aggregated product analytics (Google
-Analytics 4).
+The platform software can also connect to Cerebras Systems, Inc.,
+SambaNova Systems, Inc., and OpenAI, L.L.C. (all United States), and to
+models we run on our own infrastructure. Those connections are switched
+off today and receive no data; we will add a provider to the list above
+before we switch it on.
+
+For market research, the platform may send **web-search queries** built
+from the company's name, sector, and likely competitors to **Brave
+Software, Inc.** (United States). Search queries do not include uploaded
+documents, contact details, or payment details. The platform may also
+fetch the public websites of the company and its competitors to check
+what the research found.
+
+Only after you accept analytics cookies, **Google LLC** (United States)
+also receives aggregated product analytics (Google Analytics 4).
 
 When a Report or score is generated, **prompts and the relevant input
 data — including text extracted from documents you upload, the fields
@@ -460,6 +527,11 @@ before adding a provider to the chain and publish material changes to
 this list before they take effect.
 
 ## 6. Overseas disclosure (APP 8)
+
+**Where your information is stored.** The BlockID database, file storage,
+and application server run on Google Cloud infrastructure in the **United
+States**, so the personal information described in this policy is held
+outside Australia.
 
 Where a provider in clause 5 stores or processes personal information
 outside Australia, we take reasonable steps under APP 8.1 to ensure that
@@ -528,9 +600,12 @@ with the Office of the Australian Information Commissioner:
 
 ## 10. Changes to this Policy
 
-We will notify you at least **14 days** before a material change takes
-effect via in-product notice and email, and we will keep prior versions
-available at `/legal/privacy/history` for reference.
+We will notify you at least **14 days** before a material change to how
+we handle your personal information takes effect, via in-product notice
+and email. Corrections and added disclosures that do not change how we
+handle your information take effect on publication. Every version is
+summarised in the changelog at the end of this page, and we will send you
+a copy of any earlier version on request to `{{LEGAL_ENTITY.privacyEmail}}`.
 
 ## 11. Contact
 
@@ -542,6 +617,26 @@ Privacy Officer: `privacy@blockid.au`
 ---
 
 ## Changelog {#changelog}
+
+**v2.5 — effective 13 December 2026**
+
+- Clause 5 and clause 6: corrected where our records are held — the
+  application server and our self-hosted database run on Google Cloud in
+  the United States (Iowa), not in Sydney as earlier versions said. The
+  hosting itself has not changed.
+- Clause 5A: the AI provider list now matches what the platform runs
+  today (DeepInfra first, then Google Gemini, Anthropic as a fallback,
+  Groq, and OpenRouter); Cerebras, SambaNova, OpenAI, and self-hosted
+  models are listed as connected but switched off; Brave Search added for
+  market-research queries.
+- Clause 2E: grant and program matches and investor matches added to the
+  kinds of automated decisions; a result reviewable by a person is still
+  an automated result; English and Vietnamese.
+- New clause 2F (children — the Children's Online Privacy Code) and
+  clause 2G (link to the AI Transparency Statement at `/legal/ai`).
+- Clause 10: prior versions are summarised in this changelog and sent on
+  request (the `/legal/privacy/history` page referred to earlier was never
+  published).
 
 **v2.4 — effective 26 September 2026**
 

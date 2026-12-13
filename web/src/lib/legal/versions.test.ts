@@ -68,14 +68,33 @@ describe("DISCLAIMER_VERSIONS registry integrity", () => {
     }
   });
 
-  it("tos v2.3 (G37 D31, automatic refund of a report that cannot be produced, 2026-12-12) is newer than privacy v2.4", () => {
-    expect(DISCLAIMER_VERSIONS.tos).toBe("v2.3-2026-12-12");
-    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.4-2026-09-26");
-    // Version strings share the v2.x-<date> shape, so the date decides.
-    expect(DISCLAIMER_VERSIONS.tos.slice(-10) > DISCLAIMER_VERSIONS.privacy.slice(-10)).toBe(true);
+  it("G38 (2026-12-13): tos v2.4 and privacy v2.5 ship together, with distinct version strings", () => {
+    expect(DISCLAIMER_VERSIONS.tos).toBe("v2.4-2026-12-13");
+    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.5-2026-12-13");
+    expect(DISCLAIMER_VERSIONS.tos).not.toBe(DISCLAIMER_VERSIONS.privacy);
   });
 
-  it("tos v2.3 has its registry row written (pending-authority, insert-only)", async () => {
+  it("G38 registry rows (tos_au_v2_4, privacy_au_v2_5) are written insert-only in 0485", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const sql = readFileSync(join(process.cwd(), "supabase", "pending-authority", "0485_g38_legal_registry.sql"), "utf8");
+    expect(sql).toContain("'tos_au_v2_4'");
+    expect(sql).toContain("'privacy_au_v2_5'");
+    expect(sql).toContain("'2.4'");
+    expect(sql).toContain("'2.5'");
+    expect(sql).toContain("timestamptz '2026-12-13 00:00:00+00'");
+    expect((sql.match(/on conflict \(id\) do nothing/g) ?? []).length).toBe(2);
+    expect(sql).not.toMatch(/A\$\d/);
+    expect(sql).toMatch(/Australian Consumer Law guarantees are not excluded/);
+    expect(sql).toMatch(/United States/);
+    expect(sql).not.toMatch(/Sydney/);
+  });
+
+  it("history: tos v2.3 (G37 D31, 2026-12-12) was newer than privacy v2.4 (2026-09-26)", () => {
+    expect("v2.3-2026-12-12".slice(-10) > "v2.4-2026-09-26".slice(-10)).toBe(true);
+  });
+
+  it("history: tos v2.3 has its registry row written (pending-authority, insert-only)", async () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const sql = readFileSync(join(process.cwd(), "supabase", "pending-authority", "0483_terms_v2_3_registry.sql"), "utf8");
@@ -194,7 +213,7 @@ describe("registry / guard cross-invariants", () => {
     }
   });
 
-  it("shipped release train: tos v2.3 (2026-12-12, G37 / 0483), privacy v2.4 (2026-09-26, APP 1.7 / 0471), the other 5 kinds on v1.0", () => {
+  it("shipped release train: tos v2.4 + privacy v2.5 (2026-12-13, G38 / 0485), the other 5 kinds on v1.0", () => {
     // The 2026-07-16 bulk release stamped tos/privacy at v2.0 and the five
     // AFSL/consent kinds at v1.0; T0275 moved privacy alone to v2.1, S14-A
     // to v2.2 (registry row 0328), the S21-A review to v2.3 (0342); the
@@ -207,11 +226,11 @@ describe("registry / guard cross-invariants", () => {
     const versions = Object.values(DISCLAIMER_VERSIONS);
     const unique = new Set(versions);
     expect(unique.size).toBe(3);
-    expect(unique.has("v2.3-2026-12-12")).toBe(true);
-    expect(unique.has("v2.4-2026-09-26")).toBe(true);
+    expect(unique.has("v2.4-2026-12-13")).toBe(true);
+    expect(unique.has("v2.5-2026-12-13")).toBe(true);
     expect(unique.has("v1.0-2026-07-16")).toBe(true);
-    expect(DISCLAIMER_VERSIONS.tos).toBe("v2.3-2026-12-12");
-    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.4-2026-09-26");
+    expect(DISCLAIMER_VERSIONS.tos).toBe("v2.4-2026-12-13");
+    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.5-2026-12-13");
     for (const kind of [
       "general_advice_warning",
       "wholesale_certification",

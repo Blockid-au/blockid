@@ -609,6 +609,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.3,
     },
     {
+      url: `${SITE_URL}/legal/ai`,
+      changeFrequency: "monthly",
+      priority: 0.4,
+    },
+    {
       url: `${SITE_URL}/legal/disclaimers`,
       changeFrequency: "yearly",
       priority: 0.3,

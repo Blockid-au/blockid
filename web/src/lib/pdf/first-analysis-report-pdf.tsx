@@ -590,6 +590,9 @@ function DisclaimerPage({ report }: { report: FirstAnalysisReport }) {
         The C-level sections are written by BlockID&apos;s AI agents, each grounded on the same input. They are commentary for a founder, in a mentoring register, and may be wrong where the input was thin. Read them as a senior advisor&apos;s first pass, not as a decision.
       </Para>
       <Para>
+        This document is AI-generated. Any score, label or finding in it can be reviewed by a person on request, free of charge — how BlockID uses AI, the checks it runs and its known limits are at blockid.au/legal/ai.
+      </Para>
+      <Para>
         {`Data: the founder owns the input. BlockID stores it only to process this analysis and to give its agents the best context for this case. Reference: ${report.analysisId.slice(0, 8)} · generated ${longDate(report.generatedAt)}.`}
       </Para>
       <AdviceDisclaimer variant="financial" />

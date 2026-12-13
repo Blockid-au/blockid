@@ -76,6 +76,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
       // QA-3 (2026-09-12): the one refund policy is Terms clause 3A.
       { href: "/legal/terms#refunds", label: "Refunds" },
       { href: "/legal/privacy", label: "Privacy" },
+      { href: "/legal/ai", label: "AI transparency" },
       { href: "/legal/disclaimers", label: "Disclaimers" },
       { href: "/security-audit", label: "Security audit" },
     ],

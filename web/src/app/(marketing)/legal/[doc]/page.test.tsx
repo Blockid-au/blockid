@@ -27,10 +27,11 @@ const DATA_PRINCIPLE =
   "Your data belongs to your startup. We store it so every report builds on your own evidence and the AI reasons on your case. Founder-consented access tiers control who sees what.";
 
 describe("/legal/privacy — the one privacy policy (T0275)", () => {
-  it("renders version 2.4, effective and last updated 26 September 2026", async () => {
+  it("renders version 2.5, effective and last updated 13 December 2026", async () => {
     const html = await render("privacy");
-    expect(html).toContain("This version 2.4 takes effect on");
-    expect(html).toContain("Last updated: 26 September 2026");
+    expect(html).toContain("This version 2.5 takes effect on");
+    expect(html).toContain("Last updated: 13 December 2026");
+    expect(html).not.toContain("This version 2.4 takes effect on");
     expect(html).not.toContain("This version 2.3 takes effect on");
     expect(html).not.toContain("This version 2.2 takes effect on");
     expect(html).not.toContain("This version 2.1 takes effect on");
@@ -54,10 +55,11 @@ describe("/legal/privacy — the one privacy policy (T0275)", () => {
     expect(html).not.toContain("PhD");
   });
 
-  it("lists the AI provider chain in the order ai-client.ts tries it", async () => {
+  it("lists the configured AI providers in the order ai-client.ts REPORT_PROVIDER_ORDER tries them (G38)", async () => {
     const html = await render("privacy");
-    const order = ["Groq", "Cerebras", "SambaNova", "DeepInfra", "Anthropic", "Ollama", "OpenRouter"];
-    const idx = order.map((name) => html.indexOf(name));
+    const clause5A = html.slice(html.indexOf('id="ai-providers"'), html.indexOf("6. Overseas disclosure"));
+    const order = ["DeepInfra, Inc.", "Google LLC", "Anthropic, PBC", "Groq, Inc.", "OpenRouter, Inc."];
+    const idx = order.map((name) => clause5A.indexOf(name));
     for (const i of idx) expect(i).toBeGreaterThan(-1);
     for (let i = 1; i < idx.length; i += 1) {
       expect(idx[i]!, `${order[i]} after ${order[i - 1]}`).toBeGreaterThan(idx[i - 1]!);
@@ -81,10 +83,26 @@ describe("/legal/privacy — the one privacy policy (T0275)", () => {
     expect(html).not.toMatch(/\btrain(ing|ed|s)?\b/i);
   });
 
-  it("no longer lists Vercel (the site is self-hosted) and keeps Supabase in Sydney", async () => {
+  it("no longer lists Vercel and states the real hosting: Google Cloud in the United States, not Sydney (G38)", async () => {
     const html = await render("privacy");
     expect(html).not.toContain("Vercel");
-    expect(html).toContain("ap-southeast-2");
+    expect(html).not.toContain("ap-southeast-2");
+    expect(html).toContain("us-central1");
+    expect(html).toMatch(/Google Cloud infrastructure in the <strong[^>]*>United\s+States<\/strong>/);
+  });
+
+  it("v2.5 (G38): switched-off providers are named as receiving no data, Brave Search is listed, clauses 2F/2G exist", async () => {
+    const html = await render("privacy");
+    expect(html).toMatch(/Those connections are switched\s+off today and receive no data/);
+    expect(html).toContain("Brave Software, Inc.");
+    expect(html).toContain('id="children"');
+    expect(html).toContain("Children&#39;s Online Privacy Code");
+    expect(html).toContain('id="ai-transparency"');
+    expect(html).toContain('<a href="/legal/ai"');
+    expect(html).toMatch(/grant and program matches/);
+    expect(html).toMatch(/investor matches/);
+    expect(html).not.toContain("/legal/privacy/history");
+    expect(html).toContain("v2.5 — effective 13 December 2026");
   });
 
   it("exposes the #security anchor the site footer links to, and the other named anchors", async () => {
@@ -216,11 +234,12 @@ describe("/legal/privacy v2.2 — Money Finder + Evaluator data (S14-A)", () => 
 // policy. The legacy short-form /terms page (cooling-off + unused-credit
 // refund) is deleted and 301s here; the pricing FAQ promise ("7-day
 // money-back, no questions asked") is now the Terms clause 3A.
-describe("/legal/terms v2.3 — the one refund policy (QA-3, Pricing v5 G35, G37)", () => {
-  it("renders version 2.3, effective 12 December 2026, and retires /terms", async () => {
+describe("/legal/terms v2.4 — the one refund policy (QA-3, Pricing v5 G35, G37, G38)", () => {
+  it("renders version 2.4, effective 13 December 2026, and retires /terms", async () => {
     const html = await render("terms");
-    expect(html).toContain("This version 2.3 takes effect on");
-    expect(html).toContain("12 December 2026");
+    expect(html).toContain("This version 2.4 takes effect on");
+    expect(html).toContain("13 December 2026");
+    expect(html).not.toContain("This version 2.3 takes effect on");
     expect(html).not.toContain("This version 2.2 takes effect on");
     expect(html).not.toContain("This version 2.1 takes effect on");
     expect(html).not.toContain("This version 2.0 replaces");
@@ -285,7 +304,7 @@ describe("/legal/terms v2.3 — the one refund policy (QA-3, Pricing v5 G35, G37
 // /legal/privacy + /legal/terms two each — the MarketingHero title plus every
 // `# Title` in the MDX. The renderer now demotes a document's own `#` to h2.
 describe("/legal/* — exactly one <h1> per page (release QA-1 #16)", () => {
-  for (const doc of ["terms", "privacy", "disclaimers", "mentor-access-policy"] as const) {
+  for (const doc of ["terms", "privacy", "ai", "disclaimers", "mentor-access-policy"] as const) {
     it(`/legal/${doc} has one <h1> (the hero) and the document title(s) render as <h2>`, async () => {
       const html = await render(doc);
       const h1s = html.match(/<h1\b/g) ?? [];
@@ -352,5 +371,57 @@ describe("/legal/privacy v2.4 — automated decisions and AI analysis (APP 1.7, 
   it("carries the approved Vietnamese data-principle sentence in the Vietnamese twin", async () => {
     const html = await render("privacy");
     expect(html).toMatch(/Dữ liệu của bạn thuộc về\s+startup của bạn/);
+  });
+});
+
+describe("G38 (2026-12-13) — AU regulatory sweep: Terms v2.4 and the AI Transparency Statement", () => {
+  it("terms: correct index name, AI clause 1A, no wrong statutory references, regulator + tribunal right, adverse-change refund", async () => {
+    const html = await render("terms");
+    expect(html).not.toContain("Viability");
+    expect(html).toContain("Startup Value Index (SVI)");
+    expect(html).toContain('id="ai"');
+    expect(html).toMatch(/1A\. AI-generated outputs/);
+    expect(html).not.toMatch(/ACL s31/);
+    expect(html).not.toMatch(/RG 205/);
+    expect(html).not.toContain("Australian Institute of\nCredit Management");
+    expect(html).not.toMatch(/Credit\s+Management/);
+    expect(html).toMatch(/Resolution Institute/);
+    expect(html).toMatch(/small-claims court/);
+    expect(html).toMatch(/materially adverse/);
+    expect(html).toMatch(/does not hold an Australian Financial Services\s+Licence/);
+  });
+
+  it("/legal/ai renders the statement: accountability, limits, human review, the six practices and the law table", async () => {
+    const html = await render("ai");
+    expect(html).toContain("AI Transparency Statement");
+    expect(html).toContain("Auschain PTY LTD");
+    expect(html).not.toContain("{{LEGAL_ENTITY");
+    for (const s of [
+      "1. Who is accountable",
+      "3. What the AI does not do",
+      "4. Human oversight and how to challenge a result",
+      "6. Known limitations",
+      "Guidance for AI Adoption",
+      "APP 1.7–1.9",
+      "Children&#39;s Online Privacy Code",
+      "Maintain human control",
+    ]) expect(html, s).toContain(s);
+    for (const href of ["/legal/privacy", "/legal/privacy#ai-providers", "/methodology", "/methodology/calibration", "/workspace/evidence/corrections", "/contact?topic=legal"]) {
+      expect(html, href).toContain(`<a href="${href}"`);
+    }
+    expect(html).toMatch(/<table/);
+    expect(html).not.toMatch(/\]\(\//);
+  });
+
+  it("/legal/ai is canonical and indexable", async () => {
+    const meta = await generateMetadata({ params: Promise.resolve({ doc: "ai" }) });
+    expect(meta.alternates?.canonical).toBe("https://blockid.au/legal/ai");
+  });
+
+  it("disclaimers: no longer claims an AFSL is 'not required' nor self-applies the s949A warning", async () => {
+    const html = await render("disclaimers");
+    expect(html).not.toMatch(/not required to\s+hold/);
+    expect(html).not.toMatch(/s949A general advice warning/);
+    expect(html).not.toContain("Viability");
   });
 });

@@ -60,6 +60,7 @@ import { DataPurposeNote } from "@/components/legal/data-purpose-note";
 import { IntakeProgressCard, LiveRunTimeline, mergeLiveView } from "./tbr-stage-timeline";
 import type { LiveViewUpdate } from "./full-report-panel";
 import type { IntakeUploadProgress } from "@/lib/analyses/first-analysis/stage-timeline";
+import { AiReportNotice } from "@/components/legal/ai-report-notice";
 
 const DeckReaderPanel = dynamic(
   () => import("./deck-reader-panel").then((m) => m.DeckReaderPanel),
@@ -1259,6 +1260,8 @@ export function AnalyzeRoot({
               intake={intake}
               creditsCharged={creditsCharged}
             />
+            {/* G38: AI-generated / general information / human review — the web report had no notice. */}
+            <AiReportNotice />
             {claimedNote && (
               <div
                 role="status"

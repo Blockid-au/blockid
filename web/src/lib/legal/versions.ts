@@ -46,7 +46,15 @@ export const DISCLAIMER_VERSIONS: Record<DisclaimerKind, string> = {
   // immediately; flag-neutral ("where we sell a report one at a time").
   // Registry row: supabase/pending-authority/0483_terms_v2_3_registry.sql
   // (written, NOT applied — the main session applies it before deploy).
-  tos: "v2.3-2026-12-12",
+  // v2.4 (G38 AU regulatory sweep, 2026-12-13): index named correctly
+  // (Startup Value Index); clause 1 "not financial product advice of any
+  // kind, no AFSL"; new clause 1A AI-generated outputs (+ /legal/ai);
+  // clause 3 drops two wrong citations (ACL s31, ASIC RG 205); clause 10
+  // mediation bodies corrected (ADC / Resolution Institute) + regulator /
+  // tribunal right; clause 11 pro-rata refund on an adverse change. Only
+  // corrects references and adds rights, so it takes effect immediately.
+  // Registry row: supabase/pending-authority/0485_g38_legal_registry.sql.
+  tos: "v2.4-2026-12-13",
   // v2.1 (T0275, 2026-09-10): one canonical policy at /legal/privacy; AI
   // provider chain listed as actually run (groq → cerebras → sambanova →
   // deepinfra → anthropic → ollama → openrouter); founder-approved data
@@ -63,7 +71,15 @@ export const DISCLAIMER_VERSIONS: Record<DisclaimerKind, string> = {
   // engagement: 12 months, swept). Registry row: 0342_privacy_v2_3_registry.sql.
   // v2.4 (2026-09-26, APP 1.7): clause 2E "Automated decisions and AI
   // analysis" (EN + VI). Registry row: pending-authority/0471_privacy_v2_4_registry.sql.
-  privacy: "v2.4-2026-09-26",
+  // v2.5 (G38, 2026-12-13): clause 5/6 hosting corrected (Google Cloud,
+  // United States — the policy had said Sydney); clause 5A provider list
+  // matches the configured chain (DeepInfra → Gemini → Anthropic fallback
+  // → Groq → OpenRouter; Cerebras / SambaNova / OpenAI / self-hosted named
+  // as switched off) + Brave Search; clause 2E adds grant + investor
+  // matching; new 2F children (Children's Online Privacy Code) and 2G AI
+  // transparency link; clause 10 drops the never-published history page.
+  // Registry row: supabase/pending-authority/0485_g38_legal_registry.sql.
+  privacy: "v2.5-2026-12-13",
   general_advice_warning: "v1.0-2026-07-16",
   wholesale_certification: "v1.0-2026-07-16",
   equity_offer_disclaimer: "v1.0-2026-07-16",

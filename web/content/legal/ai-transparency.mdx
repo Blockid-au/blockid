@@ -1,0 +1,206 @@
+---
+title: AI Transparency Statement
+version: 1.0
+effective_from: 2026-12-13
+last_reviewed: 2026-12-13
+next_review_due: 2027-06-13
+---
+
+# AI Transparency Statement
+
+**{{LEGAL_ENTITY.statutoryLine}}**
+
+**Last reviewed: 13 December 2026 · Next review due: 13 June 2027**
+
+BlockID uses artificial intelligence (AI) to read evidence about a
+business, score it, and write reports about it. This statement explains,
+in plain language, what the AI does, what it does not do, how people stay
+in control of it, and which Australian laws and government guidance we
+follow. It sits alongside our [Privacy Policy](/legal/privacy) — in
+particular clause 2E (automated decisions) and clause 5A (AI providers) —
+and our [Terms of Service](/legal/terms). Where this statement and those
+documents differ, the Privacy Policy and Terms prevail.
+
+## 1. Who is accountable
+
+{{LEGAL_ENTITY.operator}} ({{LEGAL_ENTITY.abnLabel}}) operates BlockID and
+is accountable for every AI system the platform runs, including the
+outputs of third-party models we call. Questions about this statement go
+to `legal@blockid.au`; privacy questions go to
+`{{LEGAL_ENTITY.privacyEmail}}`.
+
+## 2. What the AI does on BlockID
+
+- **Reads evidence.** It extracts text from documents you upload (for
+  example a pitch deck or financial model), the fields you type, data
+  from sources you choose to connect, and publicly available information
+  about the company.
+- **Scores the business.** Automated scoring rules and AI models produce
+  the Startup Value Index (SVI) across eight dimensions, the Investor
+  Score, an evidence-confidence figure, and verdict labels such as
+  "Worth investigating" or "Evidence incomplete".
+- **Proposes a valuation range — only when the evidence supports one.**
+  When it does not, the report says the valuation is pending instead of
+  guessing a number.
+- **Writes the report.** Several AI "agents", each focused on one area
+  (finance and valuation, market, product and technology, validation,
+  legal, team, and strategy), write the chapters of a report. These
+  agents are software, not people; where the site shows them, they are
+  labelled as AI agents.
+- **Researches the market.** It may run web-search queries built from the
+  company's name, sector, and likely competitors, propose competitors,
+  and check them against the competitors' own websites.
+- **Matches grants and programs** (Money Finder) to the facts you enter.
+- **Summarises and translates** reports and parts of the interface.
+
+## 3. What the AI does not do
+
+- **It does not decide who receives money, a place, or credit.** BlockID
+  does not decide whether anyone is funded, admitted to a program, or
+  lent money. Investors, accelerators, and advisors who use BlockID make
+  those decisions themselves and may use our results as one input.
+- **It is not financial, legal, or tax advice.** Scores, labels, and
+  valuation ranges are general information about a business, not a
+  recommendation to buy, sell, or hold any financial product.
+  {{LEGAL_ENTITY.operator}} does not hold an Australian Financial Services
+  Licence (AFSL). See our [disclaimers](/legal/disclaimers).
+- **It does not use sensitive personal information to score.** Optional
+  Money Finder demographic flags (for example a women-led or First
+  Nations-owned business) are used only to test grant eligibility; they
+  are never used for scoring, ranking, or advertising.
+- **It does not use biometric, facial, or emotion recognition.**
+- **We do not sell your data**, and we do not publish a startup that an
+  evaluator entered.
+
+## 4. Human oversight and how to challenge a result
+
+Every automated result can be reviewed by a person. If you have an
+account, file a correction from **Workspace → Evidence → Corrections**
+([/workspace/evidence/corrections](/workspace/evidence/corrections)). If
+you do not — for example a founder whose startup an evaluator entered —
+write to `{{LEGAL_ENTITY.privacyEmail}}` or use
+[/contact?topic=legal](/contact?topic=legal). A member of our team reviews
+the request, records what was and was not changed, and responds within
+**30 days**, free of charge. Where a correction changes the record, the
+next report is produced from the corrected record.
+
+## 5. How we check quality
+
+- **Evidence first.** Each score shows how much of it rests on verified
+  or connected sources rather than on self-declared information, and
+  statements in a report are linked to the evidence they rely on.
+- **A second model reviews the draft.** A separate reviewer model checks
+  report chapters for statements the evidence does not support before the
+  report is finalised.
+- **No number without support.** Below a minimum confidence, the
+  valuation headline is shown as pending rather than as a figure.
+- **Published method and track record.** How scores are built is
+  published at [/methodology](/methodology), with a version history at
+  [/methodology/versions](/methodology/versions) and governance notes at
+  [/methodology/governance](/methodology/governance). How well scores
+  track real outcomes is published at
+  [/methodology/calibration](/methodology/calibration).
+- **Monitoring.** We continuously monitor the health, latency, and output
+  quality of the models we call and take a model out of service when it
+  stops producing usable output.
+
+## 6. Known limitations
+
+AI models can make mistakes. They can state things that are not true,
+miss important facts, misread a document, rely on public information that
+is out of date, or reflect biases in the data they were trained on.
+Market research depends on what is publicly findable about a company. A
+score is only as good as the evidence behind it, which is why we show the
+evidence confidence next to every score. Always check a result against
+the underlying evidence before you rely on it, and obtain independent
+professional advice before you make a financial, legal, or tax decision.
+
+## 7. Your data and the AI providers we use
+
+Your data belongs to your startup. We store it so every report builds on
+your own evidence and the AI reasons on your case. Founder-consented
+access tiers control who sees what.
+
+To produce a result, prompts and the relevant input data are sent to the
+AI inference providers listed in clause 5A of our
+[Privacy Policy](/legal/privacy#ai-providers), most of which operate in
+the United States. We send only what the request needs and never send
+payment details or passwords. Where our records are stored, and the
+overseas disclosures this involves, are set out in clauses 5 and 6 of the
+Privacy Policy. We follow the Office of the Australian Information
+Commissioner's guidance on privacy and the use of commercially available
+AI products: we review each provider's terms before adding it, and we
+publish changes to the provider list.
+
+## 8. The Australian framework we follow
+
+Australia regulates AI through its existing, technology-neutral laws,
+supported by government guidance. The table shows how BlockID applies
+them.
+
+| Law or guidance | What it means on BlockID |
+|---|---|
+| *Privacy Act 1988* (Cth), APP 1.7–1.9 (automated decisions, in force from 10 December 2026) | Privacy Policy clause 2E lists the kinds of decisions our programs make or help make and the kinds of personal information they use, and how to ask a person to review a result |
+| *Privacy Act 1988* (Cth), APP 8 and the Notifiable Data Breaches scheme | Overseas recipients are named in Privacy Policy clauses 5, 5A and 6; eligible data breaches are notified to affected people and the OAIC |
+| OAIC guidance on privacy and commercially available AI products | Provider terms reviewed before use; minimum necessary data sent; no payment details or passwords sent |
+| Australian Consumer Law (misleading or deceptive conduct) | We describe what our AI does accurately and do not overstate its accuracy or capability; limitations are stated in section 6 |
+| *Corporations Act 2001* (Cth) | Results are general information, not financial product advice; we do not hold an AFSL |
+| Children's Online Privacy Code (registered 10 December 2026) | BlockID is a business service for adults 18 and over and is not directed at children (Privacy Policy clause 2F) |
+| *Spam Act 2003* (Cth) | Marketing e-mails only with consent, with a working unsubscribe link |
+| Guidance for AI Adoption (National AI Centre, October 2025) — six essential practices | Mapped in section 9 |
+
+## 9. Guidance for AI Adoption — six essential practices
+
+| Practice | How BlockID applies it |
+|---|---|
+| 1. Decide who is accountable | {{LEGAL_ENTITY.operator}} is accountable for every AI system on the platform (section 1) |
+| 2. Understand impacts and plan accordingly | Results are framed as general information; demographic flags are excluded from scoring; founders entered by an evaluator can see, correct, or remove what is held about them |
+| 3. Measure and manage risks | Evidence confidence on every score; valuation withheld when evidence is thin; methodology versioned and published |
+| 4. Share essential information | This statement, Privacy Policy clause 2E, the published methodology, and AI-generated labels on reports |
+| 5. Test and monitor | Reviewer model on report drafts, model health monitoring, and published calibration against real outcomes |
+| 6. Maintain human control | Any result can be reviewed by a person on request; no funding, admission, or credit decision is made by BlockID |
+
+## 10. Reporting a concern
+
+If you think an AI result about you or your startup is wrong or unfair,
+use the correction route in section 4. If you are not satisfied with our
+response to a privacy matter, you can complain to the Office of the
+Australian Information Commissioner (`www.oaic.gov.au`, 1300 363 992).
+Concerns about how we describe our services can also be raised with the
+ACCC or your state or territory consumer protection agency.
+
+## 11. Changes to this statement
+
+We review this statement at least every six months, and whenever the law,
+government guidance, or the AI systems we run change materially. Each
+version is summarised in the changelog below.
+
+---
+
+## Tóm tắt tiếng Việt {#vi}
+
+BlockID dùng AI để đọc bằng chứng về doanh nghiệp, chấm điểm (SVI,
+Investor Score, độ tin cậy bằng chứng, nhãn kết luận) và viết báo cáo.
+AI **không** quyết định ai được rót vốn, được nhận vào chương trình hay
+được cấp tín dụng, và kết quả **không** phải tư vấn tài chính, pháp lý
+hay thuế; {{LEGAL_ENTITY.operator}} không có giấy phép AFSL. Cờ nhân khẩu
+học của Money Finder không bao giờ được dùng để chấm điểm. Mọi kết quả tự
+động đều có thể yêu cầu một người xem xét lại (Workspace → Evidence →
+Corrections, hoặc `{{LEGAL_ENTITY.privacyEmail}}`), phản hồi trong 30
+ngày, miễn phí. Dữ liệu được gửi tới các nhà cung cấp AI nêu ở điều 5A
+Chính sách quyền riêng tư, phần lớn đặt tại Hoa Kỳ. BlockID áp dụng Privacy
+Act 1988 (gồm APP 1.7–1.9 về quyết định tự động, hiệu lực từ 10/12/2026),
+Australian Consumer Law, Corporations Act 2001, Children's Online Privacy
+Code, Spam Act 2003 và sáu thực hành thiết yếu của Guidance for AI
+Adoption (National AI Centre, 10/2025).
+
+---
+
+## Changelog {#changelog}
+
+**v1.0 — 13 December 2026**
+
+- First AI Transparency Statement: what the AI does and does not do,
+  human review, quality checks, known limitations, data and providers,
+  and how BlockID applies Australian law and the Guidance for AI
+  Adoption.

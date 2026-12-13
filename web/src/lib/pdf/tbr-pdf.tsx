@@ -591,7 +591,7 @@ function Footer({ startup, date }: { startup: string; date: string }) {
   return (
     <View style={s.footer} fixed>
       <Text render={({ pageNumber }) => `${left} · p. ${pageNumber}`} />
-      <Text>Not financial advice.</Text>
+      <Text>AI-generated · Not financial advice.</Text>
     </View>
   );
 }

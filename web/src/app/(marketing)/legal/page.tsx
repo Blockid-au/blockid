@@ -10,13 +10,13 @@
 import type { Metadata } from "next";
 import { LEGAL_ENTITY, statutoryLine } from "@/lib/site/legal-entity";
 import { pageMetadata } from "@/lib/seo/page-meta";
-import { FileText, Lock, ScrollText, ShieldAlert, type LucideIcon } from "lucide-react";
+import { Bot, FileText, Lock, ScrollText, ShieldAlert, Users, type LucideIcon } from "lucide-react";
 import { MarketingShell } from "@/components/marketing/marketing-shell";
 import { CtaBand, FeatureGrid, PageHero, Section } from "@/components/marketing/template";
 
 export const metadata: Metadata = pageMetadata({
   title: "Legal — terms, privacy and disclaimers",
-  description: "BlockID.au legal documents — Terms of Service, Privacy Policy, Acceptable Use Policy, and canonical disclaimers.",
+  description: "BlockID.au legal documents — Terms of Service, Privacy Policy, AI Transparency Statement, Acceptable Use Policy, and canonical disclaimers.",
   path: "/legal",
 });
 
@@ -38,6 +38,11 @@ const DOCS: LegalDoc[] = [
     body: `How ${LEGAL_ENTITY.operator} collects, holds, uses, and discloses personal information under the Privacy Act 1988 (Cth).`,
   },
   {
+    href: "/legal/ai",
+    title: "AI Transparency Statement",
+    body: "What the AI on BlockID does and does not do, how a person can review any result, the checks we run, and the Australian law and guidance we follow.",
+  },
+  {
     href: "/legal/acceptable-use",
     title: "Acceptable Use Policy",
     body: "Rules that apply to every user of BlockID.au, including reseller admins in sandbox workspaces.",
@@ -47,6 +52,11 @@ const DOCS: LegalDoc[] = [
     title: "Legal disclaimers",
     body: "Canonical disclaimers surfaced across BlockID.au — advice, wholesale, equity offer, share issuance, trial, and more.",
   },
+  {
+    href: "/legal/mentor-access-policy",
+    title: "Mentor Access Policy",
+    body: "What mentors see when a founder shares access, how long consent lasts, and how founders revoke access at any time.",
+  },
 ];
 
 const DOC_ICONS: Record<string, LucideIcon> = {
@@ -54,6 +64,8 @@ const DOC_ICONS: Record<string, LucideIcon> = {
   "/legal/privacy": Lock,
   "/legal/acceptable-use": ShieldAlert,
   "/legal/disclaimers": FileText,
+  "/legal/ai": Bot,
+  "/legal/mentor-access-policy": Users,
 };
 
 export default function LegalIndexPage() {

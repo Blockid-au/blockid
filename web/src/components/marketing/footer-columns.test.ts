@@ -94,6 +94,7 @@ describe("FOOTER_COLUMNS — four columns (G17 D5)", () => {
       "/legal/terms",
       "/legal/terms#refunds",
       "/legal/privacy",
+      "/legal/ai",
       "/legal/disclaimers",
       "/security-audit",
     ]);

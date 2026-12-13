@@ -10,6 +10,8 @@
  *   - /legal/terms         → content/legal/terms-v2.mdx
  *   - /legal/privacy       → content/legal/privacy-v2.mdx (the ONE privacy
  *                            policy — `/privacy` 301s here since 2026-09-10)
+ *   - /legal/ai            → content/legal/ai-transparency.mdx (AI Transparency
+ *                            Statement, G38 2026-12-13)
  *   - /legal/disclaimers   → all files under content/legal/disclaimers/*-en.mdx,
  *                            concatenated in a stable order.
  */
@@ -24,7 +26,7 @@ import { CtaBand, PageHero, Prose, Section } from "@/components/marketing/templa
 
 const SITE_URL = "https://blockid.au";
 
-type DocSlug = "terms" | "privacy" | "disclaimers" | "mentor-access-policy";
+type DocSlug = "terms" | "privacy" | "ai" | "disclaimers" | "mentor-access-policy";
 
 const DOC_META: Record<DocSlug, { title: string; description: string; heading: string }> = {
   terms: {
@@ -38,6 +40,12 @@ const DOC_META: Record<DocSlug, { title: string; description: string; heading: s
     description:
       `How ${LEGAL_ENTITY.operator} collects, holds, uses, and discloses personal information under the Privacy Act 1988 (Cth).`,
     heading: "Privacy Policy",
+  },
+  ai: {
+    title: "AI Transparency Statement",
+    description:
+      "How BlockID uses AI — what it does and does not do, human review, quality checks, known limitations, and the Australian law and guidance we follow.",
+    heading: "AI Transparency Statement",
   },
   disclaimers: {
     title: "Legal disclaimers",
@@ -57,6 +65,7 @@ function isDocSlug(v: string): v is DocSlug {
   return (
     v === "terms" ||
     v === "privacy" ||
+    v === "ai" ||
     v === "disclaimers" ||
     v === "mentor-access-policy"
   );
@@ -71,6 +80,7 @@ export function generateStaticParams(): { doc: DocSlug }[] {
   return [
     { doc: "terms" },
     { doc: "privacy" },
+    { doc: "ai" },
     { doc: "disclaimers" },
     { doc: "mentor-access-policy" },
   ];
@@ -137,6 +147,13 @@ function readLegalBody(doc: DocSlug): string | null {
     if (doc === "privacy") {
       const raw = readFileSync(
         path.join(root, "legal", "privacy-v2.mdx"),
+        "utf8",
+      );
+      return stripFrontmatter(raw);
+    }
+    if (doc === "ai") {
+      const raw = readFileSync(
+        path.join(root, "legal", "ai-transparency.mdx"),
         "utf8",
       );
       return stripFrontmatter(raw);
