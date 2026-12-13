@@ -18,6 +18,12 @@
  * order row server-side and hands back the signed `/analyze/<id>?t=` link,
  * so the buyer moves straight onto the live stage timeline with its ETA.
  * Without both params the page stays the static reassurance it always was.
+ *
+ * G37 F1-3: the pair is a capability (it unlocks the signed report link), so
+ * <GuestOrderLive> moves it into sessionStorage and `history.replaceState`s
+ * the address bar to the bare path after mount; a reload (no params) picks
+ * the order back up from sessionStorage. The GA4 bootstrap strips both from
+ * page_location before the first hit (lib/security/inline-scripts.ts).
  */
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo/page-meta";
@@ -26,7 +32,7 @@ import { CtaBand, PageHero } from "@/components/marketing/template";
 import { PageTracker } from "@/components/analytics/page-tracker";
 import { ObfuscatedEmail } from "@/components/marketing/obfuscated-email";
 import { isPaygEnabled } from "@/lib/pricing/payg-view.server";
-import { GuestOrderProgress } from "@/components/marketing/guest-order-progress";
+import { GuestOrderLive } from "@/components/marketing/guest-order-live";
 import { FULL_REPORT_WAIT_MINUTES } from "@/lib/pricing/full-report-offer";
 import { CHECKOUT_SESSION_RE } from "@/lib/guest-analysis/session-binding";
 
@@ -89,7 +95,7 @@ export default async function OneClickSuccessPage({
             and we&apos;ll re-send it.
           </>
         }
-        visual={live ? <GuestOrderProgress orderId={live.order} sessionId={live.session} /> : undefined}
+        visual={paygOn ? <GuestOrderLive initial={live} /> : undefined}
       />
       <CtaBand
         title="Meanwhile — create a free account"
