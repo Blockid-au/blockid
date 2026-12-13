@@ -239,10 +239,10 @@ describe("/legal/privacy v2.2 — Money Finder + Evaluator data (S14-A)", () => 
 // policy. The legacy short-form /terms page (cooling-off + unused-credit
 // refund) is deleted and 301s here; the pricing FAQ promise ("7-day
 // money-back, no questions asked") is now the Terms clause 3A.
-describe("/legal/terms v2.4 — the one refund policy (QA-3, Pricing v5 G35, G37, G38)", () => {
-  it("renders version 2.4, effective 13 December 2026, and retires /terms", async () => {
+describe("/legal/terms v2.5 — the one refund policy (QA-3, Pricing v5 G35, G37, G38)", () => {
+  it("renders version 2.5, effective 13 December 2026, and retires /terms", async () => {
     const html = await render("terms");
-    expect(html).toContain("This version 2.4 takes effect on");
+    expect(html).toContain("This version 2.5 takes effect on");
     expect(html).toContain("13 December 2026");
     expect(html).not.toContain("This version 2.3 takes effect on");
     expect(html).not.toContain("This version 2.2 takes effect on");
@@ -281,13 +281,30 @@ describe("/legal/terms v2.4 — the one refund policy (QA-3, Pricing v5 G35, G37
     expect(html).not.toMatch(/provided only where required\s+by the non-excludable/);
   });
 
-  it("clause 3 trial copy matches plans.csv: 7 days founder/evaluator, 14 days Cohort, cancel any time before the trial ends", async () => {
+  it("clause 3 trial copy matches plans.csv: 7 days founder/evaluator, 14 days Intake/Cohort, nothing charged if cancelled before the trial ends", async () => {
     const html = await render("terms");
-    expect(html).toMatch(/<strong[^>]*>7-day free trial<\/strong>/);
-    expect(html).toMatch(/<strong[^>]*>14-day free trial<\/strong>/);
-    expect(html).toMatch(/<strong[^>]*>before the trial ends<\/strong>/);
-    expect(html).not.toMatch(/24 hours/);
+    expect(html).toMatch(/<strong[^>]*>7 days<\/strong> on founder and evaluator plans/);
+    expect(html).toMatch(/<strong[^>]*>14 days<\/strong> on Intake and Cohort plans/);
+    expect(html).toMatch(/Before the trial ends: the subscription stops and nothing is charged/);
     expect(html).not.toMatch(/end of day 7/);
+  });
+
+  it("G38 v2.5: clause 3 is a table of subscription key terms (ACL ss 48D–48F readiness)", async () => {
+    const html = await render("terms");
+    const clause3 = html.slice(html.indexOf("3. Subscriptions: key terms"), html.indexOf("3A. Cancellation and refunds"));
+    expect(clause3).toMatch(/<table/);
+    for (const s of [
+      "is a subscription",
+      "Minimum term and notice",
+      "None. You do not have to give notice to cancel",
+      "3 days, 24 hours, and about 6 hours before a trial ends",
+      "A short question about why you are leaving is optional",
+      "Stripe Billing Portal",
+      "At least 30 days&#39; notice",
+    ]) expect(clause3, s).toContain(s);
+    // Not promised until the renewal-reminder cron is switched on.
+    expect(clause3).not.toMatch(/annual renewal/);
+    expect(html).toContain("v2.5 — effective 13 December 2026");
   });
 
   it("keeps the Auschain entity line and the changelog history", async () => {

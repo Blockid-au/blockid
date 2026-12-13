@@ -179,6 +179,7 @@ describe("Spam Act s17/s18 — senders outside lib/email.ts", () => {
     { file: "lib/funding/reports.ts", fn: "handleFundingReportCompleted" },
     { file: "lib/evaluations.ts", fn: "createEvaluation" },
     { file: "app/api/cron/trial-end-reminder/route.ts", fn: "GET" },
+    { file: "app/api/cron/subscription-renewal-reminder/route.ts", fn: "GET" },
     { file: "app/api/pitchdeck/email-report/route.ts", fn: "POST_handler" },
     { file: "app/api/cron/founder-digest-weekly/route.ts", fn: "POST" },
   ];
@@ -208,6 +209,7 @@ describe("Spam Act s17/s18 — senders outside lib/email.ts", () => {
       "lib/funding/reports.ts",
       "lib/evaluations.ts",
       "app/api/cron/trial-end-reminder/route.ts",
+      "app/api/cron/subscription-renewal-reminder/route.ts",
       "app/api/pitchdeck/email-report/route.ts",
       "app/api/cron/founder-digest-weekly/route.ts",
     ]) {

@@ -54,7 +54,12 @@ export const DISCLAIMER_VERSIONS: Record<DisclaimerKind, string> = {
   // tribunal right; clause 11 pro-rata refund on an adverse change. Only
   // corrects references and adds rights, so it takes effect immediately.
   // Registry row: supabase/pending-authority/0485_g38_legal_registry.sql.
-  tos: "v2.4-2026-12-13",
+  // v2.5 (G38 subscription readiness, 2026-12-13): clause 3 becomes one
+  // table of subscription key terms (ACL ss 48D–48F from 1 July 2027);
+  // cancel reason optional; trial reminders 72 h / 24 h / ~6 h (the "1 day
+  // before and on the day" reminders were never sent). Adds rights only.
+  // Registry row: supabase/pending-authority/0487_g38_terms_v2_5_registry.sql.
+  tos: "v2.5-2026-12-13",
   // v2.1 (T0275, 2026-09-10): one canonical policy at /legal/privacy; AI
   // provider chain listed as actually run (groq → cerebras → sambanova →
   // deepinfra → anthropic → ollama → openrouter); founder-approved data
