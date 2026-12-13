@@ -216,10 +216,10 @@ Supersedes `report-v2-compelling.md` and `sub-agent-report-pipeline.md` (their i
 
 ## 2026 Q4 — G37 One-time Full Report (opened 2026-12-12; SOT §12.16; goal doc `docs/plans/g37-one-time-full-report-2026-12-12.md`)
 
-- [ ] **CFO/CRO** — Full Business Report A$9.99 one-off (D31), free 2-report allowance retired (D32), Full-only offer + Money Finder A$9.99 + Full = 10 credits (D33); live Stripe Price + `payg_enabled` on
-- [ ] **CPO** — typed-description checkout, review dialog (10–25 pages by input completeness, ETA), success page → live timeline, auto-refund on failure
-- [ ] **CTO/CDO** — KPI targets, competitor table, `valuation.asOf`, market research extraction fix; DeepInfra ladder (V3.2 chapters, GLM-5.3-Flash synthesis, Llama-3.3-70B judge) + reviewer stage (D34–D35)
-- [ ] **CMO/CLO** — contact/demo consent + interest, sign-in opt-in, transactional confirmation, `/admin/leads` inbox, express-consent export (D36); drips stay paused
+- [x] **CFO/CRO** — Full Business Report A$9.99 one-off (D31), free 2-report allowance retired (D32), Full-only offer + Money Finder A$9.99 + Full = 10 credits (D33); live Stripe Price + `payg_enabled` on
+- [x] **CPO** — typed-description checkout, review dialog (10–25 pages by input completeness, ETA), success page → live timeline, auto-refund on failure
+- [x] **CTO/CDO** — KPI targets, competitor table, `valuation.asOf`, market research extraction fix; DeepInfra ladder (V3.2 chapters, GLM-5.3-Flash synthesis, Llama-3.3-70B judge) + reviewer stage (D34–D35)
+- [x] **CMO/CLO** — contact/demo consent + interest, sign-in opt-in, transactional confirmation, `/admin/leads` inbox, express-consent export (D36); drips stay paused
 
 ## 2026 Q4 — G14 Investor Feedback (opened 2026-09-16; ALL 8 SPRINTS LIVE 2026-09-17; SOT § G14; goal doc `docs/plans/g14-investor-feedback-2026-09-16.md`)
 

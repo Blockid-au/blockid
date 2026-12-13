@@ -1,6 +1,6 @@
 # G37 — Full Business Report trả tiền một lần (A$9.99) thay report miễn phí + AI routing tiết kiệm + email follow-up
 
-**Ngày:** 12/12/2026 · **Owner quyết định:** founder · **Trạng thái:** PLAN → đang triển khai (4 lane worktree song song)
+**Ngày:** 12/12/2026 · **Owner quyết định:** founder · **Trạng thái:** **LIVE 13/12/2026** — `payg_enabled` ON 08:50 UTC; deploy `982a9e131` → `675535ca2` (+ đợt 3 UI/UX + security, xem §6). Stripe live: `report_full` `price_1Ulz8BJ7OAnXQ9sVDup6wUzE`, `report_funding` `price_1Ulz8BJ7OAnXQ9sViM94Ww2Q` (999¢ AUD GST incl.).
 **Hợp nhất:** SOT §12.16 (G37), §1 goal-table, §17 change log; **sửa đổi** G35 [pricing-v5-plan.md](../pricing-v5-plan.md) (D25–D27: giá Full, Snapshot, Money Finder) và quy tắc "2 report đầu miễn phí" của G25-C (founder 21/09). Ràng buộc giữ nguyên: review-before-pay (G25-D), email marketing tạm dừng (25/09), không coupon/pilot (G25), report-scoped AI chỉ DeepInfra (G30), một ledger `report_orders` (G35).
 
 **Yêu cầu founder (12/12, nguyên văn rút gọn):** review biz model; đề xuất giá one-time full report để kiếm tiền nhanh mà không chờ đối tác cân nhắc subscription; **thay report miễn phí bằng report full trả tiền 1 lần** (ví dụ A$9.99, 10–25 trang tuỳ mức đầy đủ của mô tả); report đúng format BlockID: 8 dimension, rủi ro, next step, target, KPI, định giá cụ thể tại thời điểm xem, so sánh đối thủ; email report khi xong + báo thời gian chờ ước lượng; Stripe đồng bộ để thanh toán ngay; agent kiểm tra AI agents dùng API DeepInfra phù hợp + tiết kiệm nhất kết hợp Claude để tóm tắt + review; đăng ký phải có email để trao đổi/follow-up user muốn xem thêm hoặc demo; triển khai tự động, test, review UI/UX, unit test, go live.
@@ -114,3 +114,24 @@ Mint live Stripe Price (`mint-payg-v5.mjs --mode live --confirm-live`, founder y
 2. (Tuỳ chọn) nạp quota Brave Search (thẻ trong Brave dashboard) để market research có nguồn web thật thay vì chỉ xác minh trang chủ đối thủ.
 3. Mua 1 report thật A$9.99 bằng thẻ (canary end-to-end) rồi refund trong Stripe Dashboard nếu muốn.
 4. Chốt D31 sau 50 đơn / 13/02/2027.
+
+---
+
+## 6. Kết quả triển khai (12–13/12/2026)
+
+| Bước | Kết quả |
+|---|---|
+| Lane A–D + D2 merge | `a3d561ea8` (D), `e3ce117f6` (D2), `6eac4eccb` (C), `4520e41ec` (B), `982a9e131` (A) |
+| Migration | 0480 leads follow-up · 0481 erasure leads · 0482 guest typed description · 0483 Terms v2.3 · 0484 erasure guest_analyses — **đã apply** |
+| Review trước khi bật cờ | 1 P1 mới (đơn trả tiền có thể kẹt) + 1 P1 cũ (`/tmp` upload path) + 6 P2 → sửa F1 `a5914526c`, F2 `4c5fa7431` |
+| Deploy 1 / 2 | `982a9e131` (cờ OFF) · `675535ca2` (fix F1/F2) — gates + soak OK |
+| Crontab | `guest-analysis-reconcile?email=0` bật lại (phase 1, không gửi email) |
+| Bật cờ | `platform_config`: `payg_enabled=true`, `payg_full_cents=999`, `payg_verified_max_open=0` |
+| Smoke checkout live | session 999¢ AUD, Price đúng, "BlockID Full Business Report", invoice + automatic tax, metadata đúng → expire (không thu tiền) |
+| Full unit suite | 44.941 pass / 0 fail; typecheck 0 |
+| qa:live | 303 pass / 6 fail (đều là spec cũ theo A$3/A$19/5-pack/redeem thiếu tier) → sửa spec |
+| UI/UX review production | 5 P1 (email không mang sang dialog, "Add more detail" xoá mô tả, focus dialog, 3 ô consent, "free" còn sót) + P2 mobile/pricing/login → sửa `4800ace24`; PPTX bị chặn trước Pay `20e5050a7` |
+| Bảo mật dependency | zod 4.6.7, undici 6.29.2, ws 8.23.2 (override). Còn lại không nằm trên đường request: Remotion (công cụ video), chuỗi puppeteer/basic-ftp (không dùng ftp://), cross-spawn (chỉ Windows) → lane riêng |
+| Hệ thống | disk `/` 23 % `/data` 26 %, load < 1, 7 unit origin cũ reset, 5 worktree đã merge được dọn |
+
+Còn mở: hỗ trợ PPTX cho report trả phí (upload route + runner); bump Remotion đồng bộ; quyết định nhãn AEDT/AEST; webhook handler khác vẫn ack retry như duplicate (có sẵn từ trước).
