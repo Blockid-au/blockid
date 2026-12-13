@@ -23,7 +23,11 @@ import { pageMetadata } from "@/lib/seo/page-meta";
 import { MarketingShell } from "@/components/marketing/marketing-shell";
 import { Faq, FeatureGrid, PageHero, Section } from "@/components/marketing/template";
 import { PageTracker } from "@/components/analytics/page-tracker";
+import { LEGAL_ENTITY } from "@/lib/site/legal-entity";
 import { ObfuscatedEmail } from "@/components/marketing/obfuscated-email";
+
+/** The one support address (lib/site/legal-entity), split for <ObfuscatedEmail>. */
+const [SUPPORT_USER, SUPPORT_DOMAIN] = LEGAL_ENTITY.supportEmail.split("@") as [string, string];
 import { OneClickForm } from "./one-click-form";
 import {
   ONE_CLICK_SAMPLE,
@@ -83,12 +87,12 @@ export default async function OneClickReportPage({ searchParams }: PageProps) {
         <>
           If we can&apos;t generate your report, you are refunded automatically — nothing to ask for. Once it is
           delivered it is non-refundable, except where the Australian Consumer Law requires. Questions: email{" "}
-          <ObfuscatedEmail user="admin" domain="blockid.au" href className="text-action underline underline-offset-2" />.
+          <ObfuscatedEmail user={SUPPORT_USER} domain={SUPPORT_DOMAIN} href className="text-action underline underline-offset-2" />.
         </>
       ) : (
         <>
           If your report doesn&apos;t arrive or the analysis clearly failed, email{" "}
-          <ObfuscatedEmail user="support" domain="blockid.au" href className="text-action underline underline-offset-2" />{" "}
+          <ObfuscatedEmail user={SUPPORT_USER} domain={SUPPORT_DOMAIN} href className="text-action underline underline-offset-2" />{" "}
           and we&apos;ll refund the {payg.reportEntry} in full — no questions. It&apos;s a low-stakes trial for both of us.
         </>
       ),

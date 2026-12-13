@@ -231,7 +231,7 @@ export async function sendGuestFullReportRefunded(args: {
     "We could not finish your report — you have been refunded",
     para(`Your ${esc(FULL_BUSINESS_REPORT_NAME)} could not be generated after several attempts, so we have refunded the full ${esc(audCents(args.amountCents))} (inc. GST) to your original payment method.`) +
       para("Refunds usually reach your account within 5 to 10 business days, depending on your bank. You do not need to do anything.") +
-      para("We are sorry about this. If you would like to know what went wrong, reply to this e-mail or write to support@blockid.au and quote your order number.") +
+      para("We are sorry about this. If you would like to know what went wrong, reply to this e-mail or write to admin@blockid.au and quote your order number.") +
       `<p style="margin:16px 0 0 0;color:${EMAIL_THEME.inkTertiary};font-size:12px;line-height:1.5;">Refund · ${esc(tradingAsLine())} · ${esc(LEGAL_ENTITY_ABN_LABEL)} · ${esc(FULL_BUSINESS_REPORT_NAME)} · ${esc(audCents(args.amountCents))} inc. GST · Order ${esc(args.guestOrderId.slice(0, 8))}</p>`,
     null,
     footerHtml,

@@ -28,6 +28,7 @@ import { ONE_CLICK_FAQ, ONE_CLICK_STEPS, oneClickSteps } from "./one-click-repor
 import { OneClickForm, guestOrderBody, oneClickSubmitLabel } from "./one-click-form";
 import OneClickReportPage, { generateMetadata } from "./page";
 import OneClickSuccessPage, { metadata as successMetadata } from "./success/page";
+import { successPageState } from "./success/success-state";
 
 async function html(el: React.ReactElement): Promise<string> {
   const stream = await renderToReadableStream(el);
@@ -73,7 +74,7 @@ describe("/one-click-report — template (G17 P2-A)", () => {
   });
 
   it("/success renders one h1 and the signup CTA", async () => {
-    const out = await html(await OneClickSuccessPage({}));
+    const out = await html(await OneClickSuccessPage({ searchParams: Promise.resolve({ session_id: "cs_test_a1B2c3D4e5F6g7H8" }) }));
     expect((out.match(/<h1\b/g) ?? []).length).toBe(1);
     expect(out).toContain('href="/signup"');
     expect(out).toContain("1 to 3 minutes");
@@ -93,7 +94,9 @@ describe("/one-click-report — Pricing v5 P5 payg_enabled", () => {
     expect(out).toContain("Pay A$3 & get my report");
     expect(out).toContain("and we'll refund the A$3 in full — no questions.");
     expect(out).toContain("A$3 GST-inclusive, with an ATO tax invoice. Emailed in ~2 minutes. No signup.");
-    expect(out).not.toContain('data-testid="one-click-tier"');
+    expect(out).not.toContain('data-testid="one-click-tier-hero"');
+    // Flag OFF: no typed-description tab (create-order sells it only with payg on).
+    expect(out).not.toContain("Describe your business");
     expect(out).not.toContain("Snapshot");
     expect(ONE_CLICK_FAQ.refundText).toBe(
       "If your report doesn't arrive or the analysis clearly failed, email admin@blockid.au and we'll refund the A$3 in full — no questions. It's a low-stakes trial for both of us.",
@@ -113,7 +116,16 @@ describe("/one-click-report — Pricing v5 P5 payg_enabled", () => {
     expect(String(meta.description).length).toBeLessThanOrEqual(165);
     const raw = await withPayg(true, async () => html(await OneClickReportPage({ searchParams: Promise.resolve({}) })));
     const out = decode(raw);
-    expect((raw.match(/data-testid="one-click-tier"/g) ?? []).length).toBe(2);
+    // One tier line per form instance, each with its own test id (live-QA strict mode).
+    expect((raw.match(/data-testid="one-click-tier-hero"/g) ?? []).length).toBe(1);
+    expect((raw.match(/data-testid="one-click-tier-final"/g) ?? []).length).toBe(1);
+    // G37 UI review: the typed-description option, a Terms line instead of a consent box, navy CTA.
+    expect(out).toContain("Describe your business");
+    expect(raw).toContain('data-testid="one-click-mode-describe-hero"');
+    expect(out).toContain("By paying you agree to the");
+    expect(raw).toContain('href="/legal/terms#refunds"');
+    expect(out).not.toContain("I agree to receive my report");
+    expect(raw).toContain("bg-action text-on-action");
     expect(out).toContain("Full Business Report · A$9.99");
     expect(out).toContain("Review your order — Full Business Report A$9.99");
     expect(out).not.toMatch(/Snapshot|Verified A\$/);
@@ -144,9 +156,9 @@ describe("/one-click-report — Pricing v5 P5 payg_enabled", () => {
   });
 
   it("/success: flag ON tells the guest how to keep the report and the 5-minute ETA; OFF is unchanged", async () => {
-    const off = await withPayg(false, async () => html(await OneClickSuccessPage({})));
+    const off = await withPayg(false, async () => html(await OneClickSuccessPage({ searchParams: Promise.resolve({ session_id: "cs_test_a1B2c3D4e5F6g7H8" }) })));
     expect(off).toContain("Save your report, track your SVI over time, and unlock deeper analysis.");
-    const on = await withPayg(true, async () => html(await OneClickSuccessPage({})));
+    const on = await withPayg(true, async () => html(await OneClickSuccessPage({ searchParams: Promise.resolve({ session_id: "cs_test_a1B2c3D4e5F6g7H8" }) })));
     expect(on).toContain("Sign up with the email you paid with to keep this report in your account");
     expect(decode(on)).toContain("all 16 sections");
     expect(decode(on)).toContain("about 5 minutes, at most 10");
@@ -161,5 +173,18 @@ describe("/one-click-report — Pricing v5 P5 payg_enabled", () => {
     expect(on).toContain('data-testid="guest-order-progress"');
     const bad = await withPayg(true, async () => html(await OneClickSuccessPage({ searchParams: Promise.resolve({ order: "x", session_id: "nope" }) })));
     expect(bad).not.toContain('data-testid="guest-order-progress"');
+  });
+
+  it("G37 UI review: /success with NO params is a neutral 'Looking for your order?' state — never 'Payment received'; support is admin@", async () => {
+    expect(successPageState({ order: null, session: null })).toBe("neutral");
+    expect(successPageState({ order: null, session: "cs_test_x" })).toBe("receipt");
+    expect(successPageState({ order: "o", session: "cs_test_x" })).toBe("receipt");
+    for (const on of [false, true]) {
+      const out = decode(await withPayg(on, async () => html(await OneClickSuccessPage({}))));
+      expect(out).toContain("Looking for your order?");
+      expect(out).not.toContain("Payment received");
+      expect(out).toMatch(/admin(&#64;|@|%40)blockid\.au/);
+      expect(out).not.toMatch(/support(&#64;|@|%40)blockid\.au/);
+    }
   });
 });

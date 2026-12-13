@@ -24,6 +24,13 @@
  * the address bar to the bare path after mount; a reload (no params) picks
  * the order back up from sessionStorage. The GA4 bootstrap strips both from
  * page_location before the first hit (lib/security/inline-scripts.ts).
+ *
+ * G37 UI review: with NO params at all (a direct visit, a bookmark, or the
+ * reload after F1-3 stripped them) nothing proves a payment, so the page does
+ * not say "Payment received" — it shows a neutral "Looking for your order?"
+ * state (the live progress still appears below if this tab holds an order).
+ * Stripe always returns `session_id`, so a real redirect keeps the receipt
+ * wording. Support is the one address in lib/site/legal-entity.
  */
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo/page-meta";
@@ -35,6 +42,11 @@ import { isPaygEnabled } from "@/lib/pricing/payg-view.server";
 import { GuestOrderLive } from "@/components/marketing/guest-order-live";
 import { FULL_REPORT_WAIT_MINUTES } from "@/lib/pricing/full-report-offer";
 import { CHECKOUT_SESSION_RE } from "@/lib/guest-analysis/session-binding";
+import { LEGAL_ENTITY } from "@/lib/site/legal-entity";
+import { successPageState } from "./success-state";
+
+/** The one support address (lib/site/legal-entity), split for <ObfuscatedEmail>. */
+const [SUPPORT_USER, SUPPORT_DOMAIN] = LEGAL_ENTITY.supportEmail.split("@") as [string, string];
 
 const ORDER_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -63,6 +75,34 @@ export default async function OneClickSuccessPage({
   const order = one(sp.order);
   const session = one(sp.session_id);
   const live = paygOn && order && ORDER_RE.test(order) && session && CHECKOUT_SESSION_RE.test(session) ? { order, session } : null;
+  const neutral = successPageState({ order, session }) === "neutral";
+  const supportLink = (
+    <ObfuscatedEmail user={SUPPORT_USER} domain={SUPPORT_DOMAIN} href className="text-action underline underline-offset-2" />
+  );
+  if (neutral) {
+    return (
+      <MarketingShell>
+        <PageTracker page="one_click_report_success" tool="one_click_report" />
+        <PageHero
+          eyebrow="Your order"
+          title="Looking for your order?"
+          sub={
+            <>
+              Your receipt e-mail links to your report and its live progress — check your inbox (and spam folder). If you
+              cannot find it, e-mail {supportLink} with the address you paid with and we will help.
+            </>
+          }
+          visual={paygOn ? <GuestOrderLive initial={null} /> : undefined}
+        />
+        <CtaBand
+          title="Want a report on another startup?"
+          sub="Describe the business, paste its website or upload a pitch deck — you see the price and review the order before anything is charged."
+          primary={{ href: "/one-click-report", label: "Order a report", ctaId: "ocr_success_neutral_order" }}
+          secondary={{ href: "/product", label: "How the score works" }}
+        />
+      </MarketingShell>
+    );
+  }
   return (
     <MarketingShell>
       <PageTracker page="one_click_report_success" tool="one_click_report" />
@@ -91,7 +131,7 @@ export default async function OneClickSuccessPage({
         footnote={
           <>
             Trouble? Check your spam folder, or email{" "}
-            <ObfuscatedEmail user="support" domain="blockid.au" href className="text-action underline underline-offset-2" />{" "}
+            {supportLink}{" "}
             and we&apos;ll re-send it.
           </>
         }

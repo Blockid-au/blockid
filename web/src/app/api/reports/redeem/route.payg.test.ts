@@ -83,7 +83,10 @@ describe("POST /api/reports/redeem — Pricing v5", () => {
     const v = await POST(req({ businessId: BIZ, tier: "verified" }));
     expect(v.status).toBe(400);
     expect(await v.json()).toMatchObject({ code: "card_only" });
-    expect((await POST(req({ businessId: BIZ }))).status).toBe(400);
+    const missing = await POST(req({ businessId: BIZ }));
+    expect(missing.status).toBe(400);
+    // G37: Full is the only credit tier — the reason names it (no "Snapshot or Full").
+    expect(await missing.json()).toMatchObject({ code: "tier_required", reason: "Choose the Full report — reload the page." });
     expect(db.rows("credit_balances")[0].balance).toBe(100);
   });
 

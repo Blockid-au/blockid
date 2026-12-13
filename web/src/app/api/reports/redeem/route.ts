@@ -333,7 +333,7 @@ type RedeemUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 async function redeemPaygTier(user: RedeemUser, body: RedeemBody, businessId: string): Promise<Response> {
   if (!isPaygTier(body.tier)) {
     return NextResponse.json(
-      { ok: false, code: "tier_required", reason: "Choose Snapshot or Full — reload the page to see the options." },
+      { ok: false, code: "tier_required", reason: "Choose the Full report — reload the page." },
       { status: 400 },
     );
   }
