@@ -68,10 +68,22 @@ describe("DISCLAIMER_VERSIONS registry integrity", () => {
     }
   });
 
-  it("G38 (2026-12-13) tos v2.5 (subscription key terms); G39 (2026-12-14) privacy v2.6 — distinct version strings", () => {
-    expect(DISCLAIMER_VERSIONS.tos).toBe("v2.5-2026-12-13");
+  it("G38 (2026-12-13) tos v2.6 (subscription key terms + renewal reminders); G39 (2026-12-14) privacy v2.6 — distinct version strings", () => {
+    expect(DISCLAIMER_VERSIONS.tos).toBe("v2.6-2026-12-13");
     expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.6-2026-12-14");
     expect(DISCLAIMER_VERSIONS.tos).not.toBe(DISCLAIMER_VERSIONS.privacy);
+  });
+
+  it("G38 renewal reminders: tos_au_v2_6 is written insert-only in 0488", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const sql = readFileSync(join(process.cwd(), "supabase", "pending-authority", "0488_g38_terms_v2_6_registry.sql"), "utf8");
+    expect(sql).toContain("'tos_au_v2_6'");
+    expect(sql).toContain("'2.6'");
+    expect(sql).toContain("on conflict (id) do nothing");
+    expect(sql).toMatch(/about 30 days before each annual renewal/);
+    expect(sql).toMatch(/every cancellation is confirmed by e-mail/);
+    expect(sql).not.toMatch(/A\$\d/);
   });
 
   it("G38 subscription readiness: tos_au_v2_5 is written insert-only in 0487", async () => {
@@ -254,10 +266,10 @@ describe("registry / guard cross-invariants", () => {
     const versions = Object.values(DISCLAIMER_VERSIONS);
     const unique = new Set(versions);
     expect(unique.size).toBe(3);
-    expect(unique.has("v2.5-2026-12-13")).toBe(true);
+    expect(unique.has("v2.6-2026-12-13")).toBe(true);
     expect(unique.has("v2.6-2026-12-14")).toBe(true);
     expect(unique.has("v1.0-2026-07-16")).toBe(true);
-    expect(DISCLAIMER_VERSIONS.tos).toBe("v2.5-2026-12-13");
+    expect(DISCLAIMER_VERSIONS.tos).toBe("v2.6-2026-12-13");
     expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.6-2026-12-14");
     for (const kind of [
       "general_advice_warning",

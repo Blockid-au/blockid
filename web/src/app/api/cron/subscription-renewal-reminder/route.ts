@@ -6,10 +6,11 @@
 // lib/billing/subscription-reminders.ts; the exact amount and dates come
 // from Stripe (lib/billing/subscription-charge.ts).
 //
-// DRY-RUN by default: it reports how many reminders WOULD go out and sends
-// nothing. Set SUBSCRIPTION_RENEWAL_REMINDERS=send to deliver (founder
-// decision — required at the latest once s 48E regulations apply).
-// Schedule (when enabled): daily, e.g. `15 23 * * *` (09:15 AEST).
+// SENDS by default since 13/12/2026 (founder decision: switch on before
+// the s 48E regulations apply, and promise it in Terms v2.6 clause 3).
+// SUBSCRIPTION_RENEWAL_REMINDERS=off (or dry_run) reports how many reminders
+// WOULD go out and sends nothing — the kill switch.
+// Schedule: daily `15 23 * * *` (09:15 AEST) in scripts/crontab.production.
 //
 // Auth: x-cron-secret header or Authorization Bearer = CRON_SECRET.
 
@@ -49,7 +50,8 @@ export async function GET(request: Request) {
   }
   const supabase = getSupabaseAdmin();
   if (!supabase) return NextResponse.json({ error: "supabase_unavailable" }, { status: 503 });
-  const send = process.env.SUBSCRIPTION_RENEWAL_REMINDERS === "send";
+  const flag = (process.env.SUBSCRIPTION_RENEWAL_REMINDERS ?? "").trim().toLowerCase();
+  const send = flag !== "off" && flag !== "dry_run";
 
   const { data: rows, error } = await supabase
     .from("subscription_trial_state")

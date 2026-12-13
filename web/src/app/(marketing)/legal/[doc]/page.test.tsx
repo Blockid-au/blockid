@@ -240,11 +240,11 @@ describe("/legal/privacy v2.2 — Money Finder + Evaluator data (S14-A)", () => 
 // refund) is deleted and 301s here; the pricing FAQ promise ("7-day
 // money-back, no questions asked") is now the Terms clause 3A.
 describe("/legal/terms v2.5 — the one refund policy (QA-3, Pricing v5 G35, G37, G38)", () => {
-  it("renders version 2.5, effective 13 December 2026, and retires /terms", async () => {
+  it("renders version 2.6, effective 13 December 2026, and retires /terms", async () => {
     const html = await render("terms");
-    expect(html).toContain("This version 2.5 takes effect on");
+    expect(html).toContain("This version 2.6 takes effect on");
     expect(html).toContain("13 December 2026");
-    expect(html).not.toContain("This version 2.3 takes effect on");
+    expect(html).not.toContain("This version 2.5 takes effect on");
     expect(html).not.toContain("This version 2.2 takes effect on");
     expect(html).not.toContain("This version 2.1 takes effect on");
     expect(html).not.toContain("This version 2.0 replaces");
@@ -302,8 +302,12 @@ describe("/legal/terms v2.5 — the one refund policy (QA-3, Pricing v5 G35, G37
       "Stripe Billing Portal",
       "At least 30 days&#39; notice",
     ]) expect(clause3, s).toContain(s);
-    // Not promised until the renewal-reminder cron is switched on.
-    expect(clause3).not.toMatch(/annual renewal/);
+    // v2.6: renewal reminders are promised now that the cron sends.
+    expect(clause3).toContain("Annual plans: by e-mail about 30 days before each renewal");
+    expect(clause3).toContain("Monthly plans: by e-mail at least every 6 months");
+    expect(clause3).toContain("nothing has been or will be charged");
+    expect(clause3).toContain("The Index API and plans sold by quote");
+    expect(html).toContain("v2.6 — effective 13 December 2026");
     expect(html).toContain("v2.5 — effective 13 December 2026");
   });
 

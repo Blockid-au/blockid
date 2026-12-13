@@ -59,7 +59,11 @@ export const DISCLAIMER_VERSIONS: Record<DisclaimerKind, string> = {
   // cancel reason optional; trial reminders 72 h / 24 h / ~6 h (the "1 day
   // before and on the day" reminders were never sent). Adds rights only.
   // Registry row: supabase/pending-authority/0487_g38_terms_v2_5_registry.sql.
-  tos: "v2.5-2026-12-13",
+  // v2.6 (G38, 2026-12-13): clause 3 adds renewal reminders (annual ~30 days
+  // before renewal; monthly at least every 6 months), e-mail confirmation of
+  // every cancellation (trial: "nothing is charged"), Index API has no trial.
+  // Adds rights only. Registry row: 0488_g38_terms_v2_6_registry.sql.
+  tos: "v2.6-2026-12-13",
   // v2.1 (T0275, 2026-09-10): one canonical policy at /legal/privacy; AI
   // provider chain listed as actually run (groq → cerebras → sambanova →
   // deepinfra → anthropic → ollama → openrouter); founder-approved data

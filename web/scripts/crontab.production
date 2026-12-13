@@ -651,6 +651,10 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # Trial-end reminder (T-3d nudge)  — hourly
 5 * * * * bash $RUN trial-end-reminder --timeout 60
 
+# Subscription renewal reminder (ACL s48E readiness, G38) — daily 09:15 AEST:
+# annual plans ~30 days before renewal, monthly plans every 182 days.
+15 23 * * * bash $RUN subscription-renewal-reminder --timeout 120
+
 # Dunning retry (past_due Stripe subs, 4-attempt cap) — every 6h
 15 */6 * * * bash $RUN dunning-retry --timeout 90
 
