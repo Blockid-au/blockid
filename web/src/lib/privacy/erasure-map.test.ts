@@ -220,7 +220,27 @@ describe("erasure map ↔ live-schema fixture", () => {
     }
     expect(extra("contact_unlock_requests", "founder_email")).toMatchObject({ mode: "anonymise", scrub: "founder_email = {anon_email}" });
     // the re-emission refuses to run before 0480 created the scrubbed columns
-    expect(sql).toMatch(/0481 requires pending-authority\/0480_g37_leads_followup\.sql first/);
+    expect(sql).toMatch(/0484 requires pending-authority\/0480_g37_leads_followup\.sql first/);
+  });
+
+  it("G37 F2-3: guest orders lose the typed description, file name and report — claimed (FK) AND unclaimed (by e-mail)", () => {
+    const fk = ERASURE_MAP.find((e) => e.table === "guest_analyses" && e.column === "user_id");
+    const byEmail = NON_FK_EXTRAS.find((x) => x.table === "guest_analyses" && x.column === "email" && x.by === "email");
+    expect(fk).toMatchObject({ mode: "anonymise", nullRef: true });
+    expect(byEmail).toMatchObject({ mode: "anonymise" });
+    for (const scrub of [fk!.scrub!, byEmail!.scrub!]) {
+      for (const frag of ["email = {anon_email}", "input_value = ''", "input_filename = NULL", "report_data = NULL", "report_pdf_url = NULL", "resume_token = NULL"]) {
+        expect(scrub, frag).toContain(frag);
+      }
+      // the payment facts are the 7-year financial record
+      for (const kept of ["stripe_session_id", "stripe_payment_intent", "amount_paid_aud_cents", "paid_amount_aud_cents", "status"]) {
+        expect(scrub).not.toMatch(new RegExp(`\\b${kept} =`));
+      }
+    }
+    // input_value is NOT NULL live — never set to NULL
+    expect(fk!.scrub).not.toMatch(/input_value = NULL/);
+    // the re-emission refuses to run when a scrubbed guest_analyses column is missing
+    expect(sql).toMatch(/0484: guest_analyses is missing a column/);
   });
 });
 

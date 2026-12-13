@@ -1,4 +1,4 @@
-// Account erasure map (S24-B, 2026-09-12; 125th FK `connector_snapshots` added S25-A, 2026-09-13; 126th FK `fundraise_commitments.created_by` added S26-A, 2026-09-13; 127th FK `sector_multiples_overrides.approved_by` added S27-C and 128th FK `secondary_sim_orders.user_id` added S27-B, 2026-09-13; FKs 130–132 `investor_organisations.owner_user_id` / `investor_organisation_members.user_id` / `investor_mandates.owner_user_id` added G13 S-T2 (migration 0393, 2026-09-16 — fixture rows added by hand until 0393 is applied; `--check` reconciles); 133rd FK `program_intakes.owner_user_id` added G14 S35 (migration 0405, 2026-09-16 — fixture row by hand until applied); 134th FK `founder_feedback_letters.founder_user_id` added G14 S34 (migration 0406, 2026-09-17 — fixture row by hand until applied); FKs 135–138 `claims.created_by` / `evidence_records.submitted_by` / `evidence_records.verified_by` / `claim_versions.changed_by` added G21 P1-A (migration 0417, 2026-09-20 — fixture rows by hand until applied); FKs 140–141 `intake_templates.owner_user_id` / `cohort_snapshots.created_by` added G21 P2-A (migration 0422, 2026-09-20 — fixture rows by hand until applied); FKs 142–143 `corrections.submitted_by` / `corrections.resolved_by` added G21 P1-C (migration 0418, applied 2026-09-20 — mapped after the post-ship review found them missing; the union is re-emitted by 0425); FKs 144–147 `assessment_overrides.reviewer_id` / `evaluation_batch_items.reviewer_id` / `evaluation_batch_members.invited_by` (detach) / `evaluation_batch_members.user_id` (delete) added G21 P2-B (migration 0423, applied 2026-09-20 — re-emitted by 0426); FKs 148–149 `startup_outcomes.recorded_by` / `startup_outcomes.confirmed_by` added G21 P3-A (migration 0427, 2026-09-20 — fixture rows by hand until applied; re-emitted by 0429); 150th entry `team_members.user_id` added 27/09/2026 (pending-authority/0473, which re-emits `erase_account()` — fixture row by hand until applied); entries 151–153 `report_orders.reviewed_by` / `assembled_reports.reviewed_by` / `report_reviews.reviewer_id` (detach) added 20/10/2026 (Pricing v5, pending-authority/0474, which re-emits `erase_account()` — fixture rows by hand until applied); non-FK extras widened 12/12/2026 (G37 D36, pending-authority/0481: `leads` scrubs name / notes / payload / consent too, + `tbr_leads.investor_email` and `contact_unlock_requests.founder_email`).
+// Account erasure map (S24-B, 2026-09-12; 125th FK `connector_snapshots` added S25-A, 2026-09-13; 126th FK `fundraise_commitments.created_by` added S26-A, 2026-09-13; 127th FK `sector_multiples_overrides.approved_by` added S27-C and 128th FK `secondary_sim_orders.user_id` added S27-B, 2026-09-13; FKs 130–132 `investor_organisations.owner_user_id` / `investor_organisation_members.user_id` / `investor_mandates.owner_user_id` added G13 S-T2 (migration 0393, 2026-09-16 — fixture rows added by hand until 0393 is applied; `--check` reconciles); 133rd FK `program_intakes.owner_user_id` added G14 S35 (migration 0405, 2026-09-16 — fixture row by hand until applied); 134th FK `founder_feedback_letters.founder_user_id` added G14 S34 (migration 0406, 2026-09-17 — fixture row by hand until applied); FKs 135–138 `claims.created_by` / `evidence_records.submitted_by` / `evidence_records.verified_by` / `claim_versions.changed_by` added G21 P1-A (migration 0417, 2026-09-20 — fixture rows by hand until applied); FKs 140–141 `intake_templates.owner_user_id` / `cohort_snapshots.created_by` added G21 P2-A (migration 0422, 2026-09-20 — fixture rows by hand until applied); FKs 142–143 `corrections.submitted_by` / `corrections.resolved_by` added G21 P1-C (migration 0418, applied 2026-09-20 — mapped after the post-ship review found them missing; the union is re-emitted by 0425); FKs 144–147 `assessment_overrides.reviewer_id` / `evaluation_batch_items.reviewer_id` / `evaluation_batch_members.invited_by` (detach) / `evaluation_batch_members.user_id` (delete) added G21 P2-B (migration 0423, applied 2026-09-20 — re-emitted by 0426); FKs 148–149 `startup_outcomes.recorded_by` / `startup_outcomes.confirmed_by` added G21 P3-A (migration 0427, 2026-09-20 — fixture rows by hand until applied; re-emitted by 0429); 150th entry `team_members.user_id` added 27/09/2026 (pending-authority/0473, which re-emits `erase_account()` — fixture row by hand until applied); entries 151–153 `report_orders.reviewed_by` / `assembled_reports.reviewed_by` / `report_reviews.reviewer_id` (detach) added 20/10/2026 (Pricing v5, pending-authority/0474, which re-emits `erase_account()` — fixture rows by hand until applied); non-FK extras widened 12/12/2026 (G37 D36, pending-authority/0481: `leads` scrubs name / notes / payload / consent too, + `tbr_leads.investor_email` and `contact_unlock_requests.founder_email`); `guest_analyses` scrub widened + by-email extra added 13/12/2026 (G37 F2-3, pending-authority/0484: typed description / file name / report cleared, unclaimed guest orders reached by address).
 //
 // `DELETE FROM app_users` is impossible in production: 141 foreign keys
 // reference `app_users(id)` (fixture: `__fixtures__/app_users_fks.json`,
@@ -93,6 +93,14 @@ export function tombstoneEmail(userId: string, hash24: string): string {
 }
 export const TOMBSTONE_DOMAIN = "erased.blockid.au";
 export const TOMBSTONE_NAME = "Deleted user";
+
+/**
+ * G37 F2-3 (pending-authority/0484) — what erasure clears on a guest_analyses
+ * row. `input_value` is NOT NULL (empty string, not NULL); the Stripe ids,
+ * amounts, status and dates stay as the 7-year financial record.
+ */
+export const GUEST_ANALYSES_SCRUB =
+  "email = {anon_email}, input_value = '', input_filename = NULL, report_data = NULL, report_pdf_url = NULL, error_message = NULL, resume_token = NULL";
 
 export const ERASURE_MAP: readonly ErasureEntry[] = Object.freeze([
   // ── 10 · credentials & integrations: die first so nothing can act as the user mid-transaction
@@ -233,9 +241,9 @@ export const ERASURE_MAP: readonly ErasureEntry[] = Object.freeze([
   A("conversion_events", "user_id", "Conversion telemetry — pseudonymised.", { nullRef: true }),
   A("pricing_experiment_events", "user_id", "Pricing experiment telemetry — pseudonymised.", { nullRef: true }),
   A("onchain_documents", "user_id", "Blockchain-anchored document hashes are immutable on-chain — row kept, ref nulled.", { nullRef: true }),
-  A("guest_analyses", "user_id", "A$3 guest analysis claimed by the user: Stripe ids + amount are a financial record (7 y); email pseudonymised, ref nulled.", {
+  A("guest_analyses", "user_id", "Guest analysis / G37 one-time Full report claimed by the user: Stripe ids + amount + status are a financial record (7 y); email pseudonymised, ref nulled, and the person's content cleared — the typed description / URL (input_value, up to 20,000 chars since G37), the uploaded file name, the report itself (report_data, report_pdf_url), error text and the resume token (pending-authority/0484).", {
     nullRef: true,
-    scrub: "email = {anon_email}",
+    scrub: GUEST_ANALYSES_SCRUB,
   }),
   A("user_feedback", "user_id", "Legacy feedback — correspondence (3 y); email removed, ref nulled.", { nullRef: true, scrub: "email = NULL" }),
   A("app_user_audit_log", "user_id", "Append-only user-action ledger (RESTRICT, no UPDATE/DELETE) — counted only.", { immutable: true }),
@@ -382,6 +390,11 @@ export const NON_FK_EXTRAS: readonly ExtraEntry[] = Object.freeze([
   { table: "free_report_grants", column: "email_hash", by: "email_hash", mode: "delete", note: "Free-report grants whose typed address differs from the account address (plus tags, gmail dots) — the normalised hash catches them (review v3.26.0 P3)." },
   { table: "analyses", column: "full_report_email", by: "email", mode: "delete", note: "Guest analyses (user_id null) — intake text, summary/full-report e-mail and the v3 document keyed by the delivery address (review v3.27.0 P2)." },
   { table: "analyses", column: "summary_email", by: "email", mode: "delete", note: "Guest analyses keyed by the free-summary address (same rows as above when both were set)." },
+  // G37 F2-3 (pending-authority/0484): a guest order that was never claimed
+  // carries no user_id, so the FK entry above cannot reach it — match the
+  // pre-erasure address. Same scrub: the payment facts stay (7 y), the
+  // person's description / file name / report go.
+  { table: "guest_analyses", column: "email", by: "email", mode: "anonymise", scrub: GUEST_ANALYSES_SCRUB, note: "Unclaimed guest / one-time Full report orders (user_id NULL) keyed by the buyer's address — pseudonymised; typed description, file name, report, error text and resume token cleared; Stripe ids + amount kept (financial record)." },
   // G34-BT4 — DOCUMENTED GAP, not an entry: `email_sends` (pending-authority/
   // 0465, the EM02 send log) keys the recipient ONLY as `recipient_hash` =
   // sha256(lower(trim(email))). The one hashed key this map supports,
