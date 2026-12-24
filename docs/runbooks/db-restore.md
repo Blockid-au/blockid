@@ -17,7 +17,7 @@ Shipped in release QA-3 P0-4 (2026-09-12). Pipeline:
 
 Every run appends one JSON line to `web/content/reports/backup-health.jsonl`
 (`job: db-backup | offsite | restore_test | restore-drill`) and a `cron-health.jsonl` row, and
-posts to Telegram on failure (`scripts/lib/ops-alert.sh`, token from `web/.env`).
+e-mails ops on failure (`scripts/lib/ops-alert.sh`, SMTP from `web/.env`).
 Retention: 14 daily + 8 weekly on `/data` (295 GB volume), 35 days in GCS (bucket lifecycle).
 
 Measured on 2026-09-12: DB 85 MB on disk → dump **16.9 MB** in **4.4 s**;
@@ -44,7 +44,7 @@ pkill -f 'node .*server.js'                  # watchdog (*/2 min cron) is off, s
 FORCE_WEEKLY=1 /home/dovanlong/blockid.au/scripts/db-backup.sh || docker exec supabase-db pg_dump -U postgres -Fc postgres | gzip > /data/backups/pre-restore-$(date -u +%Y%m%dT%H%M%SZ).dump.gz
 ```
 
-Declare the incident in Telegram (S1) and start the `docs/runbooks/privacy-act-72h-clock.md`
+Declare the incident (S1) and start the `docs/runbooks/privacy-act-72h-clock.md`
 clock if the cause could be a breach.
 
 ## 1. Pick and verify the backup
@@ -221,7 +221,7 @@ also runs the full remote check below right after the upload.
 Failure rows use `error_class` `gcs_permission` / `gcs_bucket_missing`
 (founder-only → `offsite_status: "founder_action_required"` + `founder_command`),
 `network`, `encrypt`, `verify`, `key`, `local_backup`, `other`; alerts go through
-`scripts/lib/ops-alert.sh` (Telegram, e-mail fallback) at most once per ~20 h per
+`scripts/lib/ops-alert.sh` (e-mail) at most once per ~20 h per
 class (same debounce as § 7.1).
 
 ### 7.2 Restore from the off-site copy
@@ -276,7 +276,7 @@ remain the safety net. On failure the script:
 
    Sign in as admin@blockid.au, paste the redirected URL, add the printed
    `GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN=` to `web/.env`, re-run the off-site script.
-3. Posts to Telegram **at most once per 24 h per error class** (first failure
+3. E-mails ops **at most once per 24 h per error class** (first failure
    alerts immediately; a new error class alerts immediately; the same class is
    suppressed until 24 h have passed — `alerted` / `alerts_suppressed_since_last`
    on the row say which). State: `web/content/reports/offsite-alert-state.json`
@@ -330,8 +330,8 @@ What it does (own flock `/tmp/blockid-restore-drill.lock`, `set -euo pipefail`):
     "audit_chain_head":"ok","pg_restore_exit":0,"pg_restore_errors":0,"pg_restore_benign":0,"duration_ms":15616,"error":"…"}
    ```
 
-   plus a `cron-health.jsonl` row (`endpoint: db-restore-drill`) and a Telegram
-   alert on failure (`scripts/lib/ops-alert.sh`; token read from `web/.env`,
+   plus a `cron-health.jsonl` row (`endpoint: db-restore-drill`) and an e-mail
+   alert on failure (`scripts/lib/ops-alert.sh`; SMTP read from `web/.env`,
    never logged). `/api/status.backups` treats a successful `restore-drill` row
    exactly like `restore_test` (< 8 d → `ok`).
 

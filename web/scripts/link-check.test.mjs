@@ -416,7 +416,7 @@ describe("link-check.mjs — crawl over the fake site", () => {
     const site = fakeSite();
     const dir = mkdtempSync(join(tmpdir(), "link-check-"));
     const sent = [];
-    const deps = { fetchImpl: site.fetchImpl, log: () => {}, skipLock: true, sendTelegram: async (text) => (sent.push(text), { sent: true }) };
+    const deps = { fetchImpl: site.fetchImpl, log: () => {}, skipLock: true, sendOpsAlert: async (text) => (sent.push(text), { sent: true }) };
     const dry = await main(["--base", "https://blockid.au", "--out-dir", dir, "--dry-run", "--timeout", "2000"], deps);
     expect(dry.exitCode).toBe(0);
     expect(dry.summary.broken.length).toBeGreaterThan(0);
@@ -674,7 +674,7 @@ describe("W1 — crawl + main over the W1 fake site", () => {
     const base = fakeSiteW1();
     // Toggle: once "fixed", the og:image answers 200.
     const fetchImpl = async (url, init) => (!broken && String(url).endsWith("/og/missing.png") ? new Response(new Uint8Array([0]), { status: 200, headers: { "content-type": "image/png" } }) : base.fetchImpl(url, init));
-    const deps = { fetchImpl, log: () => {}, skipLock: true, now: () => clock, sendTelegram: async (text) => (sent.push(text), { sent: true }) };
+    const deps = { fetchImpl, log: () => {}, skipLock: true, now: () => clock, sendOpsAlert: async (text) => (sent.push(text), { sent: true }) };
     const argv = ["--base", "https://blockid.au", "--out-dir", dir, "--timeout", "2000"];
 
     const r1 = await main(argv, deps);
@@ -721,7 +721,7 @@ describe("W1 — crawl + main over the W1 fake site", () => {
       log: () => {},
       skipLock: true,
       now: () => new Date("2026-10-01T03:40:00Z"),
-      sendTelegram: async (text) => (sent.push(text), { sent: true }),
+      sendOpsAlert: async (text) => (sent.push(text), { sent: true }),
     });
     const vi = r.summary.open.find((o) => o.url === "https://blockid.au/vi/missing");
     expect(vi.open_since).toBe("2026-09-28T03:40:00.000Z");

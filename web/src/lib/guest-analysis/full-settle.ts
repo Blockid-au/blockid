@@ -66,7 +66,7 @@ export interface GuestRefundEmailArgs {
 export interface GuestFullSettleDeps {
   /** `null` = no database; omit for getSupabaseAdmin(). */
   db?: GuestSettleDb | null;
-  /** Ops alert (Telegram with the e-mail fallback). */
+  /** Ops alert (e-mail). */
   alert?: (text: string) => Promise<unknown>;
   now?: () => Date;
   /** G37: `null` = Stripe unavailable; omit for getStripe(). */
@@ -84,8 +84,8 @@ export function guestRefundIdempotencyKey(guestOrderId: string): string {
 export const GUEST_FULL_ANALYSIS_PATH = "report_data->fullReport->>analysisId";
 
 async function defaultAlert(text: string): Promise<unknown> {
-  const { sendTelegram } = await import("@/lib/telegram");
-  return sendTelegram(text);
+  const { sendOpsAlert } = await import("@/lib/ops-alert");
+  return sendOpsAlert(text);
 }
 
 function audCents(cents: number | null): string {

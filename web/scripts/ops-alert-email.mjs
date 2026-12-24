@@ -1,12 +1,9 @@
 #!/usr/bin/env node
-// G15 review 2026-09-18 — e-mail fallback for ops alerts.
-//
-// The Telegram bot token answers 401 (revoked per docs/runbooks/secret-
-// rotation-log.md, new token never installed), which silently killed every
-// cron / backup / uptime / error-digest alert. Until the founder installs a
-// new token, every alert path (lib/telegram.ts, scripts/lib/ops-alert.sh,
-// cron-runner.sh, scripts/lib/ops-env.mjs) falls back to this script, which
-// mails ADMIN_EMAIL (or ALERT_EMAIL) over the same SMTP the product uses.
+// Ops alert e-mail — the one delivery path for script-side alerts (G40,
+// 2026-12-24: Telegram removed). scripts/lib/ops-alert.sh, cron-runner.sh and
+// scripts/lib/ops-env.mjs sendOpsAlert all end here; it mails ALERT_EMAIL (or
+// ADMIN_EMAIL) over the same SMTP the product uses. The app-side counterpart
+// is web/src/lib/ops-alert.ts.
 //
 //   node scripts/ops-alert-email.mjs "<subject>" "<body>"   (body may be stdin)
 //   node scripts/ops-alert-email.mjs --level P1 "<subject>" "<body>"
@@ -25,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { envVal, WEB_DIR } from "./lib/ops-env.mjs";
-import { buildDigests, decide, DEDUP_STATE_FILE, readDedupState, writeDedupState } from "./lib/ops-alert-dedup.mjs";
+import { buildDigests, decide, DEDUP_STATE_FILE, readDedupState, stripMarkdown, writeDedupState } from "./lib/ops-alert-dedup.mjs";
 
 const require = createRequire(import.meta.url);
 const STATE = path.join(WEB_DIR, "content", "reports", "ops-alert-email-state.json");
@@ -38,12 +35,17 @@ export function shouldSend(state, now = Date.now(), max = MAX_PER_HOUR) {
   return { ok: true, next: { sent_at: [...sent, now] } };
 }
 
+// A test (or a script a test spawns) on the production box can see the real
+// SMTP credentials: never mail from there unless a transport is injected.
+const underTest = (transport) => !transport && Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
+
 export async function sendOpsEmail(subject, body, { env = process.env, dryRun = false, webDir = WEB_DIR, level = "", dedup = true, dedupStateFile = DEDUP_STATE, rateStateFile = STATE, now = Date.now(), transport = null } = {}) {
   const v = (k) => envVal(k, env, webDir);
   const to = v("ALERT_EMAIL") || v("ADMIN_EMAIL");
   const host = v("SMTP_HOST"), user = v("SMTP_USER"), pass = v("SMTP_PASS");
   if (!to || !user || !pass) return { sent: false, reason: "not_configured" };
   if (dryRun) return { sent: false, reason: "dry_run", to };
+  if (underTest(transport)) return { sent: false, reason: "test_env" };
   let verdict = null;
   if (dedup) {
     // L1-12: dedup per (kind, level, UTC day); P2 repeats wait for the digest.
@@ -62,6 +64,7 @@ export async function sendOpsDigest({ env = process.env, webDir = WEB_DIR, dedup
   const { days, state } = buildDigests(readDedupState(dedupStateFile), now, { includeToday });
   if (dryRun) return { sent: 0, days: days.map((d) => d.day), dry_run: true };
   if (!to || !user || !pass) return { sent: 0, days: days.map((d) => d.day), reason: "not_configured" };
+  if (underTest(transport)) return { sent: 0, days: days.map((d) => d.day), reason: "test_env" };
   let sent = 0;
   for (const d of days) {
     try {
@@ -84,8 +87,8 @@ async function deliver(subject, body, { v, to, host, user, pass, transport, leve
   const prefix = digest ? "[blockid ops]" : `[blockid ops]${level && level !== "P2" ? ` [${level}]` : ""}`;
   const footer = digest
     ? "— daily digest of held P2 repeats (scripts/lib/ops-alert-dedup.mjs)"
-    : `— sent by e-mail because the Telegram bot token is invalid (docs/runbooks/secret-rotation-log.md).${level === "P2" ? " Repeats of this P2 alert today are held for the daily digest." : ""}`;
-  await transporter.sendMail({ from: `BlockID ops <${from}>`, to, subject: `${prefix} ${subject}`.slice(0, 180), text: `${body}\n\n${footer}` });
+    : `— BlockID ops alert.${level === "P2" ? " Repeats of this P2 alert today are held for the daily digest." : ""}`;
+  await transporter.sendMail({ from: `BlockID ops <${from}>`, to, subject: `${prefix} ${stripMarkdown(subject)}`.slice(0, 180), text: `${stripMarkdown(body)}\n\n${footer}` });
   return { sent: true, to, ...(level ? { level } : {}) };
 }
 

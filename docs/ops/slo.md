@@ -48,7 +48,7 @@ figure on `/api/status.slo.uptime_pct_24h` is the cron-fleet proxy that predates
 
 ## 3. Alerting
 
-- **Latency / 5xx:** Telegram (same bot + chat as `cron-runner.sh`) after **3
+- **Latency / 5xx:** ops e-mail (`scripts/ops-alert-email.mjs`) after **3
   consecutive 10-min windows** over target for a (class, metric); re-alert
   every 6 windows (1 h) while it persists; one "recovered" message when a
   streak ≥ 3 ends. Streaks live in `content/reports/latency-state.json`.
@@ -65,9 +65,8 @@ figure on `/api/status.slo.uptime_pct_24h` is the cron-fleet proxy that predates
   than 24 h, sends ONE line — `[tbr_quality] status=watch for 25 h — grounded
   median 0.41 vs KPI 0.85, degraded 0.30, runs 4 (24 h)` — then at most one a
   day while it holds; the episode start lives in
-  `error-digest-state.json` (`tbr_quality`). Same send path as every alert, so
-  the e-mail fallback (`ADMIN_EMAIL` / `ALERT_EMAIL`) carries it while the
-  Telegram token is dead. App unreachable → no-op, never a false alarm.
+  `error-digest-state.json` (`tbr_quality`). Same send path as every alert (e-mail to
+  `ALERT_EMAIL` / `ADMIN_EMAIL`). App unreachable → no-op, never a false alarm.
 - **Where it surfaces:** `/api/status` (`errors_1h`, `ai`, `queues`,
   `backups_detail`, `slo.latency_p95_ms`, `crons_failed_24h`) and the public
   `/status` page (redacted: no paths, hosts, secrets).
@@ -79,7 +78,7 @@ figure on `/api/status.slo.uptime_pct_24h` is the cron-fleet proxy that predates
 | `api_ai p95 > 60 s` | `/api/status.ai` — providers in cooldown? `budget_exhausted_1h`? | `docs/ops/ai-providers.md`; check DeepInfra / Groq status; `callAI` budget is 60 s by design |
 | `marketing p95 > 800 ms` | `/api/status.slo` disk/mem; `content/reports/latency.jsonl` last rows | `bash scripts/server-cleanup.sh --disk-only`; look for a deploy in progress (build CPU) |
 | `5xx rate > 0.5 %` | `node scripts/error-digest.mjs --dry-run` for the class behind it | `tail -100 /data/logs/blockid-production.log`; `deploy-live.sh --rollback` if it started with a deploy |
-| new error class | the Telegram row names `[tag]` + message | `grep -n '<tag>' /data/logs/blockid-production.log \| tail` |
+| new error class | the alert e-mail names `[tag]` + message | `grep -n '<tag>' /data/logs/blockid-production.log \| tail` |
 | `fully_degraded` | `content/reports/report-pipeline-health.jsonl` | provider cooldowns in `/api/status.ai`; a founder-facing report went out on the template fallback |
 
 ## 5. Files

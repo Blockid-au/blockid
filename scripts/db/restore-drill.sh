@@ -18,7 +18,7 @@
 #      and the drill's newest audit_events row carries prev_hash + curr_hash.
 #   5. dropdb the scratch DB — also on every error path (trap).
 #   6. Appends {job:"restore-drill", ...} to backup-health.jsonl + a
-#      cron-health.jsonl row; Telegram on failure (scripts/lib/ops-alert.sh —
+#      cron-health.jsonl row; ops e-mail on failure (scripts/lib/ops-alert.sh —
 #      token read from web/.env at call time, never logged); exit 1 on failure.
 #
 # Cron: Sun 03:30 UTC (web/scripts/crontab.production, BACKUPS section).
@@ -130,7 +130,7 @@ if [ "$DRY_RUN" = "1" ]; then
   4. count(*) in ${#TABLES[@]} tables: ${TABLES[*]}
      in $SCRATCH_DB and in $LIVE_DB (read-only) → node $CORE --evaluate (min ${MIN_PCT} %)
   5. audit chain head: newest public.audit_events row must have prev_hash + curr_hash
-  6. dropdb $SCRATCH_DB (trap), append {job:"restore-drill"} → $HEALTH_LOG, Telegram on failure
+  6. dropdb $SCRATCH_DB (trap), append {job:"restore-drill"} → $HEALTH_LOG, ops e-mail on failure
 PLAN
   exit 0
 fi

@@ -30,7 +30,7 @@ import * as fs from "fs";
 import { exec } from "child_process";
 import { promisify } from "util";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 import { readOAuthTokenHealth } from "@/lib/security/oauth-token-health";
 import {
@@ -393,7 +393,7 @@ export async function POST(request: Request) {
   fs.writeFileSync(LATEST_FILE, JSON.stringify(snapshot, null, 2) + "\n");
   fs.appendFileSync(HISTORY_FILE, JSON.stringify({ ts: new Date().toISOString(), ...snapshot }) + "\n");
 
-  // Telegram only when posture drops or there are RED dimensions
+  // ops alert only when posture drops or there are RED dimensions
   const redDims = dims.filter(d => d.score < 5);
   if (status === "RED" || redDims.length > 0) {
     const summary = [
@@ -403,7 +403,7 @@ export async function POST(request: Request) {
       ``,
       ...snapshot.recommendations.slice(0, 3).map(r => mdEscape(`→ ${r}`)),
     ].join("\n");
-    await sendTelegram(summary).catch(() => { /* best-effort */ });
+    await sendOpsAlert(summary).catch(() => { /* best-effort */ });
   }
 
   return NextResponse.json({

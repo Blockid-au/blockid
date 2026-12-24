@@ -19,7 +19,7 @@
 import { NextResponse } from "next/server";
 import * as fs from "fs";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 
 export const dynamic = "force-dynamic";
@@ -158,7 +158,7 @@ export async function POST(request: Request) {
     },
   }) + "\n");
 
-  // Telegram only on critical findings — paid leaks must alert immediately.
+  // ops alert only on critical findings — paid leaks must alert immediately.
   if (paidLeaks.length > 0) {
     const lines = [
       `🚨 *AI free\\-list paid\\-leak detected*`,
@@ -167,7 +167,7 @@ export async function POST(request: Request) {
       ``,
       `Action: add to KNOWN\\_PAID in refresh\\-models or rotate provider key\\.`,
     ].join("\n");
-    await sendTelegram(lines).catch(() => { /* best-effort */ });
+    await sendOpsAlert(lines).catch(() => { /* best-effort */ });
   }
 
   return NextResponse.json({

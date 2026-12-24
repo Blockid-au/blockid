@@ -9,7 +9,7 @@
 //  1. recordConsent → consent_events (with the exact disclaimer body hash)
 //  2. INSERT INTO equity_requests → row links to consent_events.id
 //  3. appendAudit → hash-chained audit trail
-//  4. Best-effort Telegram + email notifications (fire-and-forget)
+//  4. Best-effort ops alert + email notifications (fire-and-forget)
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -22,7 +22,7 @@ import { DISCLAIMER_VERSIONS } from "@/lib/legal/versions";
 import { getSurface } from "@/lib/legal/surfaces";
 import { assertWholesaleCertified, LegalGateError } from "@/lib/legal/gates";
 import { detectJurisdiction } from "@/lib/jurisdiction";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { sendEmail } from "@/lib/email";
 import { apiRoute } from "@/lib/audit/api-route";
 
@@ -261,7 +261,7 @@ async function POST_handler(request: Request) {
     );
   }
 
-  // ---- 4. Notify admin via Telegram (fire-and-forget) ----
+  // ---- 4. Notify admin via ops alert (fire-and-forget) ----
   const notify = async () => {
     try {
       const line = [
@@ -274,9 +274,9 @@ async function POST_handler(request: Request) {
         `Jurisdiction: ${jurisdiction}`,
         `Request ID: \`${inserted.id}\``,
       ].join("\n");
-      await sendTelegram(line);
+      await sendOpsAlert(line);
     } catch (e) {
-      console.warn("[equity-request] telegram notify failed", e);
+      console.warn("[equity-request] ops alert notify failed", e);
     }
   };
   const ackEmail = async () => {

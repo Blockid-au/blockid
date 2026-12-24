@@ -2,7 +2,7 @@
 //
 // Reads all agent daily reports, QA healthcheck, deploy log, and platform metrics.
 // Generates a comprehensive CEO summary with AI analysis and recommendations.
-// Sends: detailed email to admin + condensed Telegram summary.
+// Sends: one detailed e-mail to the admin.
 //
 // Schedule: 10:00am AEST daily (after all agents have reported)
 
@@ -10,7 +10,6 @@ import { NextResponse } from "next/server";
 import * as fs from "fs";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { callAIForUpgrade, getAIBudgetStatus } from "@/lib/ai-client";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
 import { sendEmail } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { GROWTH_PHASES, getPhaseProgress } from "@/lib/startup-growth-phases";
@@ -57,7 +56,7 @@ function readAgentReport(agent: string, date: string): AgentReport {
     try {
       if (fs.existsSync(path)) {
         const content = fs.readFileSync(path, "utf8");
-        const statusMatch = content.match(/Status:\s*(GREEN|YELLOW|RED)/i);
+        const statusMatch = content.match(/Status:[\s*]*(GREEN|YELLOW|RED)/i);
         const status = (statusMatch?.[1]?.toUpperCase() ?? "YELLOW") as AgentReport["status"];
         const lines = content.split("\n").filter(l => l.trim() && !l.startsWith("#") && !l.startsWith("---"));
         const summary = lines.slice(0, 3).join(" ").slice(0, 200);
@@ -206,19 +205,7 @@ Current focus: Auto-upgrade + self-healing + daily deploy pipeline`,
     fs.writeFileSync(`${REPORTS_DIR}/ceo-daily-${today}.md`, reportLines.join("\n"), "utf8");
   } catch { /* non-blocking */ }
 
-  // ── Telegram summary ─────────────────────────────────────────────
   const statusEmoji = overallStatus === "GREEN" ? "🟢" : overallStatus === "YELLOW" ? "🟡" : "🔴";
-  await sendTelegram(
-    `${statusEmoji} *CEO Daily Summary — ${today}*\n\n` +
-    `*Agents:* 🟢${greenCount} 🟡${yellowCount} 🔴${redCount} ❓${missingCount}\n` +
-    `*Deploys:* ${deploys.length} | *Users:* ${platformMetrics.users}\n` +
-    `*AI Budget:* $${budget.spent}/$${budget.limit} (${budget.percent}%)\n\n` +
-    agentReports.map(r => {
-      const icon = r.status === "GREEN" ? "🟢" : r.status === "YELLOW" ? "🟡" : r.status === "RED" ? "🔴" : "❓";
-      return `${icon} *${mdEscape(r.agent.toUpperCase())}*: ${mdEscape(r.summary.slice(0, 60))}`;
-    }).join("\n") +
-    (recommendations.length > 0 ? `\n\n📋 *CEO Recommendations:*\n${recommendations.map(r => mdEscape(r)).join("\n")}` : ""),
-  ).catch(() => {});
 
   // ── Email full CEO report ────────────────────────────────────────
   await sendEmail({

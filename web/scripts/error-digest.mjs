@@ -2,7 +2,7 @@
 // G15-R2 — error digest for the production log. Plain node, no deps.
 //
 //   node scripts/error-digest.mjs             # cron: every 10 min
-//   node scripts/error-digest.mjs --dry-run   # parse + print, write nothing, no Telegram
+//   node scripts/error-digest.mjs --dry-run   # parse + print, write nothing, no alert
 //   node scripts/error-digest.mjs --log /path/to/file --window 10 --json
 //
 // What it does each run:
@@ -29,14 +29,14 @@
 //      (`warnings.stale_server_action` in the row), not an error class.
 //   3. Appends {ts, window_min, total, classes} to content/reports/error-digest.jsonl.
 //   4. Keeps a 7-day class memory in content/reports/error-digest-state.json.
-//   5. Telegram (same bot/chat as cron-runner.sh, 30-min debounce per class) on:
+//   5. Ops alert e-mail (30-min debounce per class) on:
 //      (a) a class not seen in 7 days, (b) ≥ 5× its 24 h hourly median and ≥ 10
 //      lines, (c) any line with fully_degraded / AIBudgetExhaustedError /
 //      permission denied.
 //   6. G24-B: reads /api/status (local, STATUS_BASE_URL or 127.0.0.1:4001) and
 //      raises ONE line when `tbr_quality.status` has been ≠ ok for > 24 h
-//      (then once a day while it holds) — same send path, so the e-mail
-//      fallback carries it when the Telegram token is dead. App down → no-op.
+//      (then once a day while it holds) — same send path.
+//      App down → no-op.
 //   7. G29-A: from the same /api/status read, raises ONE line when
 //      `ai.healthy_providers` has been < 2 for > 1 h (then once a day while
 //      it holds) and clears the episode at ≥ 2 — the dead-rung / unfunded
@@ -51,7 +51,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { acquireLock, appendJsonl, readJson, sendTelegram, WEB_DIR, writeJsonAtomic } from "./lib/ops-env.mjs";
+import { acquireLock, appendJsonl, readJson, sendOpsAlert, WEB_DIR, writeJsonAtomic } from "./lib/ops-env.mjs";
 import { computeReadStart, digestLines, emptyAiCapacityState, emptyState, emptyTbrQualityState, evaluate, evaluateAiCapacity, evaluateTbrQuality, formatAlert, pickAiCapacity, pickTbrQuality, splitComplete, toReportRow, WINDOW_MIN } from "./lib/error-digest-core.mjs";
 
 const DEFAULT_LOG = existsSync("/data/logs/blockid-production.log") ? "/data/logs/blockid-production.log" : "/tmp/blockid-production.log";
@@ -381,19 +381,19 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
       warnings: digest.warnings ?? {},
       classes: digest.classes.length,
       alerts: alerts.map((a) => ({ rule: a.rules.join("+"), tag: a.tag, count: a.count, msg: a.msg })),
-      telegram: null,
+      delivery: null,
       tbr_quality: {
         status: tbrVerdict?.status ?? null,
         not_ok_since: tbr.next.not_ok_since,
         alert: tbr.alert,
-        telegram: null,
+        delivery: null,
       },
       ai_capacity: {
         healthy: aiVerdict?.healthy ?? null,
         unfunded: aiVerdict?.unfunded ?? [],
         low_since: aiCap.next.low_since,
         alert: aiCap.alert,
-        telegram: null,
+        delivery: null,
       },
     };
 
@@ -411,13 +411,13 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
       }
     }
     if (alerts.length > 0) {
-      summary.telegram = await (deps.sendTelegram ?? sendTelegram)(formatAlert(alerts, digest, args.windowMin), { dryRun: args.dryRun });
+      summary.delivery = await (deps.sendOpsAlert ?? sendOpsAlert)(formatAlert(alerts, digest, args.windowMin), { dryRun: args.dryRun });
     }
     if (tbr.alert) {
-      summary.tbr_quality.telegram = await (deps.sendTelegram ?? sendTelegram)(`BlockID report quality\n${tbr.alert}`, { dryRun: args.dryRun });
+      summary.tbr_quality.delivery = await (deps.sendOpsAlert ?? sendOpsAlert)(`BlockID report quality\n${tbr.alert}`, { dryRun: args.dryRun });
     }
     if (aiCap.alert) {
-      summary.ai_capacity.telegram = await (deps.sendTelegram ?? sendTelegram)(`BlockID AI capacity\n${aiCap.alert}`, { dryRun: args.dryRun });
+      summary.ai_capacity.delivery = await (deps.sendOpsAlert ?? sendOpsAlert)(`BlockID AI capacity\n${aiCap.alert}`, { dryRun: args.dryRun });
     }
     if (args.json) log(JSON.stringify(summary));
     else {
@@ -430,9 +430,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
       for (const c of digest.classes.slice(0, 10)) log(`  ×${c.count} [${c.tag}] ${c.msg}`);
       for (const [k, n] of Object.entries(digest.warnings ?? {})) log(`  warning ×${n} ${k} (counted, not an error)`);
       for (const a of alerts) log(`  ALERT ${a.rules.join("+")} [${a.tag}] ×${a.count}`);
-      if (summary.telegram) log(`  telegram: ${summary.telegram.sent ? "sent" : `not sent (${summary.telegram.reason})`}`);
-      if (tbr.alert) log(`  ALERT ${tbr.alert}${summary.tbr_quality.telegram ? ` — ${summary.tbr_quality.telegram.sent ? "sent" : `not sent (${summary.tbr_quality.telegram.reason})`}` : ""}`);
-      if (aiCap.alert) log(`  ALERT ${aiCap.alert}${summary.ai_capacity.telegram ? ` — ${summary.ai_capacity.telegram.sent ? "sent" : `not sent (${summary.ai_capacity.telegram.reason})`}` : ""}`);
+      if (summary.delivery) log(`  alert e-mail: ${summary.delivery.sent ? "sent" : `not sent (${summary.delivery.reason})`}`);
+      if (tbr.alert) log(`  ALERT ${tbr.alert}${summary.tbr_quality.delivery ? ` — ${summary.tbr_quality.delivery.sent ? "sent" : `not sent (${summary.tbr_quality.delivery.reason})`}` : ""}`);
+      if (aiCap.alert) log(`  ALERT ${aiCap.alert}${summary.ai_capacity.delivery ? ` — ${summary.ai_capacity.delivery.sent ? "sent" : `not sent (${summary.ai_capacity.delivery.reason})`}` : ""}`);
     }
     return summary;
   } finally {

@@ -255,7 +255,7 @@ function pct(v) {
 }
 
 /**
- * Monday Telegram / e-mail summary: last 7 days vs the 7 before, 28-day
+ * Monday e-mail summary: last 7 days vs the 7 before, 28-day
  * totals, conversions and the top gate features.
  * @param {{ d7: FunnelCounts; prev7: FunnelCounts; d28: FunnelCounts; generatedAt: string; days?: number }} args
  */

@@ -14,13 +14,13 @@
 //   4. Verifies by re-listing the folder and comparing Drive's md5Checksum
 //      with a locally computed md5 of the dump.
 //   5. Appends {job:"offsite", ...} to web/content/reports/backup-health.jsonl
-//      + a cron-health.jsonl row; Telegram on failure; exit 1 on failure.
+//      + a cron-health.jsonl row; ops e-mail on failure; exit 1 on failure.
 //
 // Failure policy (G15-R3.2, scripts/db-backup-offsite-alert.mjs): this job
 // never touches /data/backups (local 14 d + 8 w retention is db-backup.sh's),
 // a credentials / quota failure is recorded as
 // `offsite_status: "founder_action_required"` with the exact founder command,
-// and Telegram fires at most once per 24 h per error class (state in
+// and the alert fires at most once per 24 h per error class (state in
 // web/content/reports/offsite-alert-state.json; cleared on success).
 //
 // Credentials come only from env; nothing secret is ever printed or written
@@ -86,20 +86,15 @@ async function appendJsonl(file, row) {
   await fs.appendFile(file, JSON.stringify(row) + "\n");
 }
 
-async function telegram(title, detail) {
-  const bot = process.env.TELEGRAM_BOT_TOKEN;
-  const chat = process.env.TELEGRAM_CHAT_ID;
-  if (!bot || !chat) return;
+async function opsAlert(title, detail) {
   const text = `${title}\n⏰ ${new Date().toISOString()}\n🖥️ ${os.hostname()}\n${String(detail).slice(0, 400)}`;
   try {
-    await fetch(`https://api.telegram.org/bot${bot}/sendMessage`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chat, text, parse_mode: "Markdown", disable_web_page_preview: true }),
-      signal: AbortSignal.timeout(15000),
-    });
-  } catch {
-    /* alerting must never mask the real failure */
+    const { sendOpsEmail } = await import("../web/scripts/ops-alert-email.mjs");
+    const r = await sendOpsEmail(title, text, { level: "P1" });
+    if (!r.sent) log(`alert not sent (${r.reason})`);
+  } catch (err) {
+    // alerting must never mask the real failure
+    log(`alert failed (${err instanceof Error ? err.name : "error"})`);
   }
 }
 
@@ -301,9 +296,9 @@ try {
   if (decision.next) await writeAlertState(decision.next);
   if (decision.alert) {
     const founderLine = fields.founder_command ? `\nFounder: ${fields.founder_command}` : "";
-    await telegram("🛑 *DB off-site copy FAILED*", `${backup.name || "(no backup)"}\n${msg}${founderLine}\nNext alert for this class in 24 h.\nRunbook: docs/runbooks/db-restore.md § Off-site`);
+    await opsAlert("🛑 *DB off-site copy FAILED*", `${backup.name || "(no backup)"}\n${msg}${founderLine}\nNext alert for this class in 24 h.\nRunbook: docs/runbooks/db-restore.md § Off-site`);
   } else {
-    log(`telegram suppressed (${decision.reason}, class ${errorClass}, ${decision.next?.suppressed ?? 0} since last alert)`);
+    log(`alert suppressed (${decision.reason}, class ${errorClass}, ${decision.next?.suppressed ?? 0} since last alert)`);
   }
   process.exit(1);
 }

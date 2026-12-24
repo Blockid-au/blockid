@@ -1,6 +1,6 @@
 // G15-R2 — latency-sample core: nginx access-log parser, route classes,
 // percentiles, SLO targets and the "3 consecutive windows" breach rule. Pure
-// (no I/O); scripts/latency-sample.mjs owns files + Telegram. Tested in
+// (no I/O); scripts/latency-sample.mjs owns files + alerts. Tested in
 // scripts/latency-sample.test.mjs with fixture log lines.
 //
 // Two line shapes are accepted:

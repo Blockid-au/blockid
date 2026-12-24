@@ -9,7 +9,7 @@
 //
 // On new quota-exceeded degradations: auto-injects up to 3 backup models
 // from the KNOWN_GOOD_FREE_MODELS pool (skipping providers without keys or
-// models already active) and alerts via Telegram.
+// models already active) and alerts via ops alert.
 //
 // S31-A additions:
 //   - provider-level validity probe (lib/ai/provider-status.ts) — one cheap
@@ -20,7 +20,7 @@
 //     AI_MODEL_PRUNE_STRIKES (3) consecutive checks is removed from
 //     ai-free-models.json and kept out of refresh/discovery for 7 days.
 //
-// W0 (2026-10-20): also warns ops (Telegram → ops-alert e-mail fallback, once
+// W0 (2026-10-20): also warns ops (ops-alert e-mail, once
 // per UTC day) when the report price policy in lib/ai/report-attempt-budget.ts
 // expires in < 7 days — past it, every report-scoped AI call is refused.
 //
@@ -42,7 +42,7 @@ import {
 } from "@/lib/ai/registry";
 import { KNOWN_GOOD_FREE_MODELS, poolWithKeys } from "@/lib/ai/known-good-pool";
 import { FREE_MODELS_CONFIG } from "@/lib/ai-client";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 import { probeProviders, type ProviderStatusFile } from "@/lib/ai/provider-status";
 import { applyHealthResults, compactStrikes, isProbeExcluded, pruneDeadModels, pruneThreshold, readStrikes, writeStrikes } from "@/lib/ai/model-strikes";
@@ -236,12 +236,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       ...Object.entries(pruned.removed).slice(0, 6).map(([p, ms]) => mdEscape(`✂ ${p}: ${ms.join(", ")}`)),
       injectedCount > 0 ? mdEscape(`Injected ${injectedCount} backup model(s) from known-good pool.`) : mdEscape("No fresh backups available to inject."),
     ].join("\n");
-    await sendTelegram(lines).catch(() => { /* best-effort */ });
+    await sendOpsAlert(lines).catch(() => { /* best-effort */ });
   }
 
   const pricePolicy = await maybeAlertReportPricePolicyExpiry({
     expiresAt: REPORT_PRICE_POLICY_EXPIRES_AT,
-    send: (text) => sendTelegram(mdEscape(text)),
+    send: (text) => sendOpsAlert(mdEscape(text)),
   });
 
   const providers = await providerProbe;

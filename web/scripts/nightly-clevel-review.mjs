@@ -7,8 +7,8 @@
  * 1. NIGHTLY mode (default, no special flag) — T-1101 production gate.
  *    Uses today's date for filenames ({role}-nightly-YYYY-MM-DD.md), feeds
  *    git diff from the last 24 h as the primary prompt context, retains only
- *    the 7 most recent per-role reports, generates a digest, and sends the
- *    digest to Telegram. This is what the cron calls.
+ *    the 7 most recent per-role reports, generates a digest, and e-mails
+ *    ops only when it is RED or a persona failed. This is what the cron calls.
  *
  * 2. VERSION mode (--version-mode) — T-1100 legacy scaffold.
  *    Uses version.json for filenames ({role}-review-{version}.md) and the
@@ -36,8 +36,6 @@
  * Env:
  *   ANTHROPIC_API_KEY         optional — live LLM mode via the API key
  *   CLEVEL_REVIEW_CHEAP=1     swap sonnet-5 -> haiku-4-5 (cost fallback)
- *   TELEGRAM_BOT_TOKEN        optional: digest message target
- *   TELEGRAM_CHAT_ID          optional: chat / channel id
  *   SUPABASE_URL              optional: Supabase project URL for DB writes
  *   SUPABASE_SERVICE_ROLE_KEY optional: service-role key for cron DB writes
  *   CLEVEL_PROJECT_ID         optional: projects.id to scope DB writes per-startup
@@ -66,6 +64,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execSync } from "node:child_process";
+import { sendOpsAlert } from "./lib/ops-env.mjs";
 
 // ─── Supabase lazy loader ─────────────────────────────────────────────────────
 // Loaded only when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are present.
@@ -148,12 +147,6 @@ const VERSION_PATH = join(REPORTS_DIR, "version.json");
 const HISTORY_PATH = join(REPORTS_DIR, "clevel-review-history.jsonl");
 const PROMPTS_DIR = join(__dirname, "lib", "clevel-prompts");
 const MANIFEST_PATH = join(__dirname, "lib", "clevel-review-manifest.json");
-
-// ─── Telegram ────────────────────────────────────────────────────────────────
-// Bot token is published in the codebase (same as telegram-report/route.ts).
-const TELEGRAM_BOT_TOKEN =
-  process.env.TELEGRAM_BOT_TOKEN ?? ""; // no literal fallback — see lib/telegram.ts
-const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID ?? "";
 
 // ─── Model + pricing ─────────────────────────────────────────────────────────
 const MODEL_DEFAULT = "claude-sonnet-4-5";
@@ -785,41 +778,6 @@ ${rows}
 `;
 }
 
-// ─── Telegram ────────────────────────────────────────────────────────────────
-async function sendTelegram(text) {
-  if (!TELEGRAM_CHAT_ID) {
-    console.log("[nightly-clevel-review] TELEGRAM_CHAT_ID not set — skipping Telegram send");
-    return false;
-  }
-  if (!TELEGRAM_BOT_TOKEN) {
-    console.log("[nightly-clevel-review] TELEGRAM_BOT_TOKEN not set — skipping Telegram send");
-    return false;
-  }
-  try {
-    const res = await fetch(
-      `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: TELEGRAM_CHAT_ID,
-          text,
-          parse_mode: "Markdown",
-          disable_web_page_preview: true,
-        }),
-      },
-    );
-    const data = await res.json();
-    if (!data.ok) {
-      console.error(`[nightly-clevel-review] Telegram send failed: ${data.description}`);
-    }
-    return data.ok === true;
-  } catch (err) {
-    console.error(`[nightly-clevel-review] Telegram error: ${err.message}`);
-    return false;
-  }
-}
-
 // ─── Report metric parsers ────────────────────────────────────────────────────
 
 /**
@@ -1120,20 +1078,14 @@ export async function checkWoWAlertForRole({ supabase, projectId, role }) {
 }
 
 /**
- * After all personas run: check WoW alerts and send Telegram for any critical.
- * Skips entirely if TELEGRAM_CHAT_ID is unset or no DB client is available.
+ * After all personas run: check WoW alerts and e-mail ops for any critical.
+ * Skips entirely if no DB client is available.
  *
  * @param {object} opts
  * @param {string} opts.projectId   - projects.id UUID
  * @param {string[]} opts.roles     - roles that ran successfully
  */
-export async function routeWoWAlertsToTelegram({ projectId, roles }) {
-  // Read TELEGRAM_CHAT_ID at call-time so tests can inject it via process.env.
-  const telegramChatId = process.env.TELEGRAM_CHAT_ID ?? TELEGRAM_CHAT_ID;
-  if (!telegramChatId) {
-    console.log("[nightly-clevel-review] WoW alerts: TELEGRAM_CHAT_ID not set, skipping");
-    return;
-  }
+export async function routeWoWAlerts({ projectId, roles }) {
   // Cheapest guard first: nothing to alert on means no client is needed
   // (also keeps the outcome independent of whether Supabase env is loaded).
   const alertRoles = roles.filter((r) => WOW_ALERT_ROLES.includes(r));
@@ -1163,14 +1115,22 @@ export async function routeWoWAlertsToTelegram({ projectId, roles }) {
     const msg =
       `⚠️ BlockID Alert: ${alert.role.toUpperCase()} ${alert.metric} ${direction} ${absPct}% WoW. Review recommended.`;
     console.log(`[nightly-clevel-review] sending WoW alert: ${msg}`);
-    await sendTelegram(msg);
+    const r = await sendOpsAlert(msg);
+    if (!r.sent) console.warn(`[nightly-clevel-review] WoW alert not e-mailed: ${r.reason}`);
   }
 }
 
-function buildTelegramMessage({ date, version, digestBody, written, skipped }) {
+/**
+ * Problem summary for ops, or null when the night was clean: e-mailed only
+ * when the digest is RED or a persona failed. The full digest is on disk.
+ */
+export function buildProblemAlert({ date, version, digestBody, written, failed }) {
   // Extract the overall status line from the digest if possible.
   const statusMatch = digestBody.match(/## Overall Status:\s*(.+)/);
   const overallStatus = statusMatch ? statusMatch[1].trim() : "UNKNOWN";
+
+  const isRed = /\bRED\b/.test(overallStatus);
+  if (!isRed && failed.length === 0) return null;
 
   // Extract action items
   const actionsMatch = digestBody.match(/## Critical Action Items\n\n([\s\S]*?)(\n##|$)/);
@@ -1181,18 +1141,17 @@ function buildTelegramMessage({ date, version, digestBody, written, skipped }) {
     .slice(0, 3)
     .join("\n");
 
-  const statusEmoji = overallStatus.includes("RED") ? "🔴" : overallStatus.includes("GREEN") ? "🟢" : "🟡";
-
-  return `${statusEmoji} *BlockID Nightly Review — ${date}*
-Version: \`${version}\`
-Roles reviewed: ${written.join(", ")} ${skipped.length > 0 ? `(skipped: ${skipped.join(", ")})` : ""}
-
-*Overall: ${overallStatus}*
-
-*Top actions:*
-${actions || "No critical actions."}
-
-_Full reports in web/content/reports/_`;
+  return [
+    `⚠️ BlockID nightly C-level review: ${isRed ? "RED" : "persona run failed"}`,
+    `Date: ${date} · Version: ${version} · Overall: ${overallStatus}`,
+    `Reviewed: ${written.join(", ") || "none"}`,
+    ...(failed.length > 0 ? [`Failed: ${failed.join(", ")}`] : []),
+    "",
+    "Top actions:",
+    actions || "No critical actions.",
+    "",
+    "Full reports: web/content/reports/",
+  ].join("\n");
 }
 
 // ─── Main ────────────────────────────────────────────────────────────────────
@@ -1443,17 +1402,20 @@ async function main() {
     date, reportBodies, timestamp, client, model, dryRun: args.dryRun, version,
   });
 
-  // ── Telegram digest ─────────────────────────────────────────────────────────
-  if (!args.dryRun && written.length > 0) {
-    const msg = buildTelegramMessage({ date, version, digestBody, written, skipped });
-    const sent = await sendTelegram(msg);
-    console.log(`[nightly-clevel-review] telegram: ${sent ? "sent" : "skipped/failed"}`);
+  // ── Ops alert (problems only) ───────────────────────────────────────────────
+  if (!args.dryRun) {
+    const failed = results.filter((r) => r.status === "failed").map((r) => r.persona);
+    const msg = buildProblemAlert({ date, version, digestBody, written, failed });
+    if (msg) {
+      const r = await sendOpsAlert(msg);
+      console.log(`[nightly-clevel-review] ops alert: ${r.sent ? "sent" : `not sent (${r.reason})`}`);
+    }
   }
 
   // ── WoW trend alert routing ──────────────────────────────────────────────────
   // Only runs when DB is enabled and at least one persona wrote data.
   if (!args.dryRun && dbEnabled && written.length > 0) {
-    await routeWoWAlertsToTelegram({ projectId: DB_PROJECT_ID, roles: written });
+    await routeWoWAlerts({ projectId: DB_PROJECT_ID, roles: written });
   }
 
   // ── History record ─────────────────────────────────────────────────────────

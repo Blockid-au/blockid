@@ -31,7 +31,7 @@ pass `taskClass`). A founder's first analysis (10+ page report + email) is
 | Tier | Providers | `report` / `synthesis` | `classify` |
 | --- | --- | --- | --- |
 | **quality** (optional) | `claude-apikey` — Anthropic API via `@anthropic-ai/sdk` (`web/src/lib/ai/anthropic-tier.ts`) | 1st — only while `ANTHROPIC_API_KEY` is set to a real key, valid, and the daily cap has headroom; **absent on the box since G25-B → tier does not exist, skipped with zero calls** | 1st (Haiku 4.5) when present |
-| **quality-cost** | `deepinfra` (DeepSeek-V4-Flash → V3.2 → Qwen3-235B; Kimi-K2.6 for synthesis), `gemini` (3-flash-preview → 2.5-flash; 3.1-pro-preview → 2.5-pro for synthesis) | 2nd — paid but cheap, strong models; tracked against the daily cap | 3rd — gemini-2.5-flash-lite, then deepinfra gpt-oss-120b |
+| **quality-cost** | `deepinfra` (Hy4-flash → Qwen3-235B → V4-Flash; Hy4-flash → GLM-5.3-Flash → V4-Flash for synthesis; V4-Flash-0731 first for classify, G40), `gemini` (3-flash-preview → 2.5-flash; 3.1-pro-preview → 2.5-pro for synthesis) | 2nd — paid but cheap, strong models; tracked against the daily cap | 3rd — gemini-2.5-flash-lite, then deepinfra gpt-oss-120b |
 | **subscription** | `claude-oauth` (Claude CLI subscription token, `~/.claude/.credentials.json`), `claude-proxy` | 3rd — **fallback only**: the CLI token is a personal credential, not a product tier. Capped at `AI_RPM_CLAUDE_OAUTH` (20) and never picked while deepinfra or gemini has headroom. **Since G25-B this is the Anthropic path** (no API key); it keeps its own probe + health entry | 4th |
 | **free** | Groq → SambaNova → Cerebras → OpenRouter free models, Ollama | 4th — **report-grade models only** (see below) | 2nd — cheap-first, every model |
 | **paid (last resort)** | `ANTHROPIC_HAIKU_API_KEY`, OpenAI | 5th | 5th |
@@ -100,7 +100,7 @@ no prefill, no `temperature` on Sonnet 5 / Opus 5.
 | `REPORT_PIPELINE_TIMEOUT_MS_CRITERION` / `_CHAPTER` / `_SYNTHESIS` | `45000` / `120000` / `120000` | G28-B: per-model attempt timeout by pipeline stage (W1–W3 / W4 / summary + auditor). Floor 5 s. |
 | `REPORT_W4_RESERVE_MS` | `120000` | G28-B: wall clock W1–W3 must leave for W4 (capped at half the run's deadline). `0` = no reserve. |
 | `AI_PROVIDER_PROBE` | – | `off` disables the boot-time probe kick. |
-| `DEEPINFRA_API_KEY` | – | **Quality-cost tier** (S32-C): DeepSeek-V4-Flash / V3.2 / Qwen3-235B / Kimi-K2.6 for reports; gpt-oss-120b / Llama-3.3-70B for classify. Set and valid on the box (194 models). |
+| `DEEPINFRA_API_KEY` | – | **Quality-cost tier** (S32-C): Hy4-flash / Qwen3-235B / V4-Flash for reports; V4-Flash-0731 for classify (G40). Set and valid on the box (194 models). |
 | `GOOGLE_GEMINI_API_KEY` | – | **Quality-cost tier** (S32-C): gemini-3-flash-preview / 2.5-flash (report), 3.1-pro-preview / 2.5-pro (synthesis), 2.5-flash-lite (classify). Probed via the models endpoint (key in the `x-goog-api-key` header, never the URL). |
 | `AI_REPORT_PROVIDER_ORDER` | – | Comma list re-ordering the `report` / `synthesis` chain (strict order; `-name` drops). See §1. |
 | `AI_RPM_CLAUDE_OAUTH` | `20` | Ceiling for the Claude Max CLI token — fallback only (S32-C). |
@@ -169,12 +169,13 @@ daily ledger:
 
 | Provider | Model | Input | Output | Used for |
 | --- | --- | --- | --- | --- |
-| DeepInfra | deepseek-ai/DeepSeek-V4-Flash (1M ctx) | 0.09 | 0.18 | report + synthesis, first pick |
-| DeepInfra | deepseek-ai/DeepSeek-V3.2 (164k) | 0.26 | 0.38 | report + synthesis, 2nd |
-| DeepInfra | Qwen/Qwen3-235B-A22B-Instruct-2507 | 0.09 | 0.55 | report, 3rd |
-| DeepInfra | openai/gpt-oss-120b | 0.037 | 0.17 | report 4th, classify 1st |
-| DeepInfra | meta-llama/Llama-3.3-70B-Instruct-Turbo | 0.10 | 0.32 | classify 2nd |
-| DeepInfra | moonshotai/Kimi-K2.6 | 0.75 | 3.50 | synthesis, 3rd |
+| DeepInfra | deepseek-ai/DeepSeek-V4-Flash (1M ctx) | 0.09 | 0.18 | report + synthesis 3rd, classify 2nd |
+| DeepInfra | tencent/Hy4-flash (1M) | 0.07 | 0.281 | report + synthesis, 1st (G40, 2026-12-24) |
+| DeepInfra | deepseek-ai/DeepSeek-V3.2 (164k) | 0.26 | 0.38 | eval challenger only (G40) |
+| DeepInfra | Qwen/Qwen3-235B-A22B-Instruct-2507 | 0.09 | 0.55 | report, 2nd |
+| DeepInfra | openai/gpt-oss-120b | 0.037 | 0.17 | classify last rung (G40) |
+| DeepInfra | meta-llama/Llama-3.3-70B-Instruct-Turbo | 0.10 | 0.32 | report reviewer |
+| DeepInfra | moonshotai/Kimi-K2.6 | 0.75 | 3.50 | not used |
 | Gemini | gemini-3-flash-preview (billed as 2.5 Flash) | 0.30 | 2.50 | report, 1st |
 | Gemini | gemini-2.5-flash | 0.30 | 2.50 | report, 2nd |
 | Gemini | gemini-3.1-pro-preview (billed as 2.5 Pro) | 1.25 | 10 | synthesis, 1st |
@@ -275,7 +276,7 @@ FROM analyses WHERE id = …`, or the `[ai-client]` log lines for
 - **Daily cap** — `AI_DAILY_SPEND_CAP_AUD`; ledger `content/reports/ai-spend-daily.json`
   (estimated from real Anthropic `usage`, list prices, cache reads at 10 %).
   At the cap every paid provider is skipped, free tiers + OAuth continue, the
-  founder gets ONE `ai_capacity` notification (feed + bell + Telegram) per day.
+  founder gets ONE `ai_capacity` notification (feed + bell + e-mail) per day.
 - **OpenRouter floor** — `OPENROUTER_MIN_CREDIT_USD`.
 - **Invalid key latch** — process lifetime (G24-B), logged once per provider,
   never retried on the hot path; cleared by a restart after the key is rotated
@@ -518,7 +519,7 @@ block ("Capacity — dead rungs (last 24 h)") with the founder item.
 from the same local `/api/status` read as the G24-B quality watch and raises
 ONE line when it has been **< 2 for > 1 h** (`AI_CAPACITY_MIN_HEALTHY`,
 `AI_CAPACITY_LOW_HOURS`), then at most one per 24 h while it holds; the
-episode clears the moment ≥ 2 are healthy again. Same Telegram → e-mail path:
+episode clears the moment ≥ 2 are healthy again. Same ops e-mail path:
 `[ai_capacity] 0 healthy AI providers for 1 h (need 2) — unfunded: cerebras,
 sambanova (founder item #9) — see /api/status ai.dead_rungs`. State lives in
 `error-digest-state.json` (`ai_capacity`).

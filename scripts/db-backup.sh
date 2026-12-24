@@ -13,7 +13,7 @@
 #   5. Appends one JSON line to web/content/reports/backup-health.jsonl
 #      ({job:"db-backup", status, file, sizeBytes, duration_ms, sha256, ...})
 #      + a cron-health.jsonl row so cron-alarm / /api/status see it.
-#   6. Telegram alert on any failure (scripts/lib/ops-alert.sh), exit 1.
+#   6. E-mail alert on any failure (scripts/lib/ops-alert.sh), exit 1.
 #
 # Cron: 02:20 UTC daily (web/scripts/crontab.production). Off-site copy is
 # scripts/db-backup-offsite.mjs (02:40), restore drill scripts/db-restore-test.sh

@@ -138,8 +138,8 @@ export function sweepGaveUpText(args: { id: string; attempts: number; amountCent
 }
 
 async function defaultAlert(text: string): Promise<unknown> {
-  const { sendTelegram } = await import("@/lib/telegram");
-  return sendTelegram(text);
+  const { sendOpsAlert } = await import("@/lib/ops-alert");
+  return sendOpsAlert(text);
 }
 
 async function defaultRefund(id: string, args: { analysisId: string | null; error: string }): Promise<string> {

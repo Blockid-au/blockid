@@ -166,7 +166,7 @@ CISO alerting job tails this file and fires on any occurrence of `^FAIL:`.
 
 Treat any of the first three failure classes as a **P0 legal-integrity event**.
 
-1. Page CISO and CLO through the Telegram `#security-critical` channel.
+1. Page CISO and CLO by e-mail (`security-critical` in the subject).
    Escalation policy: if there is no ack within 5 minutes, the alerter falls
    through to SMS the CISO's registered mobile.
 2. **Do NOT update, delete, or re-insert any row in `audit_events`.** The

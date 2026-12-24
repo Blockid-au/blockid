@@ -26,7 +26,7 @@ import type { ReportV2 } from "@/lib/report-v2/schema";
 //      (runTrustReportForProject + recordEvaluationReport paid_via quota);
 //      otherwise the row stays `received` for "Score now (1 report)";
 //   8. `enqueueWebhook("intake.submission_received")` to the OWNER's
-//      endpoints + a Telegram line. Both never throw.
+//      endpoints + an ops alert line. Both never throw.
 //
 // Every collaborator is injectable through `deps` so the colocated test
 // runs the whole pipeline against the in-memory store without Supabase,
@@ -231,7 +231,7 @@ export function hashIp(ip: string | null | undefined): string | null {
   return createHash("sha256").update(`intake:${v}`).digest("hex").slice(0, 32);
 }
 
-export function telegramLine(intake: Pick<ProgramIntake, "name" | "slug">, sub: Pick<IntakeSubmission, "startupName">, status: string, svi: number | null): string {
+export function opsAlertLine(intake: Pick<ProgramIntake, "name" | "slug">, sub: Pick<IntakeSubmission, "startupName">, status: string, svi: number | null): string {
   const score = svi == null ? "unscored" : `SVI ${Math.round(svi)}`;
   return `📥 Intake "${intake.name}" (/apply/${intake.slug}): ${sub.startupName} — ${status}, ${score}`;
 }
@@ -306,8 +306,8 @@ async function defaultEnqueue(projectId: string | null, payload: IntakeSubmissio
 }
 
 async function defaultNotify(text: string) {
-  const { sendTelegram } = await import("@/lib/telegram");
-  return sendTelegram(text);
+  const { sendOpsAlert } = await import("@/lib/ops-alert");
+  return sendOpsAlert(text);
 }
 
 // ── Runner ──────────────────────────────────────────────────────────────────
@@ -501,7 +501,7 @@ export async function runIntakeSubmission(input: SubmissionInput, deps: RunnerDe
     console.error("[blockid:intake] submission update failed", err);
   }
 
-  // 8. webhook + telegram — best effort
+  // 8. webhook + ops alert — best effort
   const payload: IntakeSubmissionReceivedPayload = {
     intake_id: intake.id,
     submission_id: sub.id,
@@ -515,7 +515,7 @@ export async function runIntakeSubmission(input: SubmissionInput, deps: RunnerDe
   await (deps.enqueueWebhook ?? defaultEnqueue)(projectId, payload, [intake.ownerUserId]).catch((err: unknown) => {
     console.error("[blockid:intake] webhook enqueue failed", err);
   });
-  await (deps.notify ?? defaultNotify)(telegramLine(intake, sub, status, sviTotal)).catch(() => undefined);
+  await (deps.notify ?? defaultNotify)(opsAlertLine(intake, sub, status, sviTotal)).catch(() => undefined);
 
   return { ok: true, submissionId: sub.id, intakeId: intake.id, evaluationId, projectId, status, sviTotal, warnings };
 }

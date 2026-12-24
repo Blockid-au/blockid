@@ -57,7 +57,7 @@ describe("model catalogue integrity", () => {
     for (const role of ["report_chapter", "ceo_synthesis", "grounding_judge", "extraction_classify", "translation", "chat", "vision"] as const) {
       expect(modelsForRole(role).filter((m) => m.tier === "primary").length, role).toBeGreaterThan(0);
     }
-    expect(modelsForRole("report_chapter")[0].id).toBe("deepseek-ai/DeepSeek-V3.2");
+    expect(modelsForRole("report_chapter")[0].id).toBe("tencent/Hy4-flash");
     for (const m of modelsForRole("report_chapter")) expect(m.provider).toBe("deepinfra");
     // gpt-oss-120b gave 0 citations in the G30 smoke — it must never serve a report or judge role.
     for (const role of ["report_chapter", "grounding_judge"] as const) {

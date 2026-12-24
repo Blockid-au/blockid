@@ -6,8 +6,7 @@
 // time to re-verify the DeepInfra prices and extend the window.
 //
 // Pure + dependency-injected (no server-only import) so it is unit-testable;
-// /api/cron/ai-health-check wires it to sendTelegram (which falls back to the
-// ops-alert e-mail when Telegram is unavailable). One alert per UTC day: the
+// /api/cron/ai-health-check wires it to sendOpsAlert (ops e-mail). One alert per UTC day: the
 // day is recorded in a small state file before the alert is sent.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";

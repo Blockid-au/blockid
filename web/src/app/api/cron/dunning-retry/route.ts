@@ -11,7 +11,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { getStripe, isStripeConfigured } from "@/lib/stripe";
-import { sendTelegram } from "@/lib/telegram";
+import { sendOpsAlert } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 
 export const dynamic = "force-dynamic";
@@ -135,7 +135,7 @@ export async function GET(request: Request) {
 
   const summary = `Dunning: ${retried} retried, ${canceled} canceled, ${skipped} skipped (of ${rows.length}).`;
   if (retried > 0 || canceled > 0) {
-    sendTelegram(`💳 ${summary}`).catch(() => {});
+    sendOpsAlert(`💳 ${summary}`).catch(() => {});
   }
 
   return NextResponse.json({

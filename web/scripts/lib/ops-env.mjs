@@ -1,8 +1,8 @@
 // G15-R2 — shared helpers for the plain-node ops crons (error-digest,
 // latency-sample). No dependencies. Mirrors cron-runner.sh: an exported env
 // var wins, otherwise the single key is pulled out of web/.env /
-// web/.env.runtime without sourcing the (not-shell-safe) file. The bot token
-// is never logged and never written to a report file.
+// web/.env.runtime without sourcing the (not-shell-safe) file. Secrets
+// are never logged and never written to a report file.
 
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -26,47 +26,24 @@ export function envVal(key, env = process.env, webDir = WEB_DIR) {
 }
 
 /**
- * Send a Telegram message through the same bot/chat the cron fleet uses
- * (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID). Returns {sent, reason?}. Never
- * throws, never logs the token. `dryRun` short-circuits before any network.
+ * E-mail one ops alert to ALERT_EMAIL / ADMIN_EMAIL through
+ * scripts/ops-alert-email.mjs (dedup, storm cap). The first line is the
+ * subject. Returns {sent, via?, reason?}. Never throws. `dryRun`
+ * short-circuits before any network.
  */
-export async function sendTelegram(text, { dryRun = false, env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 8000, emailFallback = defaultEmailFallback } = {}) {
+export async function sendOpsAlert(text, { dryRun = false, env = process.env, sendEmail = defaultSendEmail } = {}) {
   if (dryRun) return { sent: false, reason: "dry_run" };
-  const r = await sendTelegramOnly(text, { env, fetchImpl, timeoutMs });
-  if (r.sent) return r;
-  // G15 review 2026-09-18: Telegram token is 401 → e-mail fallback (ADMIN_EMAIL).
   try {
-    const e = await emailFallback(text, env);
-    if (e?.sent) return { sent: true, via: "email", telegram_reason: r.reason };
-  } catch { /* best effort */ }
-  return r;
-}
-
-async function defaultEmailFallback(text, env) {
-  const mod = await import("../ops-alert-email.mjs");
-  return mod.sendOpsEmail(text.split("\n")[0].slice(0, 120), text, { env });
-}
-
-async function sendTelegramOnly(text, { env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 8000 } = {}) {
-  const token = envVal("TELEGRAM_BOT_TOKEN", env);
-  const chat = envVal("TELEGRAM_CHAT_ID", env);
-  if (!token || !chat) return { sent: false, reason: "not_configured" };
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetchImpl(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }),
-      signal: ctrl.signal,
-    });
-    if (!res.ok) return { sent: false, reason: `http_${res.status}` };
-    return { sent: true };
+    const r = await sendEmail(text, env);
+    return r?.sent ? { sent: true, via: "email" } : { sent: false, reason: r?.reason ?? "error" };
   } catch (err) {
     return { sent: false, reason: err instanceof Error ? err.name : "error" };
-  } finally {
-    clearTimeout(timer);
   }
+}
+
+async function defaultSendEmail(text, env) {
+  const mod = await import("../ops-alert-email.mjs");
+  return mod.sendOpsEmail(text.split("\n")[0].slice(0, 120), text, { env });
 }
 
 /**

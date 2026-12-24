@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { shouldSend, sendOpsEmail } from "./ops-alert-email.mjs";
 
-describe("ops-alert-email (G15 review: Telegram token is 401 → e-mail fallback)", () => {
+describe("ops-alert-email", () => {
   it("allows up to 30 mails per rolling hour, then drops", () => {
     const now = 1_700_000_000_000;
     let state = { sent_at: [] };
@@ -72,5 +72,32 @@ describe("ops-alert-email — O1 / L1-12 dedup + digest", async () => {
     expect(parseCli(["--level", "p1", "Subj", "Body"])).toMatchObject({ subject: "Subj", body: "Body", level: "P1", digest: false });
     expect(parseCli(["--level=P0", "S"])).toMatchObject({ subject: "S", body: undefined, level: "P0" });
     expect(parseCli(["--digest", "--dry-run"])).toMatchObject({ digest: true, dryRun: true });
+  });
+});
+
+describe("ops alert delivery (G40: e-mail only)", async () => {
+  const { stripMarkdown } = await import("./lib/ops-alert-dedup.mjs");
+  const { sendOpsAlert } = await import("./lib/ops-env.mjs");
+
+  it("never mails from a test process unless a transport is injected", async () => {
+    const env = { ADMIN_EMAIL: "a@b.c", SMTP_USER: "u", SMTP_PASS: "p" };
+    expect(await sendOpsEmail("s", "b", { env, webDir: "/nonexistent-webdir" })).toEqual({ sent: false, reason: "test_env" });
+  });
+
+  it("stripMarkdown drops markers, restores escaped text, leaves globs and snake_case alone", () => {
+    expect(stripMarkdown("🛑 *DB backup FAILED* `x_y` _note_")).toBe("🛑 DB backup FAILED x_y note");
+    expect(stripMarkdown("\\_a\\*b\\`c\\[d")).toBe("_a*b`c[d");
+    expect(stripMarkdown("rm *.log and *.tmp in fully_degraded_dir at 0 * * * *")).toBe("rm *.log and *.tmp in fully_degraded_dir at 0 * * * *");
+    expect(stripMarkdown("*CTO*: GREEN\n*CFO*: RED")).toBe("CTO: GREEN\nCFO: RED");
+  });
+
+  it("sendOpsAlert reports sent / held / thrown without throwing, and dry-run sends nothing", async () => {
+    const calls = [];
+    const via = (r) => ({ sendEmail: async (t) => { calls.push(t); return r; } });
+    expect(await sendOpsAlert("x", via({ sent: true }))).toEqual({ sent: true, via: "email" });
+    expect(await sendOpsAlert("x", via({ sent: false, reason: "dedup_held_for_digest" }))).toEqual({ sent: false, reason: "dedup_held_for_digest" });
+    expect(await sendOpsAlert("x", { sendEmail: async () => { throw new TypeError("smtp"); } })).toEqual({ sent: false, reason: "TypeError" });
+    expect(await sendOpsAlert("x", { ...via({ sent: true }), dryRun: true })).toEqual({ sent: false, reason: "dry_run" });
+    expect(calls).toHaveLength(2);
   });
 });

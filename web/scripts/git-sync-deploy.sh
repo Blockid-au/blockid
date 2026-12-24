@@ -41,10 +41,8 @@ g30_writer_guard
 WEB_DIR="/home/dovanlong/blockid.au/web"
 LOCK="/tmp/blockid-deploy.lock"
 LOG="/tmp/blockid-cron.log"
-# Secret read from the gitignored .env (never hardcoded in committed scripts).
-env_val() { grep -E "^$1=" "$WEB_DIR/.env" "$WEB_DIR/.env.runtime" 2>/dev/null | head -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
-TELEGRAM_BOT="${TELEGRAM_BOT_TOKEN:-$(env_val TELEGRAM_BOT_TOKEN)}"
-TELEGRAM_CHAT="${TELEGRAM_CHAT_ID:-$(env_val TELEGRAM_CHAT_ID)}"
+# Ops alert e-mail helper (ops_alert) — failures only.
+source "$WEB_DIR/../scripts/lib/ops-alert.sh"
 
 log() { echo "$(date -u '+%m-%d %H:%M') git-sync: $1" >> "$LOG"; }
 
@@ -82,11 +80,7 @@ log "pulling $REMOTE_AHEAD new commits from GitHub"
 g30_writer_guard
 if ! git merge origin/master --ff-only 2>/dev/null; then
   log "merge FAILED — non-fast-forward, needs manual resolution"
-  # Alert via Telegram
-  curl -s "https://api.telegram.org/bot${TELEGRAM_BOT}/sendMessage" \
-    -d "chat_id=$TELEGRAM_CHAT" \
-    -d "text=⚠️ *Git Sync Failed*: Non-fast-forward merge from GitHub. Manual resolution needed." \
-    -d "parse_mode=Markdown" > /dev/null 2>&1
+  ops_alert "⚠️ Git Sync Failed" "Non-fast-forward merge from GitHub. Manual resolution needed." P1
   exit 0
 fi
 
@@ -98,16 +92,9 @@ DEPLOY_EXIT=$?
 
 if [ $DEPLOY_EXIT -eq 0 ]; then
   log "deploy OK"
-  curl -s "https://api.telegram.org/bot${TELEGRAM_BOT}/sendMessage" \
-    -d "chat_id=$TELEGRAM_CHAT" \
-    -d "text=🔄 *Git Sync Deploy*: Pulled $REMOTE_AHEAD commits from GitHub → deployed successfully." \
-    -d "parse_mode=Markdown" > /dev/null 2>&1
 else
   log "deploy FAILED (exit $DEPLOY_EXIT)"
-  curl -s "https://api.telegram.org/bot${TELEGRAM_BOT}/sendMessage" \
-    -d "chat_id=$TELEGRAM_CHAT" \
-    -d "text=❌ *Git Sync Deploy Failed*: Pulled $REMOTE_AHEAD commits but deploy failed (exit $DEPLOY_EXIT)." \
-    -d "parse_mode=Markdown" > /dev/null 2>&1
+  ops_alert "❌ Git Sync Deploy Failed" "Pulled $REMOTE_AHEAD commits but deploy failed (exit $DEPLOY_EXIT). Log: /tmp/blockid-sync-deploy.log" P1
 fi
 
 exit 0

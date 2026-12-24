@@ -9,7 +9,7 @@ import { NextResponse } from "next/server";
 import { spawn } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { sendTelegram } from "@/lib/telegram";
+import { sendOpsAlert } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 
 export const dynamic = "force-dynamic";
@@ -117,7 +117,7 @@ export async function GET(request: Request) {
       ? `🧹 Server cleanup ok — ${freedMb != null ? `${freedMb.toFixed(0)} MB freed` : "no free size parsed"} in ${result.duration_ms}ms`
       : `⚠️ Server cleanup exit ${result.exit_code} — ${result.stderr.split("\n")[0]}`;
 
-  sendTelegram(summary).catch(() => {});
+  sendOpsAlert(summary).catch(() => {});
 
   return NextResponse.json({
     ok: result.exit_code === 0,

@@ -13,27 +13,37 @@
 #     longer exists — the site runs from a release origin, see deploy-auto.sh);
 #     a failed health ping is logged and /api/cron/ai-health alerts by itself;
 #   - a failed CLI refresh alerts ops ONCE per UTC day (scripts/lib/ops-alert.sh
-#     → Telegram, ops e-mail fallback) instead of logging the same three lines
+#     → ops e-mail) instead of logging the same three lines
 #     every 30 min. The fix is a founder action: `claude auth login`.
 #
+# G40 (2026-12-24): renews at <= 95 min left through claude-token-refresh.sh, so
+# the 30-min cron gets about three attempts (~90, ~60, ~30 min) before expiry
+# and the service never runs on an expired token. A failed attempt alerts only
+# when < 65 min are left. The browser login itself lasts ~28 days
+# (refreshTokenExpiresAt) and cannot be extended by a refresh: ops is told once
+# a day during the last 5 days.
+#
 # Test hooks (scripts/ai-token-guardian.test.mjs): CRED_FILE, WEB_DIR,
-# GUARDIAN_STATE_DIR, GUARDIAN_NOW_MS, GUARDIAN_ALERT_CMD, GUARDIAN_REREAD_SLEEP.
+# GUARDIAN_STATE_DIR, GUARDIAN_NOW_MS, GUARDIAN_ALERT_CMD, GUARDIAN_REREAD_SLEEP,
+# GUARDIAN_REFRESH_CMD.
 
 LOG_PREFIX="[ai-guardian]"
 CRED_FILE="${CRED_FILE:-$HOME/.claude/.credentials.json}"
 WEB_DIR="${WEB_DIR:-$HOME/blockid.au/web}"
 STATE_DIR="${GUARDIAN_STATE_DIR:-$HOME/.local/state/blockid-runtime}"
-ALERT_STATE="$STATE_DIR/ai-token-guardian-alert.day"
-REFRESH_BELOW_MIN=15
+REFRESH_CMD="${GUARDIAN_REFRESH_CMD:-$(dirname "$(readlink -f "$0")")/claude-token-refresh.sh}"
+REFRESH_BELOW_MIN=95
+ALERT_BELOW_MIN=65
+LOGIN_WARN_DAYS=5
 
-# Print expiresAt (epoch ms) as a positive integer, or nothing when it is
-# missing / zero / not a number / the file is unreadable.
+# Print an epoch-ms field (default expiresAt) as a positive integer, or nothing
+# when it is missing / zero / not a number / the file is unreadable.
 read_expires_at() {
-  python3 - "$1" <<'PY' 2>/dev/null
+  python3 - "$1" "${2:-expiresAt}" <<'PY' 2>/dev/null
 import json, sys
 try:
     with open(sys.argv[1]) as f:
-        v = json.load(f).get("claudeAiOauth", {}).get("expiresAt")
+        v = json.load(f).get("claudeAiOauth", {}).get(sys.argv[2])
     v = int(float(v))
     if v > 0:
         print(v)
@@ -47,9 +57,9 @@ now_ms() {
   python3 -c "import time;print(int(time.time()*1000))"
 }
 
-# Alert ops at most once per UTC day. Returns 0 when an alert was sent now.
+# Alert ops at most once per UTC day per key. Returns 0 when an alert was sent now.
 alert_once_per_day() {
-  local subject="$1" body="$2" today
+  local ALERT_STATE="$STATE_DIR/ai-token-guardian-$1.day" subject="$2" body="$3" today
   today=$(date -u +%F)
   mkdir -p "$STATE_DIR" 2>/dev/null
   if [ -f "$ALERT_STATE" ] && [ "$(cat "$ALERT_STATE" 2>/dev/null)" = "$today" ]; then
@@ -84,16 +94,25 @@ if [ -f "$CRED_FILE" ]; then
     REMAINING=$(( (EXPIRES_AT - NOW_MS) / 60000 ))
     if [ "$REMAINING" -lt "$REFRESH_BELOW_MIN" ]; then
       if [ "$REMAINING" -lt 0 ]; then STATE="expired ${REMAINING#-}min ago"; else STATE="expires in ${REMAINING}min"; fi
-      # A Claude CLI call refreshes the token internally.
-      timeout 30 claude -p "respond with just OK" --max-turns 1 > /dev/null 2>&1
+      REFRESH_LOG=$(CRED_FILE="$CRED_FILE" GUARDIAN_STATE_DIR="$STATE_DIR" bash "$REFRESH_CMD" 2>&1 | tail -1)
       NEW_EXPIRES=$(read_expires_at "$CRED_FILE")
       if [ -n "$NEW_EXPIRES" ] && [ "$NEW_EXPIRES" -gt "$EXPIRES_AT" ]; then
         echo "$LOG_PREFIX Claude token refreshed ($STATE) — $(( (NEW_EXPIRES - NOW_MS) / 60000 ))min remaining"
-      elif alert_once_per_day "Claude CLI token refresh failed" "Claude CLI OAuth token $STATE and the CLI refresh did not extend it. The Claude subscription fallback tier is unavailable until a founder runs: claude auth login (on the server, as dovanlong). Alerted once per UTC day by web/scripts/ai-token-guardian.sh."; then
+      elif [ "$REMAINING" -ge "$ALERT_BELOW_MIN" ]; then
+        echo "$LOG_PREFIX Claude token $STATE — refresh failed, retrying in 30 min: $REFRESH_LOG"
+      elif alert_once_per_day alert "Claude CLI token refresh failed" "Claude CLI OAuth token $STATE and the CLI refresh did not extend it ($REFRESH_LOG). The Claude subscription fallback tier is unavailable until a founder runs: claude auth login (on the server, as dovanlong). Alerted once per UTC day by web/scripts/ai-token-guardian.sh."; then
         echo "$LOG_PREFIX Claude token $STATE — CLI refresh failed; ops alerted (once today). Fix: claude auth login"
       fi
     else
       echo "$LOG_PREFIX Claude OK — ${REMAINING}min remaining"
+    fi
+
+    LOGIN_EXPIRES=$(read_expires_at "$CRED_FILE" refreshTokenExpiresAt)
+    if [ -n "$LOGIN_EXPIRES" ]; then
+      LOGIN_DAYS=$(( (LOGIN_EXPIRES - NOW_MS) / 86400000 ))
+      if [ "$LOGIN_DAYS" -lt "$LOGIN_WARN_DAYS" ] && alert_once_per_day login "Claude CLI login ends in ${LOGIN_DAYS} day(s)" "The Claude CLI browser login ends in ${LOGIN_DAYS} day(s) and cannot be renewed automatically. Run on the server as dovanlong: claude auth login. Customer reports are not affected (DeepInfra)."; then
+        echo "$LOG_PREFIX Claude login ends in ${LOGIN_DAYS} day(s) — ops alerted"
+      fi
     fi
   fi
 else

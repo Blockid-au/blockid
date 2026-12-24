@@ -49,16 +49,12 @@ WEB_DIR="$REPO/web"
 LOG="/tmp/blockid-self-upgrade.log"
 DEPLOY_LOG="/tmp/blockid-self-upgrade-deploy.log"
 LOCK="/tmp/blockid-deploy.lock"
-# Telegram bot token comes from the gitignored .env — never a literal here.
-# This line used to carry the real token, which is how it reached a public
-# repo. Mirrors env_val() in cron-runner.sh.
-TG_BOT="${TELEGRAM_BOT_TOKEN:-$(grep -E '^TELEGRAM_BOT_TOKEN=' "$(dirname "$0")/../.env" 2>/dev/null | head -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//')}"
-TG_CHAT="${TELEGRAM_CHAT_ID:-539796782}"
+# Ops alert e-mail helper (ops_alert) — failures only.
+source "$REPO/scripts/lib/ops-alert.sh"
 DRY_RUN="${1:-}"
 TIMEOUT_S=1500   # 25 min cap for the Claude session
 
 log()  { echo "$(date -u '+%m-%d %H:%M') self-upgrade: $1" >> "$LOG"; }
-tg()   { curl -s "https://api.telegram.org/bot$TG_BOT/sendMessage" -d "chat_id=$TG_CHAT" --data-urlencode "text=$1" -d parse_mode=Markdown -d disable_web_page_preview=true >/dev/null 2>&1; }
 
 # Rotate log at 200KB
 [ -f "$LOG" ] && [ "$(stat -c%s "$LOG" 2>/dev/null || echo 0)" -gt 200000 ] && { tail -100 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"; }
@@ -71,8 +67,6 @@ if command -v flock >/dev/null 2>&1 && ! flock -n "$LOCK" -c true 2>/dev/null; t
   log "skip — deploy in progress (lock held)"; exit 0
 fi
 
-# Ensure the Claude OAuth subscription token is fresh (guardian also does this).
-bash "$WEB_DIR/scripts/refresh-claude-oauth.sh" >/dev/null 2>&1 || true
 
 # Sync to GitHub master so we build on the latest committed state.
 g30_writer_guard
@@ -150,15 +144,11 @@ DEPLOY_EXIT=$?
 if [ $DEPLOY_EXIT -eq 0 ] && grep -q "DEPLOY COMPLETE" "$DEPLOY_LOG"; then
   g30_writer_guard
   git push origin master -q 2>/dev/null && log "deployed + pushed to GitHub: $MSG"
-  tg "🤖 *Auto-upgrade deployed*
-✅ $MSG
-(gates passed, pushed to GitHub)"
 else
   GATE=$(grep -E "GATE FAILED|Build failed|errors" "$DEPLOY_LOG" | head -1)
   g30_writer_guard
   git reset --hard "$HEAD_BEFORE" -q
   log "deploy FAILED gates — reverted: $MSG | $GATE"
-  tg "⚠️ *Auto-upgrade reverted* (failed gates)
-❌ $MSG
-$GATE"
+  ops_alert "⚠️ Auto-upgrade reverted (failed gates)" "$MSG
+$GATE" P1
 fi

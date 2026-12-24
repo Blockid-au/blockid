@@ -474,7 +474,7 @@ export async function POST(request: Request) {
     // race (checkout at 23:59:58, webhook fires at 00:00:03) MUST still grant
     // — the founder paid. But if the session was CREATED after cutover, it
     // means the checkout guard was bypassed (Stripe-dashboard mistake, env
-    // drift, guard regression). Refuse the grant and Telegram-alert so ops
+    // drift, guard regression). Refuse the grant and e-mail so ops
     // can force-refund. Uses `session.created` (Stripe's own timestamp of when
     // the session was minted) — not Date.now() — so the guard is stable across
     // any webhook delivery delay.
@@ -493,8 +493,8 @@ export async function POST(request: Request) {
           },
         );
         try {
-          const { sendTelegram } = await import("@/lib/telegram");
-          await sendTelegram(
+          const { sendOpsAlert } = await import("@/lib/ops-alert");
+          await sendOpsAlert(
             `[cutover] REFUSED founding50 grant — post-cutover session\n` +
               `session=${session.id}\n` +
               `user=${userId}\n` +

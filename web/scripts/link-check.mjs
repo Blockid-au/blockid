@@ -33,8 +33,8 @@
 //      <name>-latest.json, name = `link-check` for blockid.au, else
 //      `link-check-<host>` (--report-name overrides). Each broken link keeps
 //      an `open_since` across runs (`open`, `open_count`, `oldest_open_since`,
-//      `changes: {added, resolved, escalated}`). Telegram/e-mail via
-//      scripts/lib/ops-env.mjs sendTelegram ONLY when the broken set changed
+//      `changes: {added, resolved, escalated}`). E-mail via
+//      scripts/lib/ops-env.mjs sendOpsAlert ONLY when the broken set changed
 //      (new or resolved) or a link has been open > 48 h (escalated once).
 //      --no-alert skips sending; --dry-run writes and sends nothing.
 //   4. Exit 1 when broken > 0 or an internal redirect chain > 2 hops exists
@@ -50,7 +50,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { acquireLock, appendJsonl, readJson, sendTelegram, WEB_DIR, writeJsonAtomic } from "./lib/ops-env.mjs";
+import { acquireLock, appendJsonl, readJson, sendOpsAlert, WEB_DIR, writeJsonAtomic } from "./lib/ops-env.mjs";
 import {
   MAX_FOLLOW_HOPS,
   USER_AGENT,
@@ -573,7 +573,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const alertText = formatChangeAlert(summary, change);
     if (args.alert && !args.dryRun) {
       if (alertText) {
-        const r = await (deps.sendTelegram ?? sendTelegram)(alertText, {});
+        const r = await (deps.sendOpsAlert ?? sendOpsAlert)(alertText, {});
         if (!args.json) log(`  alert: ${r.sent ? `sent${r.via ? ` via ${r.via}` : ""}` : `not sent (${r.reason})`}`);
       } else if (!args.json) {
         log(`  alert: skipped — broken set unchanged (${summary.open_count} open)`);

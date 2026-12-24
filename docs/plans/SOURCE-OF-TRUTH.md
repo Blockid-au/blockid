@@ -2083,6 +2083,13 @@ Plan: [g39-deepinfra-web-research-admin-reports-2026-12-13.md](g39-deepinfra-web
 - **Sẵn sàng luật subscription (ACL s48B–48F, hiệu lực 01/07/2027; áp dụng cả doanh nghiệp nhỏ):** điều khoản chính hiển thị cạnh nút Subscribe trên Stripe Checkout + review/signup/onboarding ("đây là subscription", không thời hạn tối thiểu/không báo trước, giá hiện hành, huỷ online không cần lý do); lý do huỷ thành tuỳ chọn; copy huỷ khớp chính sách hoàn tiền; banner trial sửa; email nhắc trial 72h/24h/~6h với số tiền thật từ Stripe; Terms v2.5 điều 3 dạng bảng (registry 0487); disclaimer trial EN/VI viết lại; cron nhắc gia hạn (năm ~30 ngày, tháng mỗi 182 ngày). Chi tiết §6 báo cáo G38.
 - **Founder quyết theo đề xuất (13/12/2026):** cron nhắc gia hạn **BẬT** (gửi mặc định, tắt khẩn bằng `SUBSCRIPTION_RENEWAL_REMINDERS=off`, crontab `15 23 * * *`) · Terms v2.6 (registry 0488) hứa nhắc gia hạn + email xác nhận mọi lần huỷ · email huỷ trial ghi "không tính phí" · giữ promotion codes, key terms ghi "trước giảm giá" · Index API checkout có key terms + cấu hình thuế ATO · mẫu thông báo đổi giá 30 ngày + `/api/cron/price-change-notice` (thủ công, dry-run). **Còn mở:** quy định s48E chưa ban hành — kiểm tra lại trước 01/04/2027; banner trong sản phẩm cho thông báo đổi giá (Terms cl.4) trước lần đổi giá đầu tiên.
 
+### 12.19 G40 — Khôi phục vận hành AI: token Claude, gỡ Telegram, Hy4-flash (24/12/2026)
+
+Plan + số đo: [g40-ops-ai-recovery-2026-12-24.md](g40-ops-ai-recovery-2026-12-24.md).
+- **D42:** token Claude CLI gia hạn khi còn ≤ 95 phút (khoảng 3 lần thử trước khi hết hạn); cảnh báo 5 ngày trước khi phiên đăng nhập (~28 ngày) kết thúc.
+- **D43:** gỡ Telegram; email là kênh cảnh báo duy nhất.
+- **D44 (sửa G37 D34):** Hy4-flash dẫn đầu chương báo cáo và tóm tắt CEO; DeepInfra đứng trước free tier cho phân loại. Báo cáo khách hàng vẫn chỉ dùng DeepInfra.
+
 ## 13. Quality gates và định nghĩa ready for sale
 
 Các ngưỡng dưới đây là **đề xuất acceptance để founder review**, chưa phải kết quả đo hiện tại hoặc SLA công bố. Automated evaluator không được là bằng chứng duy nhất cho factual accuracy.
@@ -2307,6 +2314,7 @@ Founder có thể duyệt toàn bộ hoặc sửa từng D-ID. Khi duyệt, ghi 
 
 ## 17. Change log
 
+- **24/12/2026 — G40:** khôi phục token Claude + gia hạn sớm, gỡ Telegram, Hy4-flash thay V3.2/GLM ở vị trí đầu, sửa trạng thái agent trong email CEO. Chi tiết §12.19.
 - **13/12/2026 — G39 LIVE `9b45b7eb3`**:
   - DeepInfra web research thay Brave; `/admin/submissions` + email tuần (cron CN 21:27 UTC); cảnh báo trần chi khi còn 20 %; Privacy v2.6 (0486).
   - Mô phỏng mua A$9.99 hai lần trên production (webhook có chữ ký, không quẹt thẻ, đã dọn dữ liệu). Lần 1 phát hiện `detectSector` lấy quy tắc khớp đầu tiên (Airtasker bị xếp HealthTech) và đối thủ chưa được xác minh → sửa `7aeb0e15e`. Lần 2: Marketplace, 2 fact đối thủ + 4 comparables có trích dẫn, hipages được xác minh.

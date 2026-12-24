@@ -1,7 +1,7 @@
-// POST /api/cron/telegram-report — Daily C-Level summary to Telegram
+// POST /api/cron/daily-ops-report — Daily C-Level summary, e-mailed to ops
 //
 // Reads all agent reports from today, synthesizes into a concise message,
-// and sends to Telegram via Bot API.
+// and e-mails it to ops (lib/ops-alert).
 //
 // Schedule: Daily 23:30 UTC (9:30 AM AEST) — after CEO finishes at 23:00
 // Auth: Bearer CRON_SECRET
@@ -9,19 +9,13 @@
 import { NextResponse } from "next/server";
 import * as fs from "fs";
 import * as path from "path";
-import { sendTelegram as sharedSendTelegram } from "@/lib/telegram";
+import { mdEscape, sendOpsAlert } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 
 export const dynamic = "force-dynamic";
 
-const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID ?? "";
 const REPORTS_DIR = "/home/dovanlong/blockid.au/web/content/reports";
 const DEPLOY_LOG = path.join(REPORTS_DIR, "deploy-log.jsonl");
-
-// Escape Telegram Markdown (v1) special chars in dynamic text.
-function mdEscape(s: string): string {
-  return s.replace(/([_*`\[])/g, "\\$1");
-}
 
 interface DeployEvent {
   time: string; // HH:MM
@@ -51,14 +45,6 @@ function todaysDeploys(today: string): DeployEvent[] {
   } catch {
     return [];
   }
-}
-
-async function sendTelegram(text: string): Promise<boolean> {
-  if (!TELEGRAM_CHAT_ID) {
-    console.warn("[telegram] TELEGRAM_CHAT_ID not set");
-    return false;
-  }
-  return sharedSendTelegram(text, "Markdown");
 }
 
 export async function POST(request: Request) {
@@ -131,12 +117,11 @@ ${summaries.join("\n")}
 
 🌐 *Production:* ${prodStatus}`;
 
-  const sent = await sendTelegram(message);
+  const sent = await sendOpsAlert(message);
 
   return NextResponse.json({
     ok: true,
     sent,
-    chatId: TELEGRAM_CHAT_ID || "NOT_SET",
     deploysToday: deploys.length,
     agentsReported: summaries.filter(s => !s.includes("No report")).length,
     total: agents.length,

@@ -3,7 +3,7 @@
 // Combines Google Analytics 4 traffic (via service account — see lib/
 // google-analytics.ts for the one-time setup) with the internal Supabase
 // funnel (signups → analyses → paying), then emails ADMIN_EMAIL and posts a
-// summary to Telegram. GA degrades gracefully: if GA_PROPERTY_ID isn't set,
+// summary to ops. GA degrades gracefully: if GA_PROPERTY_ID isn't set,
 // the report still ships with the internal funnel.
 //
 // Schedule: daily. Auth: Bearer CRON_SECRET.
@@ -11,7 +11,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { sendEmail } from "@/lib/email";
-import { sendTelegram } from "@/lib/telegram";
+import { sendOpsAlert } from "@/lib/ops-alert";
 import { getGA4Report, isGAConfigured } from "@/lib/google-analytics";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 
@@ -118,7 +118,7 @@ ${trafficLine}${sourcesLine}${pagesLine}
   const [emailed, tgSent] = await Promise.all([
     sendEmail({ to: ADMIN_EMAIL, subject: `📊 BlockID Traffic & Funnel — ${dateStr}`, html })
       .then(() => true).catch((e) => { console.error("[traffic-report] email failed", e); return false; }),
-    sendTelegram(tg).catch(() => false),
+    sendOpsAlert(tg).catch(() => false),
   ]);
 
   return NextResponse.json({
@@ -126,7 +126,7 @@ ${trafficLine}${sourcesLine}${pagesLine}
     date: dateStr,
     gaConnected: isGAConfigured(),
     emailed,
-    telegram: tgSent,
+    opsAlert: tgSent,
     funnel: { totalUsers, newUsers1d, newUsers7d, analyses1d, analyses7d, purchases1d, purchases7d },
     ga: ga ?? null,
   });

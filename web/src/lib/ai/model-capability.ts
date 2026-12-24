@@ -42,6 +42,7 @@ export const CAPABLE_MODEL_ALLOW: readonly RegExp[] = [
   /minimax-m\d/i,
   /glm-?\d/i,
   /llama-?4/i,
+  /hy4-flash/i,
   /gemma-4-(26b|31b)/i,
   /gemini-(2\.5|3)(\.\d)?-(flash|pro)/i,
   /mistral-(small|medium|large)/i,

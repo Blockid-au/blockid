@@ -18,7 +18,7 @@
 //      grandfather flow) would be worse than the leak.
 //   3. Uses `plan_started_at` (writes are stamped by the webhook +
 //      stripe-reconcile) — falls back to `updated_at` when column missing.
-//   4. Telegram alert only fires on non-zero hits so we don't spam ops with
+//   4. ops alert only fires on non-zero hits so we don't spam ops with
 //      "0 rogue grants in the last hour" every hour for years.
 //
 // Response shape:
@@ -30,7 +30,7 @@
 
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
-import { sendTelegram } from "@/lib/telegram";
+import { sendOpsAlert } from "@/lib/ops-alert";
 import { FOUNDING_PROMO_END, isFoundingPromoActive } from "@/lib/founding-promo";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 
@@ -122,13 +122,13 @@ export async function GET(request: Request) {
       summary +
       `\nAction: check Stripe for these sessions and force-refund if unauthorised.`;
     try {
-      await sendTelegram(text);
+      await sendOpsAlert(text);
       alerted = true;
     } catch (err) {
       // Alert delivery failed — surface in response so the cron-runner
       // JSONL log captures it; the JSON response is the paper trail.
       console.error(
-        "[founding-promo-cutover-guardrail] telegram alert failed",
+        "[founding-promo-cutover-guardrail] ops alert failed",
         err,
       );
     }

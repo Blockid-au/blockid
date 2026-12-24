@@ -2,7 +2,7 @@
 //
 // Auto-guardian runs every 10 minutes: collects 10 system metrics via
 // child_process.execSync, auto-remediates DANGER thresholds, and sends
-// Telegram + Email alerts on repeat conditions. The route surface itself
+// Ops alert + Email alerts on repeat conditions. The route surface itself
 // (auth gate, rate-limit gate, response shape) is straightforward — the
 // heavy execSync + fs body is best-effort and swallows failures internally.
 //
@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
   process.env.CRON_SECRET = "test_cron_secret";
   return {
-    sendTelegramMock: vi.fn<(text: string, mode?: string) => Promise<void>>(),
+    sendOpsAlertMock: vi.fn<(text: string, mode?: string) => Promise<void>>(),
     sendEmailMock: vi.fn<(msg: {
       to: string;
       subject: string;
@@ -55,8 +55,8 @@ vi.mock("fs", async () => {
   };
 });
 
-vi.mock("@/lib/telegram", () => ({
-  sendTelegram: (t: string, m?: string) => mocks.sendTelegramMock(t, m),
+vi.mock("@/lib/ops-alert", () => ({
+  sendOpsAlert: (t: string, m?: string) => mocks.sendOpsAlertMock(t, m),
   mdEscape: (s: string) => s,
 }));
 
@@ -80,7 +80,7 @@ async function json(res: Response): Promise<Record<string, unknown>> {
 
 beforeEach(() => {
   process.env.CRON_SECRET = "test_cron_secret";
-  mocks.sendTelegramMock.mockReset().mockResolvedValue(undefined);
+  mocks.sendOpsAlertMock.mockReset().mockResolvedValue(undefined);
   mocks.sendEmailMock.mockReset().mockResolvedValue(undefined);
   mocks.checkRateLimitMock.mockReset().mockReturnValue({ allowed: true, resetIn: 0 });
   // Route the exec mock so every metric parser lands in the "ok" band
@@ -162,9 +162,9 @@ describe("agent-guardian — auth gate", () => {
     expect(mocks.execSyncMock).not.toHaveBeenCalled();
   });
 
-  it("MUST NOT send Telegram when auth fails", async () => {
+  it("MUST NOT send ops alert when auth fails", async () => {
     await POST(req());
-    expect(mocks.sendTelegramMock).not.toHaveBeenCalled();
+    expect(mocks.sendOpsAlertMock).not.toHaveBeenCalled();
   });
 
   it("MUST NOT send email when auth fails", async () => {
@@ -254,9 +254,9 @@ describe("agent-guardian — happy path response shape", () => {
     }
   });
 
-  it("does NOT send Telegram when no metrics are in danger", async () => {
+  it("does NOT send ops alert when no metrics are in danger", async () => {
     await POST(req({ authorization: "Bearer test_cron_secret" }));
-    expect(mocks.sendTelegramMock).not.toHaveBeenCalled();
+    expect(mocks.sendOpsAlertMock).not.toHaveBeenCalled();
   });
 
   it("does NOT send email when no metrics are in danger", async () => {

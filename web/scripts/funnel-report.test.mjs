@@ -274,14 +274,14 @@ describe("funnel-report.mjs wrapper", () => {
     const sent = [];
     const fetchImpl = async () => ({ ok: true, json: async () => FIXTURE });
     const config = { url: "http://db", headers: {} };
-    const dry = await main(["--dry-run", "--days", "14", "--json"], { now: NOW, log: (m) => logs.push(m), fetchImpl, config, sendTelegram: async (t) => (sent.push(t), { sent: true }) });
+    const dry = await main(["--dry-run", "--days", "14", "--json"], { now: NOW, log: (m) => logs.push(m), fetchImpl, config, sendOpsAlert: async (t) => (sent.push(t), { sent: true }) });
     expect(dry.dry_run).toBe(true);
     expect(dry.wrote).toBeNull();
-    expect(dry.telegram).toBeNull();
+    expect(dry.delivery).toBeNull();
     expect(dry.totals).toEqual({ signups: 4, analyses: 4, first_analyses: 4, report_views: 1, paywall_views: 2, checkouts: 1, paid: 1 });
     expect(dry.qa_excluded).toBe(5);
     expect(JSON.parse(logs[0]).rows).toBe(FIXTURE.length);
-    const weekly = await main(["--dry-run", "--weekly"], { now: NOW, log: (m) => logs.push(m), fetchImpl, config, sendTelegram: async (t, o) => (sent.push({ t, o }), { sent: false, reason: "dry_run" }) });
+    const weekly = await main(["--dry-run", "--weekly"], { now: NOW, log: (m) => logs.push(m), fetchImpl, config, sendOpsAlert: async (t, o) => (sent.push({ t, o }), { sent: false, reason: "dry_run" }) });
     expect(weekly.days).toBe(28);
     expect(sent).toHaveLength(1);
     expect(sent[0].o).toEqual({ dryRun: true });

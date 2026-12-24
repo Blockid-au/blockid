@@ -28,6 +28,8 @@ const PRICES: Record<string, { input: number; output: number; context: number }>
   "zai-org/GLM-5.3-Flash": { input: 150, output: 500, context: 1048576 },
   "meta-llama/Llama-3.3-70B-Instruct-Turbo": { input: 100, output: 320, context: 131072 },
   "deepseek-ai/DeepSeek-V4-Flash-0731": { input: 60, output: 180, context: 1048576 },
+  // G40 (founder 24/12/2026): observed 2026-12-24 on api.deepinfra.com/models/list.
+  "tencent/Hy4-flash": { input: 70, output: 281, context: 1048576 },
 };
 /** A1 (pricing v5 §7.4): read-only copy of the pinned table above — integer
  *  micro-USD per 1k tokens (= USD per 1M × 1000). Only for the nightly price

@@ -7,12 +7,12 @@
 // lands and (b) hourly as a defensive sweep. Losing any of these behaviours
 // is user-visible or noisy in a way admin@blockid.au will feel immediately:
 //   * losing the Bearer gate opens milestone spam to anyone hitting the URL
-//   * losing the rate-limit guard lets a wedged inline caller flood telegram
+//   * losing the rate-limit guard lets a wedged inline caller flood ops alert
 //   * losing the 24h first-run backfill spams admin with 20 years of
 //     historical milestones every time the state file gets nuked
 //   * losing the per-milestone try/catch means one bad milestone poisons the
 //     whole sweep and the reported set is never advanced (permanent retry loop)
-//   * losing the telegram/email swallow means a transient network blip
+//   * losing the ops alert/email swallow means a transient network blip
 //     rolls back the file write and the milestone reports twice on the next
 //     hourly sweep
 //   * losing the version-string sanitiser lets `v1.2.0/rc1` write to
@@ -80,11 +80,11 @@ vi.mock("@/lib/project-state", () => ({
   loadProjectState: () => projectStateFixture,
 }));
 
-// ── telegram / email spies ────────────────────────────────────────────
+// ── ops alert / email spies ────────────────────────────────────────────
 
-const sendTelegramMock = vi.fn();
-vi.mock("@/lib/telegram", () => ({
-  sendTelegram: (...args: unknown[]) => sendTelegramMock(...args),
+const sendOpsAlertMock = vi.fn();
+vi.mock("@/lib/ops-alert", () => ({
+  sendOpsAlert: (...args: unknown[]) => sendOpsAlertMock(...args),
   // Keep mdEscape semantically-real enough to catch a totally-broken
   // format — but still simple + deterministic under test.
   mdEscape: (s: string) => String(s).replace(/([_*[\]()~`>#+=|{}.!\-])/g, "\\$1"),
@@ -154,8 +154,8 @@ beforeEach(() => {
   fsStore.clear();
   fsMkdirCalls.length = 0;
   projectStateFixture = emptyProjectState();
-  sendTelegramMock.mockReset();
-  sendTelegramMock.mockResolvedValue(true);
+  sendOpsAlertMock.mockReset();
+  sendOpsAlertMock.mockResolvedValue(true);
   sendEmailMock.mockReset();
   sendEmailMock.mockResolvedValue({ ok: true });
   checkRateLimitMock.mockReset();
@@ -174,7 +174,7 @@ describe("auth gate", () => {
     const body = await res.json();
     expect(body).toEqual({ error: "Unauthorized" });
     expect(checkRateLimitMock).not.toHaveBeenCalled();
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
     expect(sendEmailMock).not.toHaveBeenCalled();
   });
 
@@ -207,7 +207,7 @@ describe("rate limit", () => {
     expect(res.status).toBe(429);
     const body = await res.json();
     expect(body).toEqual({ error: "Rate limited", retryAfter: 12345 });
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
     expect(sendEmailMock).not.toHaveBeenCalled();
     // State file must NOT be written on rate-limit reject.
     expect(readState()).toBeNull();
@@ -227,7 +227,7 @@ describe("first-run backfill (empty state)", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.milestonesReported).toBe(1);
-    expect(sendTelegramMock).toHaveBeenCalledOnce();
+    expect(sendOpsAlertMock).toHaveBeenCalledOnce();
     expect(sendEmailMock).toHaveBeenCalledOnce();
     expect(readState()?.reportedMilestoneIds).toEqual(["M-1"]);
   });
@@ -244,7 +244,7 @@ describe("first-run backfill (empty state)", () => {
     const body = await res.json();
     expect(body.milestonesReported).toBe(0);
     expect(body.totalReported).toBe(3);
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
     expect(sendEmailMock).not.toHaveBeenCalled();
     expect(readState()?.reportedMilestoneIds.sort()).toEqual(["M-1", "M-2", "M-3"]);
   });
@@ -261,7 +261,7 @@ describe("first-run backfill (empty state)", () => {
     const body = await res.json();
     expect(body.milestonesReported).toBe(1);
     expect(body.sent.map((s: { id: string }) => s.id)).toEqual(["NEW-1"]);
-    expect(sendTelegramMock).toHaveBeenCalledOnce();
+    expect(sendOpsAlertMock).toHaveBeenCalledOnce();
     expect(sendEmailMock).toHaveBeenCalledOnce();
     expect(readState()?.reportedMilestoneIds.sort()).toEqual(["NEW-1", "OLD-1", "OLD-2"]);
   });
@@ -279,7 +279,7 @@ describe("regular runs (state already exists)", () => {
     const body = await res.json();
     expect(body.milestonesReported).toBe(1);
     expect(body.sent[0].id).toBe("M-2");
-    expect(sendTelegramMock).toHaveBeenCalledOnce();
+    expect(sendOpsAlertMock).toHaveBeenCalledOnce();
     expect(sendEmailMock).toHaveBeenCalledOnce();
     expect(readState()?.reportedMilestoneIds.sort()).toEqual(["M-1", "M-2"]);
   });
@@ -291,7 +291,7 @@ describe("regular runs (state already exists)", () => {
     const res = await POST(makeReq({ auth: `Bearer ${SECRET}` }));
     const body = await res.json();
     expect(body.milestonesReported).toBe(0);
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
     expect(sendEmailMock).not.toHaveBeenCalled();
     expect(readState()?.reportedMilestoneIds).toEqual(["M-1"]);
   });
@@ -392,7 +392,7 @@ describe("markdown report content", () => {
 });
 
 describe("notification side effects", () => {
-  it("sends telegram + email exactly once per fresh milestone; returns tg/email booleans", async () => {
+  it("sends ops alert + email exactly once per fresh milestone; returns tg/email booleans", async () => {
     const nowIso = new Date().toISOString();
     projectStateFixture.milestones = [
       makeMilestone({ id: "M-A", completedAt: nowIso }),
@@ -400,7 +400,7 @@ describe("notification side effects", () => {
     ];
     const res = await POST(makeReq({ auth: `Bearer ${SECRET}` }));
     const body = await res.json();
-    expect(sendTelegramMock).toHaveBeenCalledTimes(2);
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(2);
     expect(sendEmailMock).toHaveBeenCalledTimes(2);
     for (const sent of body.sent) {
       expect(sent.tg).toBe(true);
@@ -408,8 +408,8 @@ describe("notification side effects", () => {
     }
   });
 
-  it("telegram failure is swallowed (best-effort) — milestone still reported, email still sent, tg:false", async () => {
-    sendTelegramMock.mockRejectedValueOnce(new Error("telegram down"));
+  it("ops alert failure is swallowed (best-effort) — milestone still reported, email still sent, tg:false", async () => {
+    sendOpsAlertMock.mockRejectedValueOnce(new Error("ops alert down"));
     const nowIso = new Date().toISOString();
     projectStateFixture.milestones = [makeMilestone({ id: "M-TG", completedAt: nowIso })];
     const res = await POST(makeReq({ auth: `Bearer ${SECRET}` }));
@@ -422,7 +422,7 @@ describe("notification side effects", () => {
     expect(readState()?.reportedMilestoneIds).toEqual(["M-TG"]);
   });
 
-  it("email failure is swallowed (best-effort) — milestone still reported, telegram still sent, email:false", async () => {
+  it("email failure is swallowed (best-effort) — milestone still reported, ops alert still sent, email:false", async () => {
     sendEmailMock.mockRejectedValueOnce(new Error("smtp 5xx"));
     const nowIso = new Date().toISOString();
     projectStateFixture.milestones = [makeMilestone({ id: "M-MAIL", completedAt: nowIso })];
@@ -431,7 +431,7 @@ describe("notification side effects", () => {
     expect(body.milestonesReported).toBe(1);
     expect(body.sent[0].tg).toBe(true);
     expect(body.sent[0].email).toBe(false);
-    expect(sendTelegramMock).toHaveBeenCalledOnce();
+    expect(sendOpsAlertMock).toHaveBeenCalledOnce();
     expect(readState()?.reportedMilestoneIds).toEqual(["M-MAIL"]);
   });
 
@@ -448,7 +448,7 @@ describe("notification side effects", () => {
     expect(call.html).toContain("<h1>Milestone MS-99 — v3.1.4</h1>");
   });
 
-  it("telegram payload uses the escaped mdEscape() format with the milestone id, version, and task count", async () => {
+  it("ops alert payload uses the escaped mdEscape() format with the milestone id, version, and task count", async () => {
     const nowIso = new Date().toISOString();
     projectStateFixture.plan.tasks = [
       makeTask({ id: "T-1", agent: "cto" }),
@@ -458,7 +458,7 @@ describe("notification side effects", () => {
       makeMilestone({ id: "MS-TG", version: "1.0.0", completedAt: nowIso, taskIds: ["T-1", "T-2"] }),
     ];
     await POST(makeReq({ auth: `Bearer ${SECRET}` }));
-    const body = sendTelegramMock.mock.calls[0][0] as string;
+    const body = sendOpsAlertMock.mock.calls[0][0] as string;
     expect(body).toContain("BlockID Milestone");
     expect(body).toContain("MS\\-TG");
     expect(body).toContain("1\\.0\\.0");
@@ -519,7 +519,7 @@ describe("state-file resilience", () => {
     // Both are old + first-run detected → backfill without sending.
     expect(body.milestonesReported).toBe(0);
     expect(body.totalReported).toBe(2);
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
     expect(sendEmailMock).not.toHaveBeenCalled();
   });
 

@@ -5,10 +5,9 @@
 // path now asks this module first:
 //
 //   web/scripts/ops-alert-email.mjs  (scripts/lib/ops-alert.sh, cron-runner.sh,
-//                                     scripts/lib/ops-env.mjs sendTelegram →
+//                                     scripts/lib/ops-env.mjs sendOpsAlert →
 //                                     error-digest / latency / uptime crons)
-//   web/src/lib/telegram.ts          (app crons + routes, e-mail fallback while
-//                                     the Telegram token is dead)
+//   web/src/lib/ops-alert.ts         (app crons + routes)
 //
 // Rule, per (kind, level, UTC day):
 //   P0 / P1  always sent immediately (the 30/h storm cap still applies).
@@ -38,6 +37,21 @@ export const LEVELS = ["P0", "P1", "P2"];
 const P0_RE = /\[P0\]|\bP0\b|\bsite (?:is )?down\b|\bis down\b|\bDOWN\b|\boutage\b|\bdata loss\b|\bbreach\b|\bsecret leak|\bdisk (?:full|critical)\b|\ball origins?\b.*\b(?:dead|down)\b/i;
 const P1_RE = /\[P1\]|\bP1\b|\bbackup\b|\brestore\b|\bpayment|\bstripe\b|\bwebhook\b|\bsecurity\b|\bfully[_ ]degraded\b|AIBudgetExhausted|\bunreachable\b|\bpermission denied\b|\bmigration\b|\brefund|\bchargeback|\bdispute\b|\bcertificate\b|\bcert\b.*\bexpir/i;
 const EXPLICIT_RE = /\[(P[012])\]/i;
+
+/**
+ * Alert texts are written with light Markdown (`*bold*`, `_note_`, `` `code` ``)
+ * — drop those markers for plain-text e-mail. Characters escaped by mdEscape()
+ * come back literally; unpaired markers, globs and snake_case are untouched.
+ */
+export function stripMarkdown(text) {
+  const SPECIAL = "_*`[";
+  const held = String(text ?? "").replace(/\\([_*`[])/g, (_, c) => String.fromCharCode(0xe000 + SPECIAL.indexOf(c)));
+  return held
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/(^|[\s(\p{P}\p{S}])\*(?=[\p{L}\p{N}\p{So}])([^*\n]*[^\s*])\*(?=$|[\s\p{P}\p{S}])/gmu, "$1$2")
+    .replace(/(^|[\s(])_(?=\S)([^_\n]*[^\s_])_(?=$|[\s.,;:!?)])/gm, "$1$2")
+    .replace(/[\ue000-\ue003]/g, (c) => SPECIAL[c.charCodeAt(0) - 0xe000]);
+}
 
 /** UTC day key for a timestamp (ms). */
 export const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -173,7 +187,7 @@ export function writeDedupState(file, state) {
 }
 
 /**
- * App-side gate: is this Telegram text an ops alert (dedup applies) or a
+ * App-side gate: is this text an ops alert (dedup applies) or a
  * business notification (new lead, purchase, equity request — never held)?
  * Only the first line is inspected.
  */

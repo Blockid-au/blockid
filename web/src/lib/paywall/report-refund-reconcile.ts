@@ -79,7 +79,7 @@ export interface ReconcileDeps {
   supabase?: ReconcileDb | null;
   stripe?: RefundCapableStripe | null;
   now?: () => Date;
-  /** Ops alert transport (the drain cron passes sendTelegram). Returns delivered. */
+  /** Ops alert transport (the drain cron passes sendOpsAlert). Returns delivered. */
   alert?: (text: string) => Promise<boolean>;
   /** Test hook; defaults to refundFailedOrder. */
   refund?: (input: { orderId: string; reason: string }) => Promise<RefundOutcome>;

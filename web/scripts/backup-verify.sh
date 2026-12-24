@@ -9,7 +9,7 @@
 #
 # Appends one line per run to web/content/reports/backup-health.jsonl.
 # Also emits a cron-health.jsonl entry so cron-alarm.sh surfaces FAILs into
-# cron-incidents.jsonl (dedup + Telegram happens there — this script never
+# cron-incidents.jsonl (dedup + e-mail happens there — this script never
 # alerts directly).
 #
 # Exit 0 ALWAYS — cron mail is not the alerting channel.

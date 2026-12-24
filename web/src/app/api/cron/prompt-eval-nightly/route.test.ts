@@ -148,8 +148,8 @@ vi.mock("@/lib/ai/prompt-registry", async () => {
     demoteCanary: (...args: Parameters<typeof actual.demoteCanary>) => demoteMock(...(args as [])),
   };
 });
-const telegramMock = vi.fn(async () => true);
-vi.mock("@/lib/telegram", () => ({ sendTelegram: (text: string) => telegramMock(text as never) }));
+const opsAlertMock = vi.fn(async () => true);
+vi.mock("@/lib/ops-alert", () => ({ sendOpsAlert: (text: string) => opsAlertMock(text as never) }));
 
 // ── Fixture-file helpers ─────────────────────────────────────────────
 
@@ -316,8 +316,8 @@ describe("prompt-eval-nightly — fail-keeps-canary", () => {
     expect(body.demoted).toBe(1);
     expect(body.demotions).toEqual([{ agent, version, reason: "hard_fail" }]);
     expect(demoteMock).toHaveBeenCalledWith(agent, rowId, "hard_fail");
-    expect(telegramMock).toHaveBeenCalledTimes(1);
-    expect(String(telegramMock.mock.calls[0][0])).toContain("AIR-TEST-FAIL v9.9.9: hard_fail");
+    expect(opsAlertMock).toHaveBeenCalledTimes(1);
+    expect(String(opsAlertMock.mock.calls[0][0])).toContain("AIR-TEST-FAIL v9.9.9: hard_fail");
   });
 
   it("S-R5: a near miss (accuracy under the bar, no hallucination) keeps the canary — neither promoted nor demoted", async () => {
