@@ -53,8 +53,24 @@ export interface NumToken {
   strong: boolean;
 }
 
-const NUMBER_RE = /(?<![\w.])(?:[−-]\s*)?(A\$\s*|AUD\s*|US\$\s*|USD\s*|\$\s*)?([−-]?(?:\d[\d,]*(?:\.\d+)?|\.\d+))\s?(%|percent|per cent|pct|bn|billion|million|mn|m|k|thousand|x|×)?(?![\w$])/gi;
-const UNIT: Record<string, NumToken["unit"]> = { "%": "%", percent: "%", "per cent": "%", pct: "%", bn: "bn", billion: "bn", million: "m", mn: "m", m: "m", k: "k", thousand: "k", x: "x", "×": "x" };
+// G41: the unit must end at a real word boundary. `\w` is ASCII-only, so
+// "A$640 mỗi clinic" ("per clinic") was read as "A$640 m" = 640 million and
+// every correctly cited Vietnamese "A$N mỗi / một …" sentence was flagged.
+const NUMBER_RE = /(?<![\w.])(?:[−-]\s*)?(A\$\s*|AUD\s*|US\$\s*|USD\s*|\$\s*)?([−-]?(?:\d[\d,]*(?:\.\d+)?|\.\d+))\s?(%|percent|per cent|pct|phần trăm|bn|billion|tỷ|tỉ|million|triệu|mn|m|k|thousand|nghìn|ngàn|x|×)?(?![\p{L}\p{M}\p{N}_$])/giu;
+const UNIT: Record<string, NumToken["unit"]> = { "%": "%", percent: "%", "per cent": "%", pct: "%", bn: "bn", billion: "bn", million: "m", mn: "m", m: "m", k: "k", thousand: "k", x: "x", "×": "x", "phần trăm": "%", "tỷ": "bn", "tỉ": "bn", "triệu": "m", "nghìn": "k", "ngàn": "k" };
+
+/**
+ * Digits of a matched number without separators. Vietnamese style is read only
+ * where it cannot be an English figure: a comma before 1–2 final digits is a
+ * decimal ("1,2 tỷ", "2,1%"); dot groups of three after a currency are
+ * thousands ("A$1.200").
+ */
+function plainDigits(raw: string, currency: boolean): string {
+  const s = raw.replace(/^[−-]/, "");
+  if (/^\d+,\d{1,2}$/.test(s)) return s.replace(",", ".");
+  if (currency && /^[1-9]\d{0,2}(?:\.\d{3})+$/.test(s)) return s.replace(/\./g, "");
+  return s.replace(/,/g, "");
+}
 // G24-D: the computed rows (computed-facts.ts) start with svi / benchmarks / valuation so "+6 points vs the p50 benchmark" can name its row.
 // G28-A: "asic" already names the fee row ("ASIC and IP Australia fees: …"); "sector" names the entity-count row.
 const SOURCE_WORDS = ["stripe", "xero", "ga4", "github", "linkedin", "abr", "grantconnect", "asic", "abs", "svi", "benchmark", "valuation", "sector"];
@@ -66,7 +82,7 @@ export function numericTokens(rawClaim: string): NumToken[] {
   const claim = stripStatuteYears(rawClaim);
   for (const m of claim.matchAll(NUMBER_RE)) {
     const currency = Boolean(m[1]);
-    const unsignedDigits = m[2]!.replace(/,/g, "").replace(/^[−-]/, "");
+    const unsignedDigits = plainDigits(m[2]!, currency);
     const digits = /^[−-]/.test(m[0]) || /^[−-]/.test(m[2]!) ? `-${unsignedDigits}` : unsignedDigits;
     const unit = m[3] ? (UNIT[m[3].toLowerCase()] ?? "") : "";
     const strong = currency || unit !== "" || digits.replace(/\D/g, "").length >= 4;
@@ -104,7 +120,7 @@ export function itemHasNumber(itemText: string, token: NumToken): boolean {
   const expectedKind = token.currency ? "money" : token.unit === "%" ? "percent" : token.unit === "x" ? "ratio" : "count";
   for (const match of itemText.matchAll(NUMBER_RE)) {
     const unit = match[3] ? (UNIT[match[3].toLowerCase()] ?? "") : "";
-    const numeric = Number(match[2]!.replace(/,/g, "").replace(/^[−-]/, ""));
+    const numeric = Number(plainDigits(match[2]!, Boolean(match[1])));
     const negative = /^[−-]/.test(match[0]) || /^[−-]/.test(match[2]!);
     const amount = numeric * (negative ? -1 : 1) * MAGNITUDE[unit];
     if (!Number.isFinite(amount) || Math.abs(amount - expected) > Number.EPSILON * Math.max(1, Math.abs(amount), Math.abs(expected)) * 4) continue;
@@ -270,7 +286,7 @@ export function itemsFromEvidenceRows(rows: Array<{ evidence_id: string; label: 
 export const AU_CONTEXT_TOPIC_RE = /\b(?:r&d|r&dti|esic|gst|tax|offset|incentive)\b/i;
 
 /** The SaaS-benchmark knowledge row is cited only by a sentence about a benchmark / band / funnel stage. */
-export const SAAS_BENCHMARK_TOPIC_RE = /\b(?:benchmarks?|typical(?:ly)?|rule of thumb|funnel|nrr|net revenue retention|retention|retained|trial|conversion|series [ab]|seed|band|median|world-class)\b/i;
+export const SAAS_BENCHMARK_TOPIC_RE = /\b(?:gross margins?|esop|option pool|benchmarks?|typical(?:ly)?|rule of thumb|funnel|nrr|net revenue retention|retention|retained|trial|conversion|series [ab]|seed|band|median|world-class)\b/i;
 
 /** G28-A: the ASIC / IP Australia fee row is cited only by a sentence about the annual review, a statutory or filing fee, or a trade mark. */
 export const AU_LEGAL_TOPIC_RE = /\b(?:asic|annual (?:review|statement)|trade ?marks?|ip australia|late (?:payment|fee)|statutory|filing fee|registration fee|per class)\b/i;

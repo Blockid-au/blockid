@@ -67,6 +67,8 @@ export const COMPUTED_FACT_LABELS: Record<ComputedFactKind, string> = {
 
 /** ASIC's fee schedule (annual review, late payment). */
 export const ASIC_FEES_URL = "https://asic.gov.au/for-business/payments-fees-and-invoices/asic-fees/fees-for-commonly-lodged-documents/";
+/** The Act itself (director duties, ss 180–184). */
+export const CORPORATIONS_ACT_URL = "https://www.legislation.gov.au/C2004A00818/latest/text";
 /** IP Australia's trade mark fee page (per class). */
 export const IP_AUSTRALIA_FEES_URL = "https://www.ipaustralia.gov.au/trade-marks/understanding-trade-marks/trade-mark-costs";
 
@@ -80,8 +82,8 @@ export const COMPUTED_FACT_PROVENANCE: Record<ComputedFactKind, string> = {
   benchmarks: "svi-dimension-benchmarks ANCHORS via report-pipeline/dimension-owners.ts benchmarkFor — stage quartiles, not measured for this startup",
   valuation: "report-pipeline/valuation-chapter.ts — the CFO 5-method consensus computed for this startup",
   "au-context": "platform knowledge — ATO R&D Tax Incentive and ESIC pages (ato.gov.au), GST Act; rates as published, not measured for this startup",
-  "saas-benchmarks": "platform rule of thumb (report-pipeline/agent-prompts.ts CRO template) — sector-typical bands, not measured for this startup",
-  "au-legal": `platform knowledge — ${ASIC_FEES_URL} and ${IP_AUSTRALIA_FEES_URL}; statutory bands indexed each 1 July, the current-year figure is on the source page`,
+  "saas-benchmarks": "platform rule of thumb (report-pipeline/agent-prompts.ts CRO, CFO and CHRO templates) — sector-typical bands, not measured for this startup",
+  "au-legal": `platform knowledge — ${ASIC_FEES_URL}, ${IP_AUSTRALIA_FEES_URL} and ${CORPORATIONS_ACT_URL}; statutory bands indexed each 1 July, the current-year figure is on the source page`,
   "sector-entities": "ABS 8165.0 Counts of Australian Businesses basis via lib/market/au-market-lookup.ts — the whole anchored industry, never a subset of it",
 };
 
@@ -99,7 +101,9 @@ export const AU_LEGAL_FACTS = (() => {
   const [tmLow, tmHigh] = trademarkFeeRange();
   return (
     `ASIC annual review fee (proprietary company, s 345A Corporations Act 2001): A$321 (FY2024-25) to A$329 (FY2025-26) a year, indexed each 1 July — the current-year figure is at ${ASIC_FEES_URL}; a special-purpose company pays a reduced fee (about A$67). Late payment fee: about A$96 within one month, about A$401 after one month. The annual statement is issued on the registration anniversary and the fee is due within 2 months. ` +
-    `IP Australia trade mark application fee: A$${tmLow}–A$${tmHigh} per class (A$${tmLow} for a standard online filing with a pick-list specification, up to A$${tmHigh} with a custom specification) — ${IP_AUSTRALIA_FEES_URL}. Two classes (e.g. class 36 financial services + class 42 software) therefore cost A$${(tmLow * 2).toLocaleString("en-AU")}–A$${(tmHigh * 2).toLocaleString("en-AU")} to file.`
+    `IP Australia trade mark application fee: A$${tmLow}–A$${tmHigh} per class (A$${tmLow} for a standard online filing with a pick-list specification, up to A$${tmHigh} with a custom specification) — ${IP_AUSTRALIA_FEES_URL}. Two classes (e.g. class 36 financial services + class 42 software) therefore cost A$${(tmLow * 2).toLocaleString("en-AU")}–A$${(tmHigh * 2).toLocaleString("en-AU")} to file. ` +
+    // G41: the CLO template asks for director duties by section number.
+    `Director duties (Corporations Act 2001 (Cth) — ${CORPORATIONS_ACT_URL}): s 180 care and diligence; s 181 good faith and proper purpose; s 182 no improper use of position; s 183 no improper use of information; s 184 criminal liability for reckless or intentionally dishonest breaches.`
   );
 })();
 
@@ -112,7 +116,9 @@ export const AU_LEGAL_FACTS = (() => {
  */
 export const SAAS_BENCHMARK_FACTS =
   "SaaS funnel benchmarks (platform rule of thumb, not measured for this startup): awareness → trial 2–5%; trial → paid 15–30%; paid → retained at 90 days 60–80%. Net Revenue Retention target above 100% (world-class above 120%). " +
-  "AU SaaS ARR bands by stage: Seed A$0–A$500k ARR (A$0–A$500,000) typical; Series A A$500k–A$3m ARR (A$500,000–A$3,000,000), median A$1.2m (A$1,200,000); Series B A$3m–A$15m ARR (A$3,000,000–A$15,000,000).";
+  "AU SaaS ARR bands by stage: Seed A$0–A$500k ARR (A$0–A$500,000) typical; Series A A$500k–A$3m ARR (A$500,000–A$3,000,000), median A$1.2m (A$1,200,000); Series B A$3m–A$15m ARR (A$3,000,000–A$15,000,000). " +
+  // G41: the CFO and CHRO templates state these two bands; without a row every report that quoted them was flagged.
+  "Typical gross margin by sector: SaaS 70–80%, marketplace 40–60%, fintech 55–70%. Typical ESOP / option pool before Series A: 10–15% of fully diluted shares.";
 
 /**
  * The Australian programme facts the agent prompts themselves state (agent-prompts.ts

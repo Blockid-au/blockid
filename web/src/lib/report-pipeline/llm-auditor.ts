@@ -150,7 +150,8 @@ export async function auditText(
     const session = newSession({ evidence });
 
     // Step 1: critic verifies the draft against the evidence.
-    const criticInput = `## EVIDENCE\n${evidence}\n\n## DRAFT\n${draft}`;
+    // G41: the renderer's own comments ("<!-- SCORE: 68 -->") are not prose to fact-check.
+    const criticInput = `## EVIDENCE\n${evidence}\n\n## DRAFT\n${draft.replace(/<!--[\s\S]*?-->/g, "").trim()}`;
     const criticResult = await criticAgent.run(criticInput, session, model);
 
     // G24-D: the deterministic filter drops the classes of critic line the
@@ -454,7 +455,7 @@ function parseFindings(criticOutput: string): string[] {
     if (/^\s*VERDICT:/i.test(line)) break;
     if (inFindings && /^\s*[-*]/.test(line)) {
       const text = line.replace(/^\s*[-*]\s*/, "").trim();
-      if (text && !/^none\b/i.test(text)) findings.push(text);
+      if (text && !/^[-*\s]*none\b/i.test(text)) findings.push(text);
     }
   }
 
@@ -480,6 +481,11 @@ export function quotedClaimOf(finding: string): string {
 }
 
 const NON_FINDING_RE = /\b(?:no findings? here|not a finding|this is (?:accurate|supported|fine|correct)|(?:is|are) (?:a )?reasonable inference|(?<!no such )(?<!not a )(?:claim|statement|figure) (?:that )?is (?:accurate|supported)|no finding\.?$)/i;
+// G41: critic lines that end by clearing the claim, or echo the output
+// template. Anchored on the critic's closing verdict so "not supported",
+// "no support" and "supported by nothing" stay findings.
+const CLEARED_FINDING_RE = /(?:\bso (?:it is )?supported\b[^.]*|\bsupported; no issue|[—–;]\s*supported|\bno issue|\bnot flagged(?: because\b[^.]*)?|\bno unsupported specific found|\bnot a factual (?:finding|claim))\.?\s*$/i;
+const TEMPLATE_ECHO_RE = /^<[^>]*finding per line[^>]*>\.?$/i;
 
 const ADVICE_RE = /\b(?:should|could|would|recommend(?:ed|s|ation)?|consider|essential|needs? to|must|ought to|advis(?:e|able)|prioriti[sz]e)\b/i;
 const RATING_RE = /\b[1-5](?:\.\d)?\s?\/\s?5\b|\brat(?:ed|ing)\b/i;
@@ -506,7 +512,7 @@ export function filterCriticFindings(findings: string[], draft: string, options:
     // The sentence as the DRAFT carries it (the critic usually trims the marker off its quote).
     const probe = quoted.replace(/\s*\[ev:[^\]]*\]/gi, "").slice(0, 60).trim();
     const inDraft = (probe.length >= 8 && draftLines.find((l) => l.includes(probe))) || quoted;
-    if (NON_FINDING_RE.test(finding)) { dropped.push(finding); continue; }
+    if (NON_FINDING_RE.test(finding) || CLEARED_FINDING_RE.test(finding) || TEMPLATE_ECHO_RE.test(finding.trim())) { dropped.push(finding); continue; }
     // The marker must sit in the DRAFT sentence — the critic's own wording
     // ("this is an estimate…") is not the draft's admission (review G24 P2).
     if (UNEVIDENCED_MARKERS.test(inDraft)) { dropped.push(finding); continue; }
