@@ -46,3 +46,32 @@ describe("G30 citation numeric scale and currency", () => {
     expect(result.text).not.toContain("[ev:");
   });
 });
+
+describe("G41 Vietnamese figures", () => {
+  it.each([
+    ["CAC A$640 per clinic", "CAC là A$640 mỗi clinic"],
+    ["burn A$14,000 a month", "burn A$14,000 mỗi tháng"],
+    ["GST turnover A$75,000", "GST turnover A$75,000 một năm"],
+    ["TAM A$12M", "TAM A$12 triệu"],
+    ["market A$1.2bn", "thị trường A$1,2 tỷ"],
+    ["raise A$750,000", "gọi vốn A$750 nghìn"],
+    ["churn 2.1%", "churn 2,1%"],
+    ["fee A$1,200", "phí A$1.200 mỗi năm"],
+  ])("matches %s -> %s", (source, claim) => {
+    expect(match(source, claim)).toBe(true);
+  });
+
+  it.each([
+    ["CAC A$640", "CAC A$640 triệu"],
+    ["price A$12", "TAM A$12 triệu"],
+    ["SAM A$310M", "A$310 mỗi tháng"],
+    ["churn 21%", "churn 2,1%"],
+    ["fee A$1.20", "phí A$1.200 mỗi năm"],
+  ])("still rejects a different amount: %s -> %s", (source, claim) => {
+    expect(match(source, claim)).toBe(false);
+  });
+
+  it("keeps English units and grouped thousands", () => {
+    expect(numericTokens("A$640 m and A$1,200,000")).toMatchObject([{ digits: "640", unit: "m" }, { digits: "1200000", unit: "" }]);
+  });
+});

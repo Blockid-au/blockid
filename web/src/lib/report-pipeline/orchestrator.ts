@@ -78,6 +78,7 @@ import {
   refreshComputedFactRows,
   type CallBudget,
   type DispatchOptions,
+  VERDICT_WORD_CAPS,
 } from "./agent-dispatcher";
 import { selectAgentsForContext } from "./agent-selector";
 import { computedFacts, isComputedFactId } from "./computed-facts";
@@ -97,12 +98,16 @@ import { primeComparables } from "@/lib/valuation/comparables-repo.server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { supabaseChapterCache, type ChapterCache, type ChapterCacheDb } from "./chapter-cache";
 import { applyConsistencyGates } from "./consistency-gates";
+import { PHASE_EXIT_RULES } from "@/lib/growth/phase-gate";
+import { GROWTH_PHASE_LABELS } from "@/lib/growth/phase-taxonomy";
+import { repairFigures } from "./figure-repair";
+import { trimVerdict } from "./verdict-trim";
 import { reviewReport, type ReviewerCall } from "./report-reviewer";
-import { executiveFromChapters, fromAssembledReport, inferPhase, type MoneyOnTableInput } from "@/lib/report-v2/adapter";
+import { executiveFromChapters, fromAssembledReport, inferPhase, type MoneyOnTableInput, scoreBreakdownFromSub } from "@/lib/report-v2/adapter";
 import { structureExecutive, ensureExecutiveStructured, withoutUnavailableValuationProse } from "@/lib/report-v2/executive-structure";
 import { dispatchExecutiveSummary, executiveOutputContract } from "./executive-summary";
 import { withReportExtras } from "@/lib/report-v2/report-extras";
-import { isReportV2, type CriterionCard, type DimensionChapter, type ExecutiveStructured, type ReportTierV2, type ReportV2 } from "@/lib/report-v2/schema";
+import { reportV2Schema, type CriterionCard, type DimensionChapter, type ExecutiveStructured, type ReportTierV2, type ReportV2 } from "@/lib/report-v2/schema";
 import { FULLY_DEGRADED_MIN_CHAPTERS, recordFullyDegraded, type DegradedEventWriter, type FullyDegradedReason } from "./pipeline-health";
 import type { RunDiagnostics } from "./run-diagnostics";
 import { synthReserveMsFor, w4ReserveMsFor, type PipelineCallHint, type PipelineCallStage } from "./pipeline-timeouts";
@@ -550,10 +555,16 @@ async function orchestrateReportBudgeted(input: OrchestratorInput, reportId: str
   // per-model timeout and the W4-reserve refusal live on the stage
   // (pipeline-timeouts.ts). `callAI` = criterion (gather + W1–W3).
   let valuationUnavailable = false;
-  const valuationGuardedCall: AICallerInput = (system, user, maxTokens, taskClass, hint) => input.callAI(
+  const figureSource = [input.rawText, ...Object.values(input.criteriaData ?? {}).map((c) => c?.textInput ?? "")].join("\n");
+  const valuationGuardedCall: AICallerInput = async (system, user, maxTokens, taskClass, hint) => {
+    const answer = await input.callAI(
     valuationUnavailable ? `${system}\nBusiness valuation is unavailable for this run. Do not infer company value, valuation ranges, valuation confidence or ask alignment. Describe missing inputs. Preserve separately stated revenue, fundraising and market facts without converting them into company value.` : system,
-    user, maxTokens, taskClass, hint,
-  );
+      user, maxTokens, taskClass, hint,
+    );
+    // G41: "A$78%" / "A$7 months" lose the stray prefix before anything parses the answer.
+    const given = `${figureSource}\n${user}`;
+    return typeof answer === "string" ? repairFigures(answer, given) : { ...answer, text: repairFigures(answer.text, given) };
+  };
   const cancellation = input.cancellation;
   const callAI = meterCallAI(valuationGuardedCall, budget, { meter, deadline, stage: "criterion", cancellation });
   const callAIChapter = meterCallAI(valuationGuardedCall, budget, { meter, deadline, stage: "chapter", cancellation });
@@ -1323,6 +1334,20 @@ export function criticEvidenceFor(context: ReportContext): string {
   const modules = Object.entries(context.moduleOutputs ?? {}).flatMap(([dim, list]) =>
     itemsFromModuleOutputs(list ?? []).map((m) => `- [${dim}] ${m.id}: ${m.text.slice(0, 500)}`),
   );
+  // G41: chapter owners are told to explain each score from its ledger; the
+  // critic never saw the ledger and called every such sentence invented.
+  const ledgers = DIM_ORDER.flatMap((dim) => {
+    const l = scoreBreakdownFromSub(context.sviAnalysis.subs?.find((s) => s.key === dim), context.sviAnalysis);
+    if (!l) return [];
+    const signals = l.signals.map((s) => `${s.signal} ${s.points >= 0 ? "+" : ""}${s.points} (${s.source})`).join("; ") || "no named signals";
+    return [`- ${dim.toUpperCase()}: base ${l.base}; ${signals}; confidence multiplier ${l.confidenceMultiplier}; adjustment ${l.adjustment}`];
+  });
+  // G41: the phase gate and the rubric anchors are in every writer's prompt too.
+  const phase = context.phaseGate?.currentPhase;
+  const rule = phase ? PHASE_EXIT_RULES[phase] : undefined;
+  const floors = Object.entries(rule?.dimensionFloors ?? {}).map(([dim, floor]) => `${dim.toUpperCase()} ≥ ${floor}`).join(", ");
+  const phaseLine = phase && rule ? `Growth phase: ${GROWTH_PHASE_LABELS[phase].en} (computed by the platform). Exit gate: ${rule.requiredCriteria.join(", ")} at "good" or better${floors ? `; dimension floors ${floors}` : ""}` : "";
+  const rubrics = DIM_ORDER.map((dim) => `- ${dim.toUpperCase()}: p25 ${DIMENSION_OWNERS[dim].rubric.p25} | p50 ${DIMENSION_OWNERS[dim].rubric.p50} | p75 ${DIMENSION_OWNERS[dim].rubric.p75}`);
   const ids = rows.map((r) => `- ${r.evidence_id} — ${r.label}`);
   // G28-A: the computed / knowledge rows with their provenance — the 11:34
   // showcase critic called the trade mark fee "an invented specific" because
@@ -1331,13 +1356,16 @@ export function criticEvidenceFor(context: ReportContext): string {
   const provenance = computedFacts(context).map((f) => `- ${f.evidence_id} — ${f.label}\n  provenance: ${f.provenance}\n  content: ${f.content}`);
   const blocks = [
     `Startup: ${context.startupName}`,
-    `Stage: ${context.sviAnalysis.stageLabel}`,
+    `Stage: ${context.sviAnalysis.stageLabel} (Stage ${context.stage})`,
+    phaseLine,
     `SVI index: ${Math.round(context.sviAnalysis.totalSVI)} (open-ended, base 100)`,
     `## Startup description (founder-submitted)\n${context.rawText.trim()}`,
     criteriaText.length ? `## Founder evidence per criterion (founder-submitted)\n${criteriaText.join("\n\n")}` : "",
     gathered.length ? `## Gathered and computed rows (platform)\n${gathered.join("\n")}` : "",
     provenance.length ? `## Platform knowledge and computed rows — PROVENANCE (a figure in one of these rows is supported by it; never call it fabricated)\n${provenance.join("\n")}` : "",
     criterionScores.length ? `## Per-criterion scores (platform)\n${criterionScores.join("\n")}` : "",
+    ledgers.length ? `## Score ledgers (computed by the platform — how each dimension score was built; a sentence restating one is supported)\n${ledgers.join("\n")}` : "",
+    `## Rubric anchors (platform knowledge — what a p25 / p50 / p75 company looks like; not facts about this startup)\n${rubrics.join("\n")}`,
     modules.length ? `## Deterministic module outputs (platform — the chapter owners cite these by id)\n${modules.join("\n").slice(0, 8000)}` : "",
     ids.length ? `## CITABLE IDS (an [ev:<id>] marker on a sentence points at one of these, or at a module id above)\n${ids.join("\n")}` : "",
   ].filter(Boolean);
@@ -1427,7 +1455,14 @@ function buildReportV2Core(
     const withValuation: ReportV2 = isValuationAvailable(base.valuation) && context.valuationChapter ? { ...base, valuation: context.valuationChapter } : base;
     const chapters = context.dimensionChapters;
     if (!chapters || chapters.size !== 8) return withValuation;
-    const dimensions = DIM_ORDER.map((dim) => chapters.get(dim)!);
+    // G41: the auto-citer and the consistency gates add words AFTER the chapter
+    // builder's trim; one 81-word verdict used to fail the schema and drop all
+    // eight written chapters for the adapter fallback.
+    const dimensions = DIM_ORDER.map((dim) => {
+      const chapter = chapters.get(dim)!;
+      const verdict = trimVerdict(chapter.verdict, VERDICT_WORD_CAPS.chapter);
+      return verdict.trimmed ? { ...chapter, verdict: verdict.text } : chapter;
+    });
     const degraded = dimensions.filter((d) => d.degraded).map((d) => d.dim);
     // G19-S44: executive strengths / gaps from the PIPELINE chapters' criterion
     // cards (by lift, with the evidence source), confidence = mean chapter
@@ -1455,8 +1490,11 @@ function buildReportV2Core(
       quality: { ...base.quality, score: context.qualityScore ?? base.quality.score, groundedShare, degradedSections: degraded, consistencyIssues: report.consistencyIssues },
     };
     const safe = withCriterionResearchCoverage(withCriterionAnalysis(ensureExecutiveStructured(v2), context.criterionResults, context.sectionAudits ?? []));
-    if (isReportV2(safe)) return safe;
-    console.warn("[report-pipeline] ReportV2 projection failed validation — keeping the adapter projection");
+    const checked = reportV2Schema.safeParse(safe);
+    if (checked.success) return safe;
+    // Paths and rule messages only: never report text.
+    const why = checked.error.issues.slice(0, 5).map((i) => `${i.path.join(".") || "(root)"}: ${i.code === "custom" ? i.message : i.code}`).join("; ");
+    console.warn(`[report-pipeline] ReportV2 projection failed validation — keeping the adapter projection (${why})`);
     return base;
   } catch (err) {
     console.warn("[report-pipeline] ReportV2 projection threw:", err instanceof Error ? err.message : String(err));

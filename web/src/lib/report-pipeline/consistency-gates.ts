@@ -71,7 +71,7 @@ export function hasRevenueEvidence(rows: EvidenceRow[]): boolean {
   );
 }
 
-const MONEY = String.raw`(?:A?\$|AUD\s?)\s?\d[\d,.]*(?:\s?(?:k|m|bn|million|thousand)\b)?`;
+const MONEY = String.raw`(?:A?\$|AUD\s?)\s?\d[\d,.]*(?:\s?(?:k|m|bn|million|thousand)(?![A-Za-z0-9_\u00C0-\u024F\u0300-\u036F\u1E00-\u1EFF]))?`;
 /**
  * Only explicit recurring-revenue statements: "A$12,400 MRR", "MRR of A$12k",
  * "ARR: $150,000", "12,400 in monthly recurring revenue". Generic "$8k per

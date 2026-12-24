@@ -247,3 +247,42 @@ describe("isTargetSentence — facts embedded in advice stay claims (review v3.2
     ]) expect(isTargetSentence(t), t).toBe(true);
   });
 });
+
+describe("G41 — Vietnamese citations and cleared critic lines", () => {
+  const row = { id: "row-1", label: "Startup description", text: "CAC A$640 per clinic. Average plan A$230 per clinic per month." };
+
+  it("accepts a correctly cited 'A$N mỗi …' sentence and still flags a wrong amount", () => {
+    expect(findUncitedClaims("CAC hiện là A$640 mỗi clinic [ev:row-1].", ["row-1"], 8, [row])).toEqual([]);
+    expect(findUncitedClaims("CAC hiện là A$690 mỗi clinic [ev:row-1].", ["row-1"], 8, [row])).toHaveLength(1);
+    expect(findUncitedClaims("CAC hiện là A$640 triệu [ev:row-1].", ["row-1"], 8, [row])).toHaveLength(1);
+  });
+
+  it.each([
+    "<one concise finding per line; quote the offending claim>",
+    '"FTV is 50/100, below p25 of 54" — 50 is below p25 54, so supported; no issue.',
+    '"the ledger is not assessed yet" — marked [unevidenced], not flagged.',
+    '"IRI ở mức 50/100, thấp hơn p25 52" — the row states p25 52, so 50 is indeed below; supported.',
+    '"LCO score is 65/100, above the p50 of 62 [ev:x]" — supported.',
+    '"PTD sits below the median" — the wording is qualitative; no unsupported specific found.',
+  ])("drops a line that clears the claim: %s", (line) => {
+    expect(filterCriticFindings([line], "Draft text.").kept).toEqual([]);
+  });
+
+  it.each([
+    '"MRR is A$90,000" — not supported by the evidence.',
+    '"Raised from Blackbird" — the draft says so, but nothing supports it.',
+    '"Payback is 2.8 months" — no issue is raised by the founder about this, and the figure is absent.',
+  ])("keeps a real finding: %s", (line) => {
+    expect(filterCriticFindings([line], "Draft text.").kept).toHaveLength(1);
+  });
+});
+
+describe("G41 — labelled plan lines", () => {
+  it("a 'Next steps' line with only day counts is a plan; a fact or figure in it is still a claim", () => {
+    expect(isPrescriptiveClaim("**Next steps:** define one activation event, then add NPS and CSAT surveys at onboarding, 30 days and renewal.")).toBe(true);
+    expect(isPrescriptiveClaim("**Bước tiếp theo cụ thể:** trong 60 ngày, tạo cohort theo tháng, gồm churn và NPS sau 30 ngày.")).toBe(true);
+    expect(isPrescriptiveClaim("**Next steps:** protect the A$90,000 MRR within 30 days.")).toBe(false);
+    expect(isPrescriptiveClaim("**Next steps:** churn was 4 in the last 30 days, fix it.")).toBe(false);
+    expect(isPrescriptiveClaim("Next steps have cut churn 30 points.")).toBe(false);
+  });
+});

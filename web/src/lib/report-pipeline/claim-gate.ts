@@ -131,6 +131,8 @@ export function expandShortCitations(text: string, allowedIds: Iterable<string>)
  * dispatcher renders qualifies; a sentence that merely recommends something
  * is still checked for the facts it carries.
  */
+const PLAN_LABEL_RE = /^\s*(?:[-*]\s*|\d+\.\s*)?\*\*(?:(?:specific |concrete )?next (?:steps?|actions?)|bước (?:tiếp theo|hành động)(?: cụ thể)?|hành động cụ thể)\s*:?\s*\*\*/iu;
+const PLAN_FIGURE_RE = /\$\s?\d|\d\s?%|\d(?:\.\d+)?\s?[x×](?![\p{L}\p{N}])|\d{1,3},\d{3}/iu;
 export const PRESCRIPTIVE_LINE_RE = /^\s*(?:[-*]\s*|\d+\.\s*)?\[(?:\d+\s?d|this_week|30d|60d|90d)\]/i;
 
 /**
@@ -214,6 +216,9 @@ export function isTargetSentence(claim: string): boolean {
 
 export function isPrescriptiveClaim(claim: string): boolean {
   if (PRESCRIPTIVE_LINE_RE.test(claim)) return true;
+  // G41: a line labelled "Next steps:" / "Bước tiếp theo:" is a plan; it stays
+  // a claim as soon as it carries money, a percentage or a multiple.
+  if (PLAN_LABEL_RE.test(claim) && !PLAN_FIGURE_RE.test(claim) && !FACT_INDICATOR_RE.test(claim)) return true;
   const label = WINDOW_LABEL_RE.exec(claim);
   if (label) {
     const rest = claim.slice(label[0].length).replace(EV_MARKER_RE, " ");

@@ -138,6 +138,7 @@ vi.mock("./agent-dispatcher", () => ({
   WAVE_1: H.WAVE_1,
   WAVE_2: H.WAVE_2,
   WAVE_3: H.WAVE_3,
+  VERDICT_WORD_CAPS: { chapter: 80, card: 60, criterionCard: 80 },
   buildEvidenceCatalogue: vi.fn(() => []),
   buildEvidenceRows: vi.fn((context: ReportContext) => {
     context.evidenceRows = context.evidenceRows ?? [];
@@ -1365,6 +1366,17 @@ describe("orchestrateReport() — W4 dimension chapters", () => {
     expect(report.reportV2?.dimensions.map((d) => d.dim)).toEqual([...DIMS]);
     expect(report.reportV2?.quality.degradedSections).toEqual([]);
     expect(typeof report.llmCalls).toBe("number");
+  });
+
+  it("G41: one chapter verdict past 80 words is trimmed, not a reason to drop all 8 written chapters", async () => {
+    const demo = demoReportV2();
+    const long = `${Array.from({ length: 50 }, (_, i) => `word${i}`).join(" ")}. ${Array.from({ length: 50 }, (_, i) => `${i === 0 ? "More" : "more"}${i}`).join(" ")}.`;
+    H.chapterFactory = (dim) => ({ ...demo.dimensions.find((d) => d.dim === dim)!, ...(dim === "cgh" ? { verdict: long } : {}) });
+    const report = await orchestrateReport(baseInput());
+    expect(report.reportV2?.source).toBe("pipeline");
+    const verdict = report.reportV2!.dimensions.find((d) => d.dim === "cgh")!.verdict;
+    expect(verdict).toMatch(/word49\.$/);
+    expect(verdict).not.toContain("More0");
   });
 
   it("keeps the adapter projection (source=adapter) when the pipeline chapters fail schema validation — never a failed report", async () => {

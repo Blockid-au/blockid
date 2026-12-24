@@ -251,7 +251,7 @@ function scaleOf(word: string | null | undefined): number | null {
 /** Every numeric literal in the text, with the scale word written right after it. */
 export function numbersIn(text: string): Array<{ n: number; scale: number | null; literal: string }> {
   const out: Array<{ n: number; scale: number | null; literal: string }> = [];
-  const re = /(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s*(trillion|billions?|millions?|thousand|bn|mn|mil|tn|[kmbt])(?![a-z]))?/gi;
+  const re = /(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s*(trillion|billions?|millions?|thousand|bn|mn|mil|tn|[kmbt])(?![\p{L}\p{M}]))?/giu;
   for (const m of text.matchAll(re)) {
     const literal = `${m[1]}${m[2] ?? ""}`;
     const n = Number(literal.replace(/,/g, ""));

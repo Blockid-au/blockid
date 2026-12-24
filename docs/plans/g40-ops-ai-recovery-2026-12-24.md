@@ -55,4 +55,25 @@ Còn yếu: Hy4-flash tiếng Việt chỉ đạt dẫn chứng 0,69 (tiếng An
 
 **Khi rollback:** bản trước G40 không biết Hy4-flash trong sổ chi phí, nên từ chối các báo cáo đang làm dở đã dùng model này ("ledger integrity mismatch"). Các báo cáo đó chỉ chạy tiếp được sau khi đưa bản G40 trở lại.
 
-**Còn mở:** dẫn chứng tiếng Việt 0,69 so với KPI 0,85; founder chạy `claude auth login` trước 21/01/2027 06:38 UTC.
+**Còn mở:** dẫn chứng tiếng Việt (xem §5); founder chạy `claude auth login` trước 21/01/2027 06:38 UTC.
+
+## 5. G41 — Dẫn chứng tiếng Việt và số tiền sai kiểu (24/12/2026)
+
+**Đính chính §3:** con số 0,69 của golden set phần lớn không phải lỗi model. Bộ chấm đòi dẫn chứng cả ở câu "Không có bằng chứng về…"; 57/57 điểm mạnh tiếng Việt đều có dẫn chứng. Ba báo cáo thử ở §3 chạy với hạn 240 giây; lượt tiếng Việt vì vậy thiếu 7 mục. Production dùng 420 giây, không bị thiếu.
+
+| Lỗi | Sửa |
+|---|---|
+| "A$640 mỗi" bị đọc thành 640 triệu, câu dẫn chứng đúng bị trừ | Ranh giới từ theo Unicode; đọc được triệu / tỷ / nghìn, "2,1%", "A$1.200" |
+| Một kết luận chương > 80 từ (do gắn dẫn chứng sau khi cắt) làm rơi cả 8 chương AI về bản dự phòng | Cắt lại trước khi kiểm cấu trúc; log ghi rõ trường lỗi |
+| Hy4-flash đôi khi viết "A$78%", "A$7 months", "A$40$ clinics" | `figure-repair.ts` sửa mọi câu trả lời AI; chỉ bỏ ký hiệu, không đổi chữ số |
+| Bộ phản biện không được xem bảng cộng điểm, cổng giai đoạn, mốc rubric, band biên lợi nhuận / ESOP, s 180–184 mà người viết được cho | Đưa vào phần bằng chứng của bộ phản biện |
+| Dòng "supported" / "none" của bộ phản biện bị tính là lỗi | Lọc bỏ |
+
+**Đo với cấu hình production, startup hư cấu (groundedShare trung bình):**
+
+| | Trước | Sau |
+|---|---|---|
+| Tiếng Việt | 0,50 (2 lượt) | 0,77 (8 lượt, 0,64–0,91) |
+| Tiếng Anh | 0,59 (1 lượt) | 0,70 (5 lượt, 0,55–0,82) |
+
+KPI 0,85 **chưa đạt**. Phần còn lại chủ yếu là câu chữ quá đà của model ("nền tảng tốt", "lợi thế lớn"). 6/22 mục mỗi báo cáo chưa được bộ phản biện đọc (giới hạn 16).
