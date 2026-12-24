@@ -47,3 +47,12 @@ Còn yếu: Hy4-flash tiếng Việt chỉ đạt dẫn chứng 0,69 (tiếng An
 | Dẫn chứng trong bài | 181 | 389 |
 | Lỗi nhất quán | 7 | 2 |
 
+## 4. Kết quả đưa lên live (24/12/2026)
+
+- `bd3032b08` — toàn bộ G40; `10474b7cb` — sửa nút nhận lời mời. Cả hai qua 10/10 cổng deploy, bản sau đã mark-good.
+- Kiểm tra sau deploy: 28/28 (sửa script cũ: `/for/advisor` chuyển hướng sang `/solutions/advisor` là đúng thiết kế từ 10/09).
+- Live QA đầy đủ trên `10474b7cb`: 309 đạt, 0 lỗi, 15 bỏ qua. Trên `bd3032b08` có 4 lỗi ở luồng thành viên: bấm "Accept invitation" trước khi React hydrate thì cú bấm bị mất. Nút giờ chỉ bật sau khi hydrate.
+
+**Khi rollback:** bản trước G40 không biết Hy4-flash trong sổ chi phí, nên từ chối các báo cáo đang làm dở đã dùng model này ("ledger integrity mismatch"). Các báo cáo đó chỉ chạy tiếp được sau khi đưa bản G40 trở lại.
+
+**Còn mở:** dẫn chứng tiếng Việt 0,69 so với KPI 0,85; founder chạy `claude auth login` trước 21/01/2027 06:38 UTC.

@@ -2089,6 +2089,7 @@ Plan + số đo: [g40-ops-ai-recovery-2026-12-24.md](g40-ops-ai-recovery-2026-12
 - **D42:** token Claude CLI gia hạn khi còn ≤ 95 phút (khoảng 3 lần thử trước khi hết hạn); cảnh báo 5 ngày trước khi phiên đăng nhập (~28 ngày) kết thúc.
 - **D43:** gỡ Telegram; email là kênh cảnh báo duy nhất.
 - **D44 (sửa G37 D34):** Hy4-flash dẫn đầu chương báo cáo và tóm tắt CEO; DeepInfra đứng trước free tier cho phân loại. Báo cáo khách hàng vẫn chỉ dùng DeepInfra.
+- **Live:** `10474b7cb`, live QA 309/0 (15 bỏ qua). Lưu ý rollback và việc còn mở: plan §4.
 
 ## 13. Quality gates và định nghĩa ready for sale
 
