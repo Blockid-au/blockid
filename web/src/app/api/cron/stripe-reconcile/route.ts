@@ -20,7 +20,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { getStripe, isStripeConfigured } from "@/lib/stripe";
 import { grantCredits, PLAN_CREDITS } from "@/lib/credits";
-import { sendTelegram } from "@/lib/telegram";
+import { sendOpsAlert } from "@/lib/ops-alert";
 import { FOUNDING_PROMO_END } from "@/lib/founding-promo";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 
@@ -189,8 +189,8 @@ export async function GET(request: Request) {
     const text =
       `🚨 Stripe reconcile: ${misses.length} missed webhook(s) in last ${LOOKBACK_HOURS}h\n` +
       summary;
-    sendTelegram(text).catch((err) =>
-      console.error("[stripe-reconcile] telegram alert failed", err),
+    sendOpsAlert(text).catch((err) =>
+      console.error("[stripe-reconcile] ops alert failed", err),
     );
     console.warn("[stripe-reconcile]", text);
   }

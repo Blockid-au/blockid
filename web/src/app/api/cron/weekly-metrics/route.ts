@@ -2,7 +2,7 @@
 //
 // W7b: rolls up the last 7d of trial and revenue activity plus 30d MRR/ARR
 // and per-segment churn, appends a snapshot line to
-// web/content/reports/pricing-metrics-YYYY-WW.jsonl and pings Telegram.
+// web/content/reports/pricing-metrics-YYYY-WW.jsonl and e-mails a summary to ops.
 //
 // Auth: x-cron-secret or Authorization Bearer. Schedule: Mondays 08:00 UTC.
 
@@ -11,7 +11,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { runtimeReportsPath } from "@/lib/runtime-paths";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
-import { sendTelegram } from "@/lib/telegram";
+import { sendOpsAlert } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 
 export const dynamic = "force-dynamic";
@@ -140,7 +140,7 @@ export async function GET(request: Request) {
   }
 
   // -------------------------------------------------------------------------
-  // Telegram summary
+  // ops alert summary
   // -------------------------------------------------------------------------
   const audFmt = (cents: number) =>
     `A$${(cents / 100).toLocaleString("en-AU", { maximumFractionDigits: 0 })}`;
@@ -149,7 +149,7 @@ export async function GET(request: Request) {
     `Trials: ${trialStartsN} started · ${trialConversionsN} converted (${snapshot.trial_conversion_rate_pct}%)\n` +
     `MRR (30d): ${audFmt(mrrCents)} · ARR: ${audFmt(arrCents)}\n` +
     `Churn (7d): ${totalChurn} across ${Object.keys(churnBySegment).length} segments`;
-  sendTelegram(summary).catch(() => {});
+  sendOpsAlert(summary).catch(() => {});
 
   return NextResponse.json({ ok: true, snapshot, report_path: reportPath });
 }

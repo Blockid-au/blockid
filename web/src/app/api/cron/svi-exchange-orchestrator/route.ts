@@ -7,12 +7,12 @@
 //   1. Load svi-exchange-tasks.json
 //   2. Pick the highest-priority task to advance (picker logic per goal doc)
 //   3. Advance ONE stage (research → plan → code → deploy)
-//   4. Write state back; log the action; ping Telegram on completion or escalation
+//   4. Write state back; log the action; escalations go to the escalation log
 //
 // This route does NOT execute the code itself — it records what NEEDS doing,
 // stages the artifacts in .claude/research/ + .claude/plans/, and only marks
 // the deploy stage as done after a successful deploy event lands. The actual
-// coding work lives in the agent (Claude on the Telegram side) but the
+// coding work lives in the agent (a Claude session) but the
 // orchestrator structures the queue + reports so the next prompt has a
 // clear next action.
 
@@ -97,19 +97,6 @@ function pickTask(queue: Queue): Task | null {
   return candidates[0] ?? null;
 }
 
-async function telegramAlert(text: string): Promise<void> {
-  const bot = process.env.TELEGRAM_BOT_TOKEN;
-  const chat = process.env.TELEGRAM_CHAT_ID;
-  if (!bot || !chat) return;
-  try {
-    await fetch(`https://api.telegram.org/bot${bot}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ chat_id: chat, text, parse_mode: "Markdown" }).toString(),
-    });
-  } catch { /* never block on Telegram */ }
-}
-
 interface CycleResult {
   picked: { id: string; title: string; stage: string } | null;
   action: string;
@@ -177,7 +164,6 @@ async function runCycle(): Promise<CycleResult> {
         picked.deployed = true;
         picked.status = "done";
         action = "marked_deployed";
-        await telegramAlert(`✅ SVI Exchange task done · *${picked.id}* ${picked.title} · phase ${picked.phase}`);
         break;
       }
       case "done":

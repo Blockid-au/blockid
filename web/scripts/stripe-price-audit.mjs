@@ -25,7 +25,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { argv, exit } from "node:process";
 import { fileURLToPath } from "node:url";
-import { envVal, sendTelegram, WEB_DIR, writeJsonAtomic } from "./lib/ops-env.mjs";
+import { envVal, sendOpsAlert, WEB_DIR, writeJsonAtomic } from "./lib/ops-env.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CATALOGUE = path.join(HERE, "..", "src", "config", "pricing", "stripe-price-catalogue.json");
@@ -164,7 +164,7 @@ if (isMain) {
         ...(result.missing ?? []).map((r) => `• ${r.env_var}: not set`),
         result.reason ? `• ${result.reason}` : "",
       ].filter(Boolean);
-      await sendTelegram(lines.join("\n"), { dryRun: false });
+      await sendOpsAlert(lines.join("\n"), { dryRun: false });
     }
   }
   exit(result.ok ? 0 : 1);

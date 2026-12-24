@@ -1,6 +1,6 @@
 // GET /api/cron/feedback-digest — T_FEEDBACK_0001
 //
-// Weekly Telegram digest of feedback submissions:
+// Weekly ops alert digest of feedback submissions:
 // count, avg AI score, total credits awarded in the last 7 days.
 //
 // Auth: Bearer CRON_SECRET
@@ -8,7 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 
 export const dynamic = "force-dynamic";
@@ -87,7 +87,7 @@ export async function GET(request: Request) {
     `💰 *Credits Awarded:* ${totalCredits}\n` +
     (catLines ? `\n*By Category:*\n${catLines}` : "");
 
-  const sent = await sendTelegram(message);
+  const sent = await sendOpsAlert(message);
 
   return NextResponse.json({
     ok: true,

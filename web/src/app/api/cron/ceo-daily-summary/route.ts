@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 import * as fs from "fs";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { callAIForUpgrade, getAIBudgetStatus } from "@/lib/ai-client";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { sendEmail } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { GROWTH_PHASES, getPhaseProgress } from "@/lib/startup-growth-phases";
@@ -208,7 +208,7 @@ Current focus: Auto-upgrade + self-healing + daily deploy pipeline`,
 
   // ── Telegram summary ─────────────────────────────────────────────
   const statusEmoji = overallStatus === "GREEN" ? "🟢" : overallStatus === "YELLOW" ? "🟡" : "🔴";
-  await sendTelegram(
+  await sendOpsAlert(
     `${statusEmoji} *CEO Daily Summary — ${today}*\n\n` +
     `*Agents:* 🟢${greenCount} 🟡${yellowCount} 🔴${redCount} ❓${missingCount}\n` +
     `*Deploys:* ${deploys.length} | *Users:* ${platformMetrics.users}\n` +

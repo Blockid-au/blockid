@@ -2,7 +2,7 @@
 //
 // Wave 27A — anonymous investor lead-capture on a shared TBR. Rate-limited
 // to 3 submissions per IP per 24h. On success, notifies the founder via
-// Telegram + email + founder_notifications feed.
+// ops alert + email + founder_notifications feed.
 //
 // Body: {
 //   investor_name?: string; investor_email: string;
@@ -14,7 +14,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { sendEmail } from "@/lib/email";
 import { insertNotification, ownerFromShareToken } from "@/lib/notifications";
 import { sendStep1 } from "@/lib/investor-drips/send";
@@ -129,7 +129,7 @@ async function POST_handler(
   const leadId = (inserted as { id: number }).id;
 
   // Fire-and-forget notifications. Never await in the response path beyond
-  // what's needed for correctness — Telegram/SMTP latency should not block
+  // what's needed for correctness — ops alert/SMTP latency should not block
   // the investor's UX.
   void notifyFounder({
     request,
@@ -184,7 +184,7 @@ async function notifyFounder(args: NotifyArgs): Promise<void> {
     ready_to_talk: "Ready to talk",
   };
 
-  // Telegram — reuses the existing helper (web/src/lib/telegram.ts).
+  // ops alert — reuses the existing helper (web/src/lib/ops-alert.ts).
   try {
     const lines = [
       `*New investor lead on your BlockID report*`,
@@ -197,9 +197,9 @@ async function notifyFounder(args: NotifyArgs): Promise<void> {
     if (lead.role) lines.push(`*Role:* ${mdEscape(lead.role)}`);
     if (lead.country) lines.push(`*Country:* ${mdEscape(lead.country)}`);
     if (lead.message) lines.push(``, mdEscape(lead.message).slice(0, 800));
-    await sendTelegram(lines.join("\n"));
+    await sendOpsAlert(lines.join("\n"));
   } catch (err) {
-    console.warn("[tbr-lead] telegram failed:", err);
+    console.warn("[tbr-lead] ops alert failed:", err);
   }
 
   // Email — best-effort; sendEmail already handles missing SMTP + Resend.

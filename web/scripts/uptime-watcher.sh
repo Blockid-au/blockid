@@ -9,7 +9,7 @@
 #   5 fails  → automatic rollback via deploy-live.sh --rollback
 #
 # State (consecutive failure counter) lives in /tmp/blockid-uptime-state.
-# Telegram alerts are throttled so the same incident only pages once.
+# E-mail alerts are throttled so the same incident only pages once.
 #
 # Cron entry (install with crontab -e):
 #   * * * * * bash /home/dovanlong/blockid.au/web/scripts/uptime-watcher.sh
@@ -26,9 +26,10 @@ LOG="/tmp/uptime-${URL_SLUG}.log"
 PID_FILE="/tmp/blockid-production.pid"
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Read CRON_SECRET + TELEGRAM creds from .env (we only need TELEGRAM here)
-TG_BOT="${TELEGRAM_BOT_TOKEN:-$(grep "^TELEGRAM_BOT_TOKEN=" "$DEPLOY_DIR/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"')}"
-TG_CHAT="${TELEGRAM_CHAT_ID:-$(grep "^TELEGRAM_CHAT_ID=" "$DEPLOY_DIR/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"')}"
+# Ops alert e-mail helper (ops_alert). Same checkout as this script.
+OPS_REPO_ROOT="$(cd "$DEPLOY_DIR/.." && pwd)"
+# shellcheck source=../../scripts/lib/ops-alert.sh
+source "$OPS_REPO_ROOT/scripts/lib/ops-alert.sh"
 
 now() { date -u '+%Y-%m-%dT%H:%M:%SZ'; }
 log() { echo "$(now) $*" >> "$LOG"; }
@@ -80,11 +81,8 @@ if [ "$CODE" = "200" ]; then
 {"consecutive_fails":0,"last_alert_ts":$NOW_TS,"last_action":"recovered"}
 EOF
     # Optional recovery ping (only if we previously alerted)
-    if [ "$LAST_ACTION" != "none" ] && [ "$LAST_ACTION" != "recovered" ] && [ -n "$TG_BOT" ] && [ -n "$TG_CHAT" ]; then
-      curl -s "https://api.telegram.org/bot${TG_BOT}/sendMessage" \
-        -d "chat_id=$TG_CHAT" \
-        -d "text=✅ blockid.au RECOVERED · last action: $LAST_ACTION" \
-        > /dev/null 2>&1
+    if [ "$LAST_ACTION" != "none" ] && [ "$LAST_ACTION" != "recovered" ]; then
+      ops_alert "✅ blockid.au RECOVERED" "Last action: $LAST_ACTION" P2
     fi
   fi
   exit 0
@@ -137,21 +135,15 @@ elif [ "$FAILS" -ge 5 ] && [ "$LAST_ACTION" != "rollback_attempted" ]; then
   fi
 fi
 
-# Throttle Telegram so the same incident only pages once per 15 min
+# Throttle alerts so the same incident only pages once per 15 min
 COOLDOWN=$((15 * 60))
-if [ "$ALERT_NOW" = true ] && [ -n "$TG_BOT" ] && [ -n "$TG_CHAT" ] && [ "$((NOW_TS - LAST_ALERT))" -gt $COOLDOWN ]; then
-  MSG="🔴 *blockid.au DOWN*
-Consecutive fails: $FAILS
+if [ "$ALERT_NOW" = true ] && [ "$((NOW_TS - LAST_ALERT))" -gt $COOLDOWN ]; then
+  ops_alert "🔴 blockid.au DOWN" "Consecutive fails: $FAILS
 HTTP: $CODE
-Action: \`$ACTION\`
-Time: $(now)"
-  curl -s "https://api.telegram.org/bot${TG_BOT}/sendMessage" \
-    -d "chat_id=$TG_CHAT" \
-    -d "text=$MSG" \
-    -d "parse_mode=Markdown" \
-    > /dev/null 2>&1
+Action: $ACTION
+URL: $URL" P0
   LAST_ALERT=$NOW_TS
-  log "Telegram alert sent (action=$ACTION)"
+  log "Alert e-mailed (action=$ACTION)"
 fi
 
 # Persist state

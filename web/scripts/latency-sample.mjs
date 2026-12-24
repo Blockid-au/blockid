@@ -2,7 +2,7 @@
 // G15-R2 — per-route-class latency + 5xx sampler over the nginx access log.
 //
 //   node scripts/latency-sample.mjs             # cron: every 10 min
-//   node scripts/latency-sample.mjs --dry-run   # parse + print, write nothing, no Telegram
+//   node scripts/latency-sample.mjs --dry-run   # parse + print, write nothing, no alert
 //   node scripts/latency-sample.mjs --log /var/log/nginx/access.log --window 10 --json
 //
 // Reads the tail of /var/log/nginx/access.log (www-data:adm 0640 — the app
@@ -13,14 +13,14 @@
 // `blockid_timing` log_format ($request_time appended) — until nginx is
 // switched they are null and only the error rate is tracked.
 //
-// Alert: Telegram after 3 consecutive windows over target (SLO in
+// Alert: e-mail after 3 consecutive windows over target (SLO in
 // lib/latency-core.mjs, mirrored in docs/ops/slo.md), state in
 // content/reports/latency-state.json. Lock: /tmp/blockid-latency-sample.lock.
 
 import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { acquireLock, appendJsonl, readJson, sendTelegram, WEB_DIR, writeJsonAtomic } from "./lib/ops-env.mjs";
+import { acquireLock, appendJsonl, readJson, sendOpsAlert, WEB_DIR, writeJsonAtomic } from "./lib/ops-env.mjs";
 import { emptyState, evaluate, formatAlert, sampleWindow, toReportRow, WINDOW_MIN } from "./lib/latency-core.mjs";
 
 const DEFAULT_LOG = "/var/log/nginx/access.log";
@@ -99,13 +99,13 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const sample = sampleWindow(lines, now, args.windowMin);
     const prevState = readJson(STATE, emptyState());
     const { state, alerts } = evaluate(prevState, sample);
-    const summary = { ...toReportRow(sample), dry_run: args.dryRun, requests: sample.requests, alerts, telegram: null };
+    const summary = { ...toReportRow(sample), dry_run: args.dryRun, requests: sample.requests, alerts, delivery: null };
 
     if (!args.dryRun) {
       appendJsonl(REPORT, toReportRow(sample));
       writeJsonAtomic(STATE, state);
     }
-    if (alerts.length > 0) summary.telegram = await (deps.sendTelegram ?? sendTelegram)(formatAlert(alerts, sample), { dryRun: args.dryRun });
+    if (alerts.length > 0) summary.delivery = await (deps.sendOpsAlert ?? sendOpsAlert)(formatAlert(alerts, sample), { dryRun: args.dryRun });
 
     if (args.json) log(JSON.stringify(summary));
     else {
@@ -114,7 +114,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
         log(`  ${name.padEnd(10)} n=${String(c.n).padStart(5)}  p50=${c.p50_ms ?? "—"}  p95=${c.p95_ms ?? "—"}  5xx=${c.err_rate_5xx === null ? "—" : `${(c.err_rate_5xx * 100).toFixed(2)}%`}`);
       }
       for (const a of alerts) log(`  ALERT ${a.kind} ${a.key}${a.windows ? ` (${a.windows} windows)` : ""}`);
-      if (summary.telegram) log(`  telegram: ${summary.telegram.sent ? "sent" : `not sent (${summary.telegram.reason})`}`);
+      if (summary.delivery) log(`  alert e-mail: ${summary.delivery.sent ? "sent" : `not sent (${summary.delivery.reason})`}`);
     }
     return summary;
   } finally {

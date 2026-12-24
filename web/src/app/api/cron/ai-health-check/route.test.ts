@@ -18,7 +18,7 @@ vi.mock("@/lib/ai-client", () => ({
   get FREE_MODELS_CONFIG() { return `${mocks.dir}/ai-free-models.json`; },
 }));
 vi.mock("@/lib/security/cron-auth", () => ({ isCronAuthorised: () => true }));
-vi.mock("@/lib/telegram", () => ({ sendTelegram: vi.fn(async () => true), mdEscape: (s: string) => s }));
+vi.mock("@/lib/ops-alert", () => ({ sendOpsAlert: vi.fn(async () => true), mdEscape: (s: string) => s }));
 vi.mock("@/lib/ai/provider-status", () => ({ probeProviders: vi.fn(async () => null) }));
 vi.mock("@/lib/ai/report-price-policy-alert", () => ({
   maybeAlertReportPricePolicyExpiry: vi.fn(async () => ({ expiresAt: "2026-11-22T00:00:00Z", daysLeft: 30, warn: false, alerted: false })),

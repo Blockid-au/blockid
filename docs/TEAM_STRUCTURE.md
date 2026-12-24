@@ -4,7 +4,7 @@
 > Roster source of truth: `web/content/team-roster.json` (11 active C-Level agents)
 > Operating model: **1 human founder + autonomous agent fleet** (no employees yet; ESOP pool 12% reserved for first hires — see [`../ESOP_DESIGN.md`](../ESOP_DESIGN.md)).
 
-BlockID.au runs as an **AI-augmented solo-founder organization**. Aus Dvl (founder, admin@blockid.au) is the sole human; every C-Level role is played by a specialised AI agent that runs its own research/build/report cron and reports to a CEO orchestrator agent. The founder reviews via Telegram + `/dashboard/admin` and gives strategic approvals; the fleet executes.
+BlockID.au runs as an **AI-augmented solo-founder organization**. Aus Dvl (founder, admin@blockid.au) is the sole human; every C-Level role is played by a specialised AI agent that runs its own research/build/report cron and reports to a CEO orchestrator agent. The founder reviews via e-mail + `/dashboard/admin` and gives strategic approvals; the fleet executes.
 
 **Key implication:** headcount planning, salary benchmarks and ESOP-grant flows in `docs/TEAM_STRUCTURE.md` and the CHRO agent describe **future** hires. Today the company runs on cron loops, not people.
 
@@ -14,7 +14,7 @@ BlockID.au runs as an **AI-augmented solo-founder organization**. Aus Dvl (found
 
 ```mermaid
 graph TD
-  Founder(["👤 Founder<br/>Aus Dvl<br/>Telegram + dashboards"])
+  Founder(["👤 Founder<br/>Aus Dvl<br/>E-mail + dashboards"])
   CEO["🎯 CEO Orchestrator<br/>ceo-orchestrator.ts<br/>routes strategic asks, owns roadmap"]
 
   Founder <-->|approvals · goals| CEO
@@ -64,7 +64,7 @@ graph TD
 | **R&D** | Tooling, experiments, evidence vault, AI providers | `lib/rnd-input.ts`, evidence-vault, AI client config | CEO |
 | **IR** | Investor relations, accelerator deadlines | `/dashboard/accelerator` (v2.4), data room readiness | CEO |
 | **QA** | Daily healthcheck, unit tests | `api/cron/agent-healthcheck`, vitest suite (109 tests) | COO |
-| **Guardian** | Production monitor + auto-fix + Telegram alerts | `api/cron/agent-guardian` (10-min cron, 2h fail window) | CISO |
+| **Guardian** | Production monitor + auto-fix + e-mail alerts | `api/cron/agent-guardian` (10-min cron, 2h fail window) | CISO |
 
 ---
 
@@ -93,7 +93,7 @@ graph TD
 | Blockchain sync | `api/cron/blockchain-sync` | every 15 min | Skips log if no pending transaction (noop:true) |
 | Auto-deploy | `api/cron/agent-deploy` | 12/14/16/18 UTC | Picks up shipped commits, runs bare-metal `web/scripts/deploy-live.sh` (9 gates) |
 | Watchdog | `web/scripts/watchdog.sh` | every 2 min | Restarts Next standalone server if `/data/releases/<id>/server.js` dies |
-| Uptime 24/7 guardian | `scripts/cron/uptime-24x7-guardian.sh` | every 2 min | External uptime probe + Telegram alert |
+| Uptime 24/7 guardian | `scripts/cron/uptime-24x7-guardian.sh` | every 2 min | External uptime probe + e-mail alert |
 | AI-token guardian | `web/scripts/ai-token-guardian.sh` | every 30 min | Rotates / auto-discovers free model providers on rate-limit |
 | Nightly self-upgrade | `web/scripts/self-upgrade-agent.sh` | 18:30 UTC | Auto-upgrade → check → fix → deploy → verify → report |
 
@@ -119,7 +119,7 @@ Reseller channel also runs these support crons:
 
 ## Founder Workflow
 
-1. **Telegram chat** for strategic input → CEO orchestrator routes to the relevant C-Level agent
+1. **Claude Code session** for strategic input → CEO orchestrator routes to the relevant C-Level agent
 2. **Dashboards** at `blockid.au/dashboard/admin` for live KPI + drill-downs (v2.6)
 3. **Roadmap + Architecture + Team** — goal tables in `/ROADMAP.md`, every plan merged into `docs/plans/SOURCE-OF-TRUTH.md`, living architecture in `web/content/reports/architecture.md`, docs index `docs/README.md`
 4. **Pricing** in `web/src/config/pricing/plans.csv` (→ `plans.generated.ts`; figures owned by `docs/ops/pricing-truth.md`); **credit costs, SVI weights and feature flags** hot-swap via `/admin/config` (`platform_config`)

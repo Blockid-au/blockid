@@ -1,5 +1,5 @@
 // Colocated tests for the off-site backup alert policy (G15-R3.2): the
-// once-per-24 h Telegram debounce and the founder-action row fields that
+// once-per-24 h alert debounce and the founder-action row fields that
 // /api/status.backups.offsite_status reads.
 
 import { describe, expect, it } from "vitest";

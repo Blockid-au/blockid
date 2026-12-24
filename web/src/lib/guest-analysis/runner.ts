@@ -725,8 +725,8 @@ async function runGuestFullOrder(
       { id: args.guestAnalysisId, analysisId: handoff.analysisId, msg: linkErr },
     );
     try {
-      const { sendTelegram } = await import("@/lib/telegram");
-      await sendTelegram(
+      const { sendOpsAlert } = await import("@/lib/ops-alert");
+      await sendOpsAlert(
         `⚠️ [P2] Guest Full order link write failed\nGuest order ${args.guestAnalysisId} was handed to analysis ${handoff.analysisId} (the report is still written and e-mailed) but report_data was not saved: ${linkErr.slice(0, 200)}\nAction: set report_data.fullReport.analysisId on the row so the order settles.`,
       );
     } catch {

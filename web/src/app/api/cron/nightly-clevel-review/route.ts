@@ -64,8 +64,6 @@ export async function GET(req: Request) {
         // subscription token (~/.claude/.credentials.json via HOME) first and
         // falls back to stub mode; pass the key through only when present.
         ...(process.env.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY } : {}),
-        TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN ?? "",
-        TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID ?? "",
       },
     });
     child.unref();

@@ -37,9 +37,9 @@ vi.mock("@/lib/supabase", () => ({
   getSupabaseAdmin: () => ({ from: fromMock }),
 }));
 
-// Mock Telegram — fire-and-forget, never throw
-vi.mock("@/lib/telegram", () => ({
-  sendTelegram: vi.fn().mockResolvedValue(true),
+// Mock ops alert — fire-and-forget, never throw
+vi.mock("@/lib/ops-alert", () => ({
+  sendOpsAlert: vi.fn().mockResolvedValue(true),
   mdEscape: (s: string) => s,
 }));
 

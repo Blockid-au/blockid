@@ -108,4 +108,4 @@ and the `evaluation_result` JSON on `prompt_versions` records what missed.
 When it fails outright — `shouldDemote()`: a hard-fail, hallucination
 > 5 %, accuracy < 50 % or grounded share < 60 % — the cron calls
 `demoteCanary()` (status → `rolled_back`, `demoted_reason` stored) and posts
-a Telegram ops note; prod is never touched (S-R5, spec §C.10).
+an ops alert e-mail; prod is never touched (S-R5, spec §C.10).

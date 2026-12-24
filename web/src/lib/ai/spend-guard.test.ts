@@ -19,9 +19,9 @@ const fsMock = vi.hoisted(() => {
 });
 vi.mock("fs", () => ({ default: fsMock, readFileSync: fsMock.readFileSync, writeFileSync: fsMock.writeFileSync, appendFileSync: fsMock.appendFileSync }));
 
-const notif = vi.hoisted(() => ({ insert: vi.fn(async () => true), telegram: vi.fn(async () => true) }));
+const notif = vi.hoisted(() => ({ insert: vi.fn(async () => true), opsAlert: vi.fn(async () => true) }));
 vi.mock("@/lib/notifications", () => ({ insertNotification: notif.insert }));
-vi.mock("@/lib/telegram", () => ({ sendTelegram: notif.telegram }));
+vi.mock("@/lib/ops-alert", () => ({ sendOpsAlert: notif.opsAlert }));
 vi.mock("@/lib/supabase", () => ({
   getSupabaseAdmin: () => ({
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: "founder-1" } }) }) }) }),
@@ -51,7 +51,7 @@ beforeEach(() => {
   fsMock.files.clear();
   _resetSpendGuardForTests();
   notif.insert.mockClear();
-  notif.telegram.mockClear();
+  notif.opsAlert.mockClear();
   delete process.env.AI_DAILY_SPEND_CAP_AUD;
   delete process.env.OPENROUTER_MIN_CREDIT_USD;
   delete process.env.AI_USD_AUD_RATE;
@@ -155,7 +155,7 @@ describe("cap", () => {
 });
 
 describe("notifyCapReached — once per day", () => {
-  it("writes ONE ai_capacity notification to the founder + one Telegram line, then stays quiet for the day", async () => {
+  it("writes ONE ai_capacity notification to the founder + one ops alert line, then stays quiet for the day", async () => {
     recordPaidSpend("claude-apikey", 40, DAY1);
     expect(await notifyCapReached("daily_cap", { provider: "claude-apikey" }, DAY1)).toBe(true);
     expect(notif.insert).toHaveBeenCalledTimes(1);
@@ -165,12 +165,12 @@ describe("notifyCapReached — once per day", () => {
     expect(args.dedupeKey).toBe("ai_capacity:daily_cap:2026-09-13");
     expect(args.payload.reason).toBe("daily_cap");
     expect(args.payload.provider).toBe("claude-apikey");
-    expect(notif.telegram).toHaveBeenCalledTimes(1);
-    expect(String(notif.telegram.mock.calls[0][0])).toMatch(/daily cap/);
+    expect(notif.opsAlert).toHaveBeenCalledTimes(1);
+    expect(String(notif.opsAlert.mock.calls[0][0])).toMatch(/daily cap/);
     expect(await notifyCapReached("daily_cap", {}, DAY1 + 60_000)).toBe(false);
     expect(notif.insert).toHaveBeenCalledTimes(1);
     // Next day → allowed again.
     expect(await notifyCapReached("openrouter_low_credit", {}, DAY2)).toBe(true);
-    expect(String(notif.telegram.mock.calls[1][0])).toMatch(/OpenRouter/);
+    expect(String(notif.opsAlert.mock.calls[1][0])).toMatch(/OpenRouter/);
   });
 });

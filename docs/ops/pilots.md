@@ -53,7 +53,7 @@ Code: `web/src/lib/pilots/*` (offer, ledger, service, e-mails, applications),
 
 Every start / end / expiry writes an `audit_events` row (`pilot.started` / `pilot.ended` /
 `pilot.expired`, actor `admin` or `cron`) through `appendAudit`, e-mails the evaluator
-(welcome / ended) and pages ops (Telegram → e-mail fallback). E-mail / alert / audit
+(welcome / ended) and pages ops (ops e-mail). E-mail / alert / audit
 failures never roll back the comp — they come back as `warnings[]` in the API response.
 
 ## 2. The ledger — `web/content/pilots.json`
@@ -119,7 +119,7 @@ curl -s -X POST https://blockid.au/api/admin/pilots \
   -H "content-type: application/json" -b "blockid_session=$ADMIN_SESSION" \
   -d '{"email":"<evaluator e-mail>","program_name":"Throw-away pilot","days":1,"credits":3}' | jq
 #    expect 201, pilot.tier = investor_vc_small, previous_plan = <old plan>, intake_url = /apply/<slug>
-#    check: welcome e-mail arrived (data sentence, intake URL); Telegram/e-mail ops alert; audit row
+#    check: welcome e-mail arrived (data sentence, intake URL); ops alert e-mail; audit row
 #    psql: select action, detail->>'program_name' from audit_events where action like 'pilot.%' order by id desc limit 3;
 
 # 2. list + dry expiry

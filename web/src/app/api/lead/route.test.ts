@@ -68,7 +68,7 @@ const sendPaymentLinkMock = vi.fn<(args: {
 }) => Promise<unknown>>();
 
 const sendEmailMock = vi.fn<(args: { to: string; subject: string; html: string }) => Promise<unknown>>();
-const sendTelegramMock = vi.fn<(text: string) => Promise<boolean>>();
+const sendOpsAlertMock = vi.fn<(text: string) => Promise<boolean>>();
 
 vi.mock("@/lib/email", () => ({
   sendPaymentLink: (args: {
@@ -81,8 +81,8 @@ vi.mock("@/lib/email", () => ({
   sendEmail: (args: { to: string; subject: string; html: string }) => sendEmailMock(args),
 }));
 
-vi.mock("@/lib/telegram", () => ({
-  sendTelegram: (text: string) => sendTelegramMock(text),
+vi.mock("@/lib/ops-alert", () => ({
+  sendOpsAlert: (text: string) => sendOpsAlertMock(text),
 }));
 
 const sessionIdempotencyKeyMock = vi.fn<
@@ -146,7 +146,7 @@ beforeEach(() => {
   getPlanMock.mockReset().mockReturnValue({ features: ["a", "b"] });
   sendPaymentLinkMock.mockReset().mockResolvedValue({ ok: true });
   sendEmailMock.mockReset().mockResolvedValue({ ok: true });
-  sendTelegramMock.mockReset().mockResolvedValue(true);
+  sendOpsAlertMock.mockReset().mockResolvedValue(true);
   sessionIdempotencyKeyMock
     .mockReset()
     .mockImplementation((scope, parts) => `bid:${scope}:${parts.join("|")}`);
@@ -538,7 +538,7 @@ describe("QA-3 P1-9 — honeypot", () => {
     expect(await json(res)).toEqual({ ok: true });
     expect(insertMock).not.toHaveBeenCalled();
     expect(sendEmailMock).not.toHaveBeenCalled();
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
   });
 
   it("also trips when the honeypot is nested inside payload", async () => {
@@ -555,7 +555,7 @@ describe("QA-3 P1-9 — honeypot", () => {
 });
 
 describe("QA-3 P1-9 — contact leads page ops + support inbox, honouring ?topic=", () => {
-  it("source=contact → Telegram alert + email to admin@blockid.au with the topic, name, message and IP", async () => {
+  it("source=contact → ops alert + email to admin@blockid.au with the topic, name, message and IP", async () => {
     const r = new Request("http://x/api/lead", {
       method: "POST",
       headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.9, 10.0.0.1" },
@@ -566,8 +566,8 @@ describe("QA-3 P1-9 — contact leads page ops + support inbox, honouring ?topic
     // Allow the fire-and-forget promises to settle.
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(sendTelegramMock).toHaveBeenCalledTimes(1);
-    const tg = sendTelegramMock.mock.calls[0]?.[0] ?? "";
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(1);
+    const tg = sendOpsAlertMock.mock.calls[0]?.[0] ?? "";
     expect(tg).toContain("Contact form");
     expect(tg).toContain("demo");
     expect(tg).toContain("Jo <jo@acme.io>");
@@ -601,11 +601,11 @@ describe("QA-3 P1-9 — contact leads page ops + support inbox, honouring ?topic
   it("non-contact sources (waitlist, demo strip, tools) do not page ops", async () => {
     await POST(req({ source: "cta-strip", email: "jo@acme.io", payload: { message: "hi" } }));
     expect(sendEmailMock).not.toHaveBeenCalled();
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
   });
 
-  it("a Telegram or email failure never breaks the funnel", async () => {
-    sendTelegramMock.mockRejectedValue(new Error("tg down"));
+  it("an ops-alert or email failure never breaks the funnel", async () => {
+    sendOpsAlertMock.mockRejectedValue(new Error("tg down"));
     sendEmailMock.mockRejectedValue(new Error("smtp down"));
     const res = await POST(req({ source: "contact", email: "jo@acme.io", payload: { message: "hi" } }));
     expect(res.status).toBe(200);
@@ -743,7 +743,7 @@ describe("G37 D36 — contact form follow-up", () => {
     expect(sendContactConfirmationMock).not.toHaveBeenCalled();
     // …but the lead is still stored and ops still paged.
     await new Promise((r) => setTimeout(r, 0));
-    expect(sendTelegramMock).toHaveBeenCalledTimes(1);
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(1);
   });
 
   it("degrades gracefully before 0480: a missing-column error retries with the payload-only row", async () => {
@@ -790,8 +790,8 @@ describe("G37 D36 — contact form follow-up", () => {
     clientWith();
     await POST(req(demo));
     await new Promise((r) => setTimeout(r, 0));
-    expect(sendTelegramMock.mock.calls[0]?.[0]).toContain("https://blockid.au/admin/leads");
-    expect(sendTelegramMock.mock.calls[0]?.[0]).toContain("Follow-up consent: requested — pending e-mail confirmation");
+    expect(sendOpsAlertMock.mock.calls[0]?.[0]).toContain("https://blockid.au/admin/leads");
+    expect(sendOpsAlertMock.mock.calls[0]?.[0]).toContain("Follow-up consent: requested — pending e-mail confirmation");
     expect(sendEmailMock.mock.calls[0]?.[0]?.html).toContain('href="https://blockid.au/admin/leads"');
   });
 

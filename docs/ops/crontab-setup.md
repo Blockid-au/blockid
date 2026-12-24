@@ -18,7 +18,7 @@
 > `web/scripts/crontab.production`** — edit it, then `crontab /home/dovanlong/blockid.au/web/scripts/crontab.production`.
 > The deploy pipeline never touches the host crontab. Every `/api/cron/*` job runs through
 > `web/scripts/cron-runner.sh` (Bearer `CRON_SECRET` from `web/.env`, JSON summary to
-> `content/reports/cron-health.jsonl`, Telegram alert with e-mail fallback, `--timeout` ceiling 600 s).
+> `content/reports/cron-health.jsonl`, e-mail alert on failure, `--timeout` ceiling 600 s).
 >
 > Three families (~110 lines): **system** — watchdog, Cloudflare DDNS, AI token guardian, off-peak auto-deploy,
 > Postgres backups + off-site copy + weekly restore drill (Sun 03:45), error digest + latency sampler (*/10),
@@ -464,8 +464,8 @@ Spec: `docs/plans/reliability-2026-09-18.md` § 3 R2; targets and runbook:
 
 | Script | Reads | Writes | Alerts |
 |---|---|---|---|
-| `scripts/error-digest.mjs` | L1-2 (2026-10-20): the ACTIVE + PREVIOUS G30 origin service logs (`~/.local/state/blockid-runtime/g30-origin-<port>-<sha256(release)[:10]>-<tag>.service.log`, resolved from `content/reports/g30-serving-state.json`), each from its own byte offset in `/data/logs/.error-digest.offsets.json` (first run seeds at EOF; a new origin's log is read from 0; offset > size ⇒ truncated ⇒ restart at 0; other retained origins are fast-forwarded, not counted). No readable origin log ⇒ no row (blind ≠ 0). Legacy `/data/logs/blockid-production.log` + `/data/logs/.error-digest.offset` only when no serving state exists or `--log` is passed | `content/reports/error-digest.jsonl` (`{ts, window_min, total, classes:[{tag,msg,count,first_seen}]}`), `error-digest-state.json` (7-day class memory) | Telegram (same `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` as the fleet, 30-min debounce per class): class not seen in 7 d · ≥ 5× its 24 h hourly median and ≥ 10 lines · any `fully_degraded` / `AIBudgetExhaustedError` / `permission denied` line · G24-B: `/api/status.tbr_quality.status` ≠ ok for > 24 h (one line a day, e-mail fallback) |
-| `scripts/latency-sample.mjs` | tail of `/var/log/nginx/access.log` (+ `.1` right after logrotate) | `content/reports/latency.jsonl` (`{ts, window_min, classes:{name:{n,p50_ms,p95_ms,err_rate_5xx}}}`), `latency-state.json` (breach streaks) | Telegram after 3 consecutive 10-min windows over a class target, re-alert hourly, one "recovered" |
+| `scripts/error-digest.mjs` | L1-2 (2026-10-20): the ACTIVE + PREVIOUS G30 origin service logs (`~/.local/state/blockid-runtime/g30-origin-<port>-<sha256(release)[:10]>-<tag>.service.log`, resolved from `content/reports/g30-serving-state.json`), each from its own byte offset in `/data/logs/.error-digest.offsets.json` (first run seeds at EOF; a new origin's log is read from 0; offset > size ⇒ truncated ⇒ restart at 0; other retained origins are fast-forwarded, not counted). No readable origin log ⇒ no row (blind ≠ 0). Legacy `/data/logs/blockid-production.log` + `/data/logs/.error-digest.offset` only when no serving state exists or `--log` is passed | `content/reports/error-digest.jsonl` (`{ts, window_min, total, classes:[{tag,msg,count,first_seen}]}`), `error-digest-state.json` (7-day class memory) | Ops e-mail (30-min debounce per class): class not seen in 7 d · ≥ 5× its 24 h hourly median and ≥ 10 lines · any `fully_degraded` / `AIBudgetExhaustedError` / `permission denied` line · G24-B: `/api/status.tbr_quality.status` ≠ ok for > 24 h (one line a day) |
+| `scripts/latency-sample.mjs` | tail of `/var/log/nginx/access.log` (+ `.1` right after logrotate) | `content/reports/latency.jsonl` (`{ts, window_min, classes:{name:{n,p50_ms,p95_ms,err_rate_5xx}}}`), `latency-state.json` (breach streaks) | E-mail after 3 consecutive 10-min windows over a class target, re-alert hourly, one "recovered" |
 
 ### Lines to install
 
@@ -489,7 +489,7 @@ Spec: `docs/plans/reliability-2026-09-18.md` § 3 R2; targets and runbook:
 ### Dry-run smoke
 
 ```bash
-cd web && node scripts/error-digest.mjs --dry-run      # prints classes, writes nothing, no Telegram
+cd web && node scripts/error-digest.mjs --dry-run      # prints classes, writes nothing, no alert
 cd web && node scripts/latency-sample.mjs --dry-run    # prints per-class n / p50 / p95 / 5xx
 ```
 
@@ -507,7 +507,7 @@ the numbers `/admin/funnel` and the traction snapshot show. Spec:
 
 | Script | Reads | Writes | Alerts |
 |---|---|---|---|
-| `scripts/funnel-report.mjs` | `analytics_events` rows named `sign_up` · `svi_analyze` · `svi_score_computed` · `report_view` · `paywall_view` · `checkout` · `trust_report_purchased` · `feature_gate_hit` for the last `--days` (default 28) UTC days, through the Supabase REST endpoint with `SUPABASE_SERVICE_ROLE_KEY` from `web/.env` (never logged) | `content/reports/funnel-daily.jsonl` — one line per UTC date `{date, signups, analyses, first_analyses, report_views, paywall_views, checkouts, paid, gate_hits:{feature:n}, conv:{signup_to_analysis, analysis_to_report, report_to_paywall, paywall_to_checkout, checkout_to_paid}, events, qa_excluded}` (a re-run **replaces** that date's line) · `content/reports/funnel-latest.json` `{generated_at, window, yesterday, d7, prev7, d28, last_signups[20]}` | `--weekly` (Mondays): the week summary through `scripts/lib/ops-env.mjs sendTelegram` (Telegram → ops e-mail fallback) |
+| `scripts/funnel-report.mjs` | `analytics_events` rows named `sign_up` · `svi_analyze` · `svi_score_computed` · `report_view` · `paywall_view` · `checkout` · `trust_report_purchased` · `feature_gate_hit` for the last `--days` (default 28) UTC days, through the Supabase REST endpoint with `SUPABASE_SERVICE_ROLE_KEY` from `web/.env` (never logged) | `content/reports/funnel-daily.jsonl` — one line per UTC date `{date, signups, analyses, first_analyses, report_views, paywall_views, checkouts, paid, gate_hits:{feature:n}, conv:{signup_to_analysis, analysis_to_report, report_to_paywall, paywall_to_checkout, checkout_to_paid}, events, qa_excluded}` (a re-run **replaces** that date's line) · `content/reports/funnel-latest.json` `{generated_at, window, yesterday, d7, prev7, d28, last_signups[20]}` | `--weekly` (Mondays): the week summary through `scripts/lib/ops-env.mjs sendOpsAlert` (ops e-mail) |
 
 Counting rules (`scripts/lib/funnel-core.mjs`, unit-pinned in
 `scripts/funnel-report.test.mjs`): a step counts **distinct actors** (user id,
@@ -554,7 +554,7 @@ Ladder + parity tables: `docs/ops/pricing-truth.md`.
 
 | Script | Reads | Writes | Alerts |
 |---|---|---|---|
-| `scripts/stripe-price-audit.mjs` | `STRIPE_SECRET_KEY` + every `STRIPE_PRICE_*` from `process.env` → `web/.env` → `web/.env.runtime` (values never logged); Stripe `prices.retrieve` (read-only) | `content/reports/stripe-price-audit-latest.json` `{ok, counts:{match, drift, unset, unset_legacy}, drift[], missing[]}` — env-var names only | drift or an unset non-legacy var → `scripts/lib/ops-env.mjs sendTelegram` (Telegram → ops e-mail fallback); exit 1 |
+| `scripts/stripe-price-audit.mjs` | `STRIPE_SECRET_KEY` + every `STRIPE_PRICE_*` from `process.env` → `web/.env` → `web/.env.runtime` (values never logged); Stripe `prices.retrieve` (read-only) | `content/reports/stripe-price-audit-latest.json` `{ok, counts:{match, drift, unset, unset_legacy}, drift[], missing[]}` — env-var names only | drift or an unset non-legacy var → `scripts/lib/ops-env.mjs sendOpsAlert` (ops e-mail); exit 1 |
 
 A `legacy: true` catalogue row (the nine pre-v2 prices nothing in `web/src`
 reads any more) may be unset without failing the run; the retired Pro price

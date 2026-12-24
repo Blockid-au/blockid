@@ -1,5 +1,5 @@
 // G15-R2 — /api/status.crons_failed_24h from content/reports/cron-health.jsonl
-// (E8: failures only reached Telegram). One row per endpoint that failed in
+// (E8: failures only reached the ops alert channel). One row per endpoint that failed in
 // the last 24 h: how often and the newest error detail (trimmed, redacted of
 // anything that looks like a path, URL or bearer). The existing `crons`
 // catalogue (per-job ok-rate) is untouched — this is the failure view.

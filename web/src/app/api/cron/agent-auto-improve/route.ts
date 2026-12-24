@@ -9,7 +9,7 @@ import { g30WriterDeferred } from "@/lib/ops/g30-writer-ownership";
 //   3am  agent-upgrade    → health checks, metrics, reports
 //   6am  agent-research   → gather fresh knowledge per agent
 //   7am  agent-auto-improve (THIS) → generate improvements → deploy
-//   9:30am telegram-report → summary of everything
+//   9:30am daily-ops-report → summary of everything
 //
 // Safety: max 3 improvements per day, only touches src/lib/agents/ and content/
 
@@ -18,7 +18,7 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { callAIForUpgrade, canRunUpgradeTasks, getAIBudgetStatus } from "@/lib/ai-client";
 import { getAllAgentGoals, type AgentGoal } from "@/lib/agent-goals/goal-tree";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import * as fs from "fs";
 import { cronSecret, isCronAuthorised } from "@/lib/security/cron-auth";
 
@@ -301,13 +301,13 @@ export async function POST(request: Request) {
     } catch { /* non-blocking */ }
   }
 
-  // Send summary to Telegram
+  // Send summary to ops
   const deployed = results.filter((r) => r.deployed);
   const failed = results.filter((r) => r.type === "code_improvement" && !r.deployed);
   const skipped = results.filter((r) => r.type === "skipped");
 
   if (deployed.length > 0 || failed.length > 0) {
-    await sendTelegram(
+    await sendOpsAlert(
       `🤖 *Agent Auto-Improve — ${today}*\n\n` +
       `✅ Deployed: ${deployed.length}\n` +
       (deployed.length > 0 ? deployed.map((d) => `  • ${mdEscape(d.agent.toUpperCase())}: ${mdEscape(d.description)}`).join("\n") + "\n" : "") +

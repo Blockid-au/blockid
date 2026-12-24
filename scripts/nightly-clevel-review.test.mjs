@@ -8,8 +8,8 @@
  * Strategy:
  *  - Import pure helpers (parseValuationAud, parseMetricsSnapshot) directly.
  *  - For DB-touching functions (insertReportToDb, insertTrendSnapshot,
- *    checkWoWAlertForRole, routeWoWAlertsToTelegram), inject mocked Supabase
- *    and Telegram senders via module-level mocking where possible, or test the
+ *    checkWoWAlertForRole, routeWoWAlerts), inject mocked Supabase
+ *    and alert senders via module-level mocking where possible, or test the
  *    exported functions with a stub client passed in-scope.
  *  - Confirm fail-soft: an INSERT error must log a warning and never throw.
  */
@@ -25,7 +25,8 @@ import {
   insertReportToDb,
   insertTrendSnapshot,
   checkWoWAlertForRole,
-  routeWoWAlertsToTelegram,
+  routeWoWAlerts,
+  buildProblemAlert,
 } from "../web/scripts/nightly-clevel-review.mjs";
 
 // ─── parseValuationAud ───────────────────────────────────────────────────────
@@ -315,66 +316,57 @@ describe("checkWoWAlertForRole", () => {
   });
 });
 
-// ─── routeWoWAlertsToTelegram ─────────────────────────────────────────────────
+// ─── routeWoWAlerts ─────────────────────────────────────────────────
 
-describe("routeWoWAlertsToTelegram", () => {
+describe("routeWoWAlerts", () => {
+  // The e-mail path never sends under vitest (ops-alert-email.mjs test guard).
   beforeEach(() => {
-    // Ensure no TELEGRAM_CHAT_ID is set for most tests
-    delete process.env.TELEGRAM_CHAT_ID;
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   });
 
-  it("skips gracefully when TELEGRAM_CHAT_ID is not set", async () => {
-    const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-
-    await expect(
-      routeWoWAlertsToTelegram({ projectId: "proj-uuid", roles: ["cfo", "ceo"] }),
-    ).resolves.toBeUndefined();
-
-    expect(
-      consoleSpy.mock.calls.some((args) => args[0].includes("TELEGRAM_CHAT_ID not set")),
-    ).toBe(true);
-
-    consoleSpy.mockRestore();
-  });
-
-  it("resolves without throwing when TELEGRAM_CHAT_ID is set but DB has no data", async () => {
-    process.env.TELEGRAM_CHAT_ID = "-100123456789";
+  it("resolves without throwing when the DB has no data", async () => {
     const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    // With TELEGRAM_CHAT_ID set, function must resolve (fail-soft, no throw)
-    // regardless of whether Supabase has data or not.
     await expect(
-      routeWoWAlertsToTelegram({ projectId: "proj-uuid-nonexistent", roles: ["cfo"] }),
+      routeWoWAlerts({ projectId: "proj-uuid-nonexistent", roles: ["cfo"] }),
     ).resolves.toBeUndefined();
 
     // Should either skip (no client), or find no critical drops — either log is acceptable.
     const logs = consoleSpy.mock.calls.map((a) => a[0] ?? "").join(" ");
-    expect(
-      logs.includes("no Supabase client") ||
-        logs.includes("no critical WoW drops") ||
-        logs.includes("no eligible"),
-    ).toBe(true);
-
+    expect(logs.includes("no Supabase client") || logs.includes("no critical WoW drops")).toBe(true);
     consoleSpy.mockRestore();
-    delete process.env.TELEGRAM_CHAT_ID;
   });
 
   it("skips when roles list contains no alertable roles", async () => {
-    process.env.TELEGRAM_CHAT_ID = "-100123456789";
     const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
     await expect(
-      routeWoWAlertsToTelegram({ projectId: "proj-uuid", roles: ["ciso", "cro"] }),
+      routeWoWAlerts({ projectId: "proj-uuid", roles: ["ciso", "cro"] }),
     ).resolves.toBeUndefined();
 
     expect(
       consoleSpy.mock.calls.some((args) => args[0].includes("no eligible roles ran")),
     ).toBe(true);
-
     consoleSpy.mockRestore();
-    delete process.env.TELEGRAM_CHAT_ID;
+  });
+});
+
+// ─── buildProblemAlert ───────────────────────────────────────────────────────
+
+describe("buildProblemAlert", () => {
+  const base = { date: "2026-12-24", version: "3.28.2", written: ["cto"], failed: [] };
+
+  it("stays quiet on a GREEN / YELLOW night with no failed persona", () => {
+    expect(buildProblemAlert({ ...base, digestBody: "## Overall Status: GREEN\n" })).toBeNull();
+    expect(buildProblemAlert({ ...base, digestBody: "## Overall Status: YELLOW\n" })).toBeNull();
+  });
+
+  it("reports a RED digest with its top actions, and names a failed persona", () => {
+    const red = buildProblemAlert({ ...base, digestBody: "## Overall Status: RED\n\n## Critical Action Items\n\n1. Rotate key\n" });
+    expect(red).toContain("RED");
+    expect(red).toContain("1. Rotate key");
+    expect(buildProblemAlert({ ...base, failed: ["cfo"], digestBody: "" })).toContain("Failed: cfo");
   });
 });

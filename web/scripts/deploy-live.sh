@@ -437,11 +437,10 @@ rollback_log() {
   ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   printf '{"ts":"%s","status":"%s","src":"%s","http":"%s","pid":"%s"}\n' \
     "$ts" "$status" "$src" "$http" "$pid" >> /tmp/blockid-rollback.log 2>/dev/null || true
-  if [ "$G30_NO_NOTIFICATIONS" != "1" ] && [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
+  if [ "$G30_NO_NOTIFICATIONS" != "1" ] && [ -f "$WEB_DIR/scripts/ops-alert-email.mjs" ]; then
+    # Bounded: a slow SMTP server must not hold up a recovery.
     msg="🔁 BlockID rollback ${status} — src=${src} HTTP=${http} pid=${pid} @ ${ts}"
-    curl -s -m 5 -o /dev/null "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-      --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-      --data-urlencode "text=${msg}" 2>/dev/null || true
+    printf '%s' "$msg" | timeout 30 node "$WEB_DIR/scripts/ops-alert-email.mjs" --level P1 "BlockID rollback ${status}" >/dev/null 2>&1 200>&- || true
   fi
 }
 # Manual rollback verification is deliberately bounded. Starting a process (or
@@ -551,7 +550,7 @@ fi
 if [ "${1:-}" = "--rollback" ]; then
   echo ""
   echo "=== ROLLBACK ==="
-  # Ensure env for potential Telegram creds is available.
+  # Ensure the runtime env (incl. SMTP for the rollback alert) is available.
   load_env 2>/dev/null || true
   PREV_DIR="$(readlink -f "$PREV_LINK" 2>/dev/null || true)"
   if [ -n "$PREV_DIR" ] && [ -f "$PREV_DIR/server.js" ]; then
@@ -1790,7 +1789,7 @@ echo "════════════════════════�
 
 # ══════════════════════════════════════════════════════════════════════
 # Record CI/CD deploy event (internal src → public pipeline).
-# The daily Telegram report reads THIS as "work shipped today" — NOT git.
+# The daily ops report reads THIS as "work shipped today" — NOT git.
 # Describe the release with:  DEPLOY_NOTE="what shipped" bash scripts/deploy-live.sh
 # ══════════════════════════════════════════════════════════════════════
 DEPLOY_TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)

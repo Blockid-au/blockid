@@ -4,16 +4,16 @@
 // cutover (2026-09-01T00:00:00Z). The other three guards (checkout API 410,
 // /api/lead promo-active check, webhook + stripe-reconcile session.created
 // check) should catch every rogue grant BEFORE it lands in app_users. This
-// cron scans the last hour of writes and Telegram-alerts if any founding50
+// cron scans the last hour of writes and e-mails if any founding50
 // grant slipped through. Regressions here are silent revenue leaks that only
 // surface when a founder complains their access is wrong.
 //
 // Pinned contracts:
 //   - auth gate (401 without CRON_SECRET)
 //   - pre-cutover: no-op (never scans, never alerts)
-//   - post-cutover + zero rogue grants: no telegram (avoid alert fatigue)
-//   - post-cutover + >=1 rogue grant: telegram fires + row_ids returned
-//   - telegram delivery failure surfaces alerted:false but ok:true
+//   - post-cutover + zero rogue grants: no ops alert (avoid alert fatigue)
+//   - post-cutover + >=1 rogue grant: ops alert fires + row_ids returned
+//   - ops alert delivery failure surfaces alerted:false but ok:true
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -80,9 +80,9 @@ vi.mock("@/lib/supabase", () => ({
   getSupabaseAdmin: () => getSupabaseAdminMock(),
 }));
 
-const sendTelegramMock = vi.fn<(msg: string) => Promise<void>>();
-vi.mock("@/lib/telegram", () => ({
-  sendTelegram: (msg: string) => sendTelegramMock(msg),
+const sendOpsAlertMock = vi.fn<(msg: string) => Promise<void>>();
+vi.mock("@/lib/ops-alert", () => ({
+  sendOpsAlert: (msg: string) => sendOpsAlertMock(msg),
 }));
 
 const isFoundingPromoActiveMock = vi.fn<() => boolean>();
@@ -112,7 +112,7 @@ beforeEach(() => {
   nextSelectResult = { data: [], error: null };
   isSupabaseConfiguredMock.mockReset().mockReturnValue(true);
   getSupabaseAdminMock.mockReset().mockReturnValue(makeFakeSupabase());
-  sendTelegramMock.mockReset().mockResolvedValue(undefined);
+  sendOpsAlertMock.mockReset().mockResolvedValue(undefined);
   isFoundingPromoActiveMock.mockReset().mockReturnValue(false); // post-cutover default
   errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   process.env.CRON_SECRET = "test_cron_secret";
@@ -132,7 +132,7 @@ describe("cutover-guardrail — module invariants", () => {
     expect(dynamic).toBe("force-dynamic");
   });
 
-  it('runs on node runtime (needs @/lib/telegram + service-role supabase)', () => {
+  it('runs on node runtime (needs @/lib/ops-alert + service-role supabase)', () => {
     expect(runtime).toBe("nodejs");
   });
 
@@ -150,7 +150,7 @@ describe("cutover-guardrail — auth gate", () => {
     const res = await GET(req());
     expect(res.status).toBe(401);
     expect(recordedQueries.length).toBe(0);
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
   });
 
   it("accepts x-cron-secret header", async () => {
@@ -190,7 +190,7 @@ describe("cutover-guardrail — pre-cutover no-op", () => {
     expect(body.alerted).toBe(false);
     // No DB touch, no alert.
     expect(recordedQueries.length).toBe(0);
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
   });
 
   it("carries the cutover_iso timestamp in every response (visible on health dashboards)", async () => {
@@ -227,7 +227,7 @@ describe("cutover-guardrail — post-cutover happy path", () => {
     expect(body.rogue_grants).toBe(0);
     expect(body.alerted).toBe(false);
     expect(body.row_ids).toEqual([]);
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
   });
 
   it("scans exactly app_users WHERE plan='founding50' AND plan_started_at >= sinceIso", async () => {
@@ -251,7 +251,7 @@ describe("cutover-guardrail — post-cutover happy path", () => {
 // ---------------------------------------------------------------------------
 
 describe("cutover-guardrail — rogue grant detected", () => {
-  it("fires a telegram alert containing the row IDs when >=1 rogue grant found", async () => {
+  it("fires an ops alert containing the row IDs when >=1 rogue grant found", async () => {
     nextSelectResult = {
       data: [
         { id: "u-1", email: "rogue1@example.com", plan_started_at: "2026-09-01T00:03:00Z" },
@@ -264,8 +264,8 @@ describe("cutover-guardrail — rogue grant detected", () => {
     expect(body.rogue_grants).toBe(2);
     expect(body.row_ids).toEqual(["u-1", "u-2"]);
     expect(body.alerted).toBe(true);
-    expect(sendTelegramMock).toHaveBeenCalledTimes(1);
-    const msg = String(sendTelegramMock.mock.calls[0][0]);
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(1);
+    const msg = String(sendOpsAlertMock.mock.calls[0][0]);
     expect(msg).toMatch(/CRITICAL/);
     expect(msg).toMatch(/Founding 100/);
     expect(msg).toMatch(/u-1/);
@@ -273,12 +273,12 @@ describe("cutover-guardrail — rogue grant detected", () => {
     expect(msg).toMatch(/2026-09-01T00:00:00\.000Z/); // cutover_iso in payload
   });
 
-  it("surfaces alerted:false but ok:true when telegram delivery throws", async () => {
+  it("surfaces alerted:false but ok:true when ops alert delivery throws", async () => {
     nextSelectResult = {
       data: [{ id: "u-x", email: null, plan_started_at: "2026-09-01T00:05:00Z" }],
       error: null,
     };
-    sendTelegramMock.mockRejectedValueOnce(new Error("telegram down"));
+    sendOpsAlertMock.mockRejectedValueOnce(new Error("ops alert down"));
     const res = await GET(req({ "x-cron-secret": "test_cron_secret" }));
     const body = await json(res);
     expect(res.status).toBe(200);
@@ -286,11 +286,11 @@ describe("cutover-guardrail — rogue grant detected", () => {
     expect(body.rogue_grants).toBe(1);
     expect(body.alerted).toBe(false);
     // The JSON response is the paper trail so ops can pick it up from the
-    // cron-runner JSONL log even when telegram is offline.
+    // cron-runner JSONL log even when ops alert is offline.
     expect(body.row_ids).toEqual(["u-x"]);
   });
 
-  it("caps the summary at 10 rows so a mass-grant incident doesn't blow the telegram message limit", async () => {
+  it("caps the summary at 10 rows so a mass-grant incident doesn't blow the ops alert message limit", async () => {
     const rows: AppUserRow[] = Array.from({ length: 25 }).map((_, i) => ({
       id: `u-${i}`,
       email: `r${i}@example.com`,
@@ -298,7 +298,7 @@ describe("cutover-guardrail — rogue grant detected", () => {
     }));
     nextSelectResult = { data: rows, error: null };
     await GET(req({ "x-cron-secret": "test_cron_secret" }));
-    const msg = String(sendTelegramMock.mock.calls[0][0]);
+    const msg = String(sendOpsAlertMock.mock.calls[0][0]);
     // First 10 rows appear in the human-readable summary.
     expect(msg).toMatch(/r0@example\.com/);
     expect(msg).toMatch(/r9@example\.com/);
@@ -322,6 +322,6 @@ describe("cutover-guardrail — supabase error", () => {
     const body = await json(res);
     expect(body.ok).toBe(false);
     expect(body.error).toBe("policy_denied");
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
   });
 });

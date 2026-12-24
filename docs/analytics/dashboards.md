@@ -631,4 +631,4 @@ underwrites each offer.
 - Schema changes made by future migrations (0078+) must be reflected in this
   document within the same release cycle.
 - Dashboard ownership is defined per-dashboard above; owners are responsible for
-  broken-tile alerts routed via Metabase / Looker email + Telegram.
+  broken-tile alerts routed via Metabase / Looker email.

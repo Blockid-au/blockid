@@ -6,7 +6,7 @@ import { g30WriterDeferred } from "@/lib/ops/g30-writer-ownership";
 //   1. Diagnose root cause
 //   2. Auto-remediate (cleanup, kill zombies, restart, etc.)
 //   3. Re-check to confirm fix worked
-//   4. Alert Telegram + Email with what happened and what was fixed
+//   4. Alert ops (e-mail) with what happened and what was fixed
 //
 // Thresholds (auto-escalate):
 //   ≤ 60%  → OK (green)
@@ -17,7 +17,7 @@ import { g30WriterDeferred } from "@/lib/ops/g30-writer-ownership";
 import { NextResponse } from "next/server";
 import { execSync } from "child_process";
 import * as fs from "fs";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { sendEmail } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
@@ -494,7 +494,7 @@ export async function POST(request: Request) {
       state.lastAlerts[alertKey] = now;
       alertSent = true;
 
-      // Telegram alert
+      // ops alert
       const tgLines = [
         overallStatus === "CRITICAL" ? "🚨🚨🚨 *CRITICAL ALERT*" : "🔴 *DANGER ALERT*",
         `Server: blockid\\.au | ${new Date().toISOString().slice(0, 16)}`,
@@ -525,7 +525,7 @@ export async function POST(request: Request) {
         }
       }
 
-      await sendTelegram(tgLines.join("\n"), "Markdown").catch(() => {});
+      await sendOpsAlert(tgLines.join("\n")).catch(() => {});
 
       // Email alert
       await sendEmail({

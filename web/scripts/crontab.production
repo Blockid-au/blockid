@@ -20,7 +20,7 @@
 # All API endpoints use cron-runner.sh for:
 #   ✅ Logging every run to /tmp/blockid-cron.log
 #   ✅ Structured health log → content/reports/cron-health.jsonl
-#   ✅ Telegram alert on failure
+#   ✅ E-mail alert on failure
 #   ✅ Auto log rotation (200KB cap)
 
 # CRON_SECRET is no longer set here — cron-runner.sh reads it from the gitignored
@@ -117,7 +117,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # record latency/status → content/ai-model-health.{jsonl,json}, publish unified
 # registry to content/ai-provider-registry.json, auto-inject up to 3 backup
 # models from the curated pool when active models hit quota_exceeded (429 or
-# quota-match error text), Telegram alert on new degradations.
+# quota-match error text), ops e-mail on new degradations.
 # Both blockid.au (in-process) and startupvalueindex.com (via /api/ai/registry)
 # consume the registry.
 # L1-8 (20/10/2026): :07/:37, off the :00/:30 tick shared with ai-token-guardian,
@@ -128,7 +128,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # only: DeepInfra /v1/openai/models + /models/list, OpenRouter /api/v1/models).
 # Compares every catalogued model (src/lib/ai/model-catalog.ts) with the feed →
 # content/reports/ai-price-feed.json + ai-price-feed-history.jsonl; ops alert
-# (Telegram → e-mail fallback, max 1/UTC day) on a > 5 % move or a vanished
+# (e-mail, max 1/UTC day) on a > 5 % move or a vanished
 # model; inside 7 days of the report price-policy expiry with unchanged admitted
 # prices it writes content/reports/ai-price-policy-renewal.json (proposal for
 # the founder — never applied). 02:13 UTC = 12:13 AEST: the plan's 02:15 slot
@@ -190,13 +190,13 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # Daily admin report — platform KPIs + email
 30 22 * * * bash $RUN daily-admin-report --timeout 180
 
-# Daily traffic + funnel report (GA4 traffic + internal funnel) → email + Telegram
+# Daily traffic + funnel report (GA4 traffic + internal funnel) → email
 # L1-8 (20/10/2026): 22:43 UTC (08:43 AEST / 09:43 AEDT) — was 22:30 with
 # daily-admin-report + security-posture: 24 nightly watchdog strikes.
 43 22 * * * bash $RUN traffic-report --timeout 120
 
-# Telegram daily report — C-Level agent status
-30 23 * * * bash $RUN telegram-report
+# Daily ops report (e-mail) — C-Level agent status
+30 23 * * * bash $RUN daily-ops-report
 
 # Weekly revenue + credit-spend report → admin@blockid.au (Mondays 09:00 UTC = 19:00 AEST)
 0 9 * * 1 bash $RUN weekly-revenue-report --timeout 120
@@ -224,7 +224,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # ═══════════════════════════════════════════════════════════════
 # Daily pg_dump -Fc from supabase-db → /data/backups/db-<ts>.dump.gz (+.sha256),
 # TOC-validated, 14 daily + 8 weekly retained. Health → backup-health.jsonl,
-# Telegram on failure (scripts/lib/ops-alert.sh). 02:20 UTC = 12:20 AEST.
+# Ops e-mail on failure (scripts/lib/ops-alert.sh). 02:20 UTC = 12:20 AEST.
 20 2 * * * /home/dovanlong/blockid.au/scripts/db-backup.sh >> /tmp/blockid-db-backup.log 2>&1
 
 # Off-site copy of the newest dump + sidecar → Google Drive blockid-db-backups/
@@ -243,7 +243,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # G15-R3 (2026-09-18) — weekly restore DRILL: newest dump → scratch DB
 # blockid_restore_drill (drop + recreate), pg_restore as supabase_admin, row
 # parity on 12 key tables vs live (each ≥ 95 %) + audit_events chain head,
-# {job:"restore-drill"} → backup-health.jsonl, Telegram on failure, own flock.
+# {job:"restore-drill"} → backup-health.jsonl, ops e-mail on failure, own flock.
 # Sun 03:30 UTC = 13:30 AEST (after the 03:00 legacy 3-table test). On demand:
 # scripts/db/restore-drill.sh [--dry-run].
 45 3 * * 0 /home/dovanlong/blockid.au/scripts/db/restore-drill.sh >> /tmp/blockid-restore-drill.log 2>&1
@@ -327,7 +327,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 
 # Verify-models (CTO) — weekly proactive live-call test of every model in
 # ai-free-models.json. Writes ai-free-models-verified.json (ok + rate_limited
-# entries). Telegrams admin immediately if any model returns payment_required.
+# entries). E-mails admin immediately if any model returns payment_required.
 # Sun 03:00 UTC. Complement to KNOWN_PAID deny-list in refresh-models.
 0 3 * * 0 bash $RUN verify-models --timeout 300
 
@@ -545,16 +545,16 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 #   │ → Performance (mem, CPU)     │
 #   │ → Infrastructure (DB, Redis) │
 #   │ → Maintenance (clean logs)   │
-#   │ → Email + Telegram report    │
+#   │ → Email report               │
 #   └──────────┬───────────────────┘
 #              ▼
 #   ┌─ Phase 6: Reporting ────────┐
 #   │ daily-admin-report (email)   │
-#   │ telegram-report              │
+#   │ daily-ops-report             │
 #   │ ceo-daily-summary            │ ◄── NEW: CEO aggregates ALL
 #   │ → reads all agent reports    │
 #   │ → AI analysis + recs         │
-#   │ → email + Telegram           │
+#   │ → email                      │
 #   └──────────┬───────────────────┘
 #              ▼
 #   ┌─ Phase 7: Self-Healing ─────┐
@@ -571,7 +571,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 #   │ 5. build_test (verify)       │
 #   │ 6. qa (healthcheck)          │
 #   │ 7. fix (auto-remediate)      │
-#   │ 8. report (Telegram)         │
+#   │ 8. report (e-mail)           │
 #   │ Budget-aware: spreads calls  │
 #   │ evenly across subscription   │
 #   └──────────────────────────────┘
@@ -590,7 +590,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 #   │ open FDs, zombies, /tmp      │
 #   │ ≥80% → auto-fix + re-check  │
 #   │ ≥95% → aggressive cleanup   │
-#   │ → Telegram + Email alert     │
+#   │ → Email alert                │
 #   └──────────────────────────────┘
 #   git-sync-deploy (every 30m) — GitHub ↔ server sync
 #
@@ -608,9 +608,9 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # Every 15m       | blockchain-sync    | 0   | system       | ✅ runner
 # Every 30m       | ai-token-guardian  | 0   | system       | logfile
 # Every 30m       | git-sync-deploy    | 0   | CI/CD        | logfile
-# 12:20pm daily   | db-backup          | 0   | backups      | jsonl+tg
-# 12:40pm daily   | db-backup-offsite  | 0   | backups      | jsonl+tg
-# Sun 1:45pm      | restore-drill      | 0   | backups      | jsonl+tg (replaces db-restore-test 2026-09-18)
+# 12:20pm daily   | db-backup          | 0   | backups      | jsonl+mail
+# 12:40pm daily   | db-backup-offsite  | 0   | backups      | jsonl+mail
+# Sun 1:45pm      | restore-drill      | 0   | backups      | jsonl+mail (replaces db-restore-test 2026-09-18)
 # Every 3h        | ai-health          | 0   | system       | ✅ runner
 # Every 4h        | token-refresh      | 0   | system       | logfile
 # 12am,2am,4am    | orchestrator (AM)  | 1-3 | orchestrate  | ✅ runner
@@ -629,7 +629,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # 7:30am          | publish-insight    | 0-1 | auto-deploy  | ✅ runner
 # 8:00am          | agent-healthcheck  | 0   | QA/security  | ✅ runner
 # 8:30am          | daily-admin-report | 0-1 | reporting    | ✅ runner
-# 9:30am          | telegram-report    | 0   | reporting    | ✅ runner
+# 9:30am          | daily-ops-report   | 0   | reporting    | ✅ runner
 # 10:00am         | ceo-daily-summary  | 0-1 | CEO report   | ✅ runner
 # 10:30am         | cron-health        | 0   | self-heal    | ✅ runner
 # 6:00pm          | agent-healthcheck  | 0   | QA (2nd)     | ✅ runner
@@ -639,7 +639,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # Total AI/day: 12-30 calls | Budget-aware: auto-throttles
 # Orchestrator: research→plan→upgrade→code→test→deploy→QA→fix→report
 # CI/CD: auto-improve → tsc → lint → autofix → deploy-live → GitHub
-# Reports: Telegram (real-time) + Email (daily) + CEO summary
+# Reports: Email (real-time alerts + daily) + CEO summary
 
 # ═══════════════════════════════════════════════════════════════════
 # Goal 4 — Continuous CI/CD + Uptime Guardian (added v2.0.0-beta.3)
@@ -660,7 +660,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 
 # Stripe reconcile — safety net for missed checkout.session.completed webhooks.
 # Scans last 48h of paid sessions and auto-grants Founding 100 / credit packs
-# whose revenue_events row is missing. Alerts on Telegram for anything unknown.
+# whose revenue_events row is missing. E-mails ops for anything unknown.
 # Added after 2026-08-06 Zenya incident (Stripe endpoint was not subscribed to
 # checkout.session.completed — root cause resolved, this is defense-in-depth).
 45 */6 * * * bash $RUN stripe-reconcile --timeout 120
@@ -937,10 +937,10 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # pid locks in /tmp/blockid-{error-digest,latency-sample}.lock). Both exit 0
 # unless they crash; both write only under web/content/reports + /data/logs.
 #   error-digest    parses /data/logs/blockid-production.log from a byte offset
-#                   → error-digest.jsonl + Telegram (new/spike/critical), then
+#                   → error-digest.jsonl + e-mail (new/spike/critical), then
 #                   size-rotates the log (copy-truncate ≥ 50 MB, keep 14).
 #   latency-sample  tails /var/log/nginx/access.log (app user is in `adm`)
-#                   → latency.jsonl + Telegram after 3 windows over SLO.
+#                   → latency.jsonl + e-mail after 3 windows over SLO.
 # Docs: docs/ops/slo.md · docs/ops/crontab-setup.md § G15-R2.
 */10 * * * * cd /home/dovanlong/blockid.au/web && node scripts/error-digest.mjs >> /data/logs/blockid-error-digest.log 2>&1; bash scripts/rotate-production-log.sh >> /data/logs/blockid-error-digest.log 2>&1
 */10 * * * * cd /home/dovanlong/blockid.au/web && node scripts/latency-sample.mjs >> /data/logs/blockid-latency.log 2>&1
@@ -980,7 +980,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # pid lock /tmp/blockid-funnel-report.lock, reads web/.env for the service key).
 #   funnel-report          02:50 UTC daily → content/reports/funnel-daily.jsonl +
 #                          funnel-latest.json (what /admin/funnel renders)
-#   funnel-report --weekly Mon 03:05 UTC → same + Telegram/e-mail week summary
+#   funnel-report --weekly Mon 03:05 UTC → same + e-mail week summary
 # Docs: docs/ops/analytics.md § G16-A · docs/ops/crontab-setup.md § G16-A.
 50 2 * * * cd /home/dovanlong/blockid.au/web && node scripts/funnel-report.mjs >> /data/logs/blockid-funnel.log 2>&1
 5 3 * * 1 cd /home/dovanlong/blockid.au/web && node scripts/funnel-report.mjs --weekly >> /data/logs/blockid-funnel.log 2>&1
@@ -988,7 +988,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # G17-P2B (2026-09-19) — nightly site link check (plain node, read-only GET/HEAD,
 # own pid lock /tmp/blockid-link-check.lock). BFS from / + every sitemap URL,
 # ≤ 1,500 pages, externals HEAD-checked; writes content/reports/link-check.jsonl
-# + link-check-latest.json and Telegrams (e-mail fallback) when broken > 0.
+# + link-check-latest.json and e-mails ops when broken > 0.
 # Exits 1 when broken > 0 (the deploy gate-8 hook relies on it); like error-digest
 # it runs as plain node, not through cron-runner, so the exit never feeds cron-health.
 # Docs: docs/ops/link-check.md.
@@ -1000,7 +1000,7 @@ RUN=/home/dovanlong/blockid.au/web/scripts/cron-runner.sh
 # prices.retrieve, no ids or keys in output). Resolves every STRIPE_PRICE_* in
 # src/config/pricing/stripe-price-catalogue.json from web/.env(.runtime), diffs
 # amount / interval / active / tax_behavior, writes
-# content/reports/stripe-price-audit-latest.json and Telegrams (e-mail fallback)
+# content/reports/stripe-price-audit-latest.json and e-mails ops
 # on drift. Exits 1 on drift; like link-check it bypasses cron-runner.
 # Docs: docs/ops/pricing-truth.md · docs/ops/crontab-setup.md § G18-A.
 20 3 * * 1 cd /home/dovanlong/blockid.au/web && node scripts/stripe-price-audit.mjs >> /data/logs/blockid-stripe-price-audit.log 2>&1

@@ -203,7 +203,7 @@ const PHASES: Phase[] = [
     features: [
       "Nightly CTO/CFO/CDO/CISO/CRO/CMO review",
       "Diff-scoped agent audits",
-      "Auto Telegram alerts on P0/P1",
+      "Auto ops alerts on P0/P1",
       "3-night false-positive suppression",
       "Weekly full-tree deep audit",
     ],

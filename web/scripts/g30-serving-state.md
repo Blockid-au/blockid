@@ -87,7 +87,7 @@ Controller recovery environment guards:
 
 - `G30_REQUIRE_WARM_ROLLBACK=1`: refuse absent/malformed G30 state; no legacy kill path.
 - `G30_RECOVERY_EXPECTED_PORT=N`: checked after lock acquisition to reject stale requests.
-- `G30_NO_NOTIFICATIONS=1`: preserves the caller's opt-out of deploy-script Telegram notices.
+- `G30_NO_NOTIFICATIONS=1`: preserves the caller's opt-out of deploy-script e-mail alerts.
 
 The proxy helper defaults to read-only planning. `--current-port` reports the
 validated configured port. Apply uses `--apply --sudo --lock-fd 200`, verifying

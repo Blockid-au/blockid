@@ -147,7 +147,7 @@ describe("settleGuestFullOrder", () => {
     expect(await settleGuestFullOrder(ANALYSIS, { status: "done" }, { db: fakeDb([guestRow()], { updateError: "down" }).db, alert })).toBe("error");
     expect(await settleGuestFullOrder(ANALYSIS, { status: "done" }, { db: null, alert })).toBe("error");
     const throwing = vi.fn(async () => {
-      throw new Error("telegram down");
+      throw new Error("ops alert down");
     });
     expect(await settleGuestFullOrder(ANALYSIS, { status: "failed", error: "x" }, { db: fakeDb([guestRow()]).db, alert: throwing, stripe: null })).toBe("failed");
   });

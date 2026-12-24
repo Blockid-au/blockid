@@ -173,7 +173,7 @@ export default async function AcceleratorTrackerPage() {
           <p>
             <strong>IR weekly cadence:</strong> 1) refresh deadlines doc, 2) draft monthly investor update bullets from
             project-state.json milestones, 3) cross-link to <code>/dashboard/admin/30day</code> scoreboard for SVI
-            score evidence, 4) flag deadlines ≤ 14d to CEO via Telegram.
+            score evidence, 4) flag deadlines ≤ 14d to CEO by e-mail.
           </p>
         </section>
       </div>

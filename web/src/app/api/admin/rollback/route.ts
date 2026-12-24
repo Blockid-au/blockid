@@ -11,7 +11,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { getCurrentUser } from "@/lib/auth";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
-import { sendTelegram } from "@/lib/telegram";
+import { sendOpsAlert } from "@/lib/ops-alert";
 import { apiRoute } from "@/lib/audit/api-route";
 
 export const dynamic = "force-dynamic";
@@ -156,7 +156,7 @@ async function POST_handler(request: Request) {
     }
   }
 
-  sendTelegram(
+  sendOpsAlert(
     `🔁 Manual rollback by ${user.email} → ${rolledBackTo ?? "unknown"} · exit ${result.exit_code} · smoke ${smokePassed ? "ok" : "FAIL"}`,
   ).catch(() => {});
 

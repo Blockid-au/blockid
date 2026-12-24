@@ -29,7 +29,7 @@ Historical one-page release inventory follows. Re-verify each advertised capabil
 4. Evaluator seat on a Program plan still sees founder-phase copy in places; `/startup-index` sample movers logic; cookie/feedback pills overlap on long phone pages (UX notes, G29 candidates).
 
 ## Founder items
-`docs/ops/founder-items.md` — Stripe tax_behavior + annual prices, Telegram token, GitHub token, legal/LOIs, Drive backup OAuth, secret rotation, **paid AI capacity (#9)**, **SVI repo remote (#10)**, GrantConnect CSV.
+`docs/ops/founder-items.md` — Stripe tax_behavior + annual prices, GitHub token, legal/LOIs, Drive backup OAuth, secret rotation, **paid AI capacity (#9)**, **SVI repo remote (#10)**, GrantConnect CSV.
 
 ## Where things are
 `/version` + `web/CHANGELOG.md` (v3.27.2), `docs/plans/SOURCE-OF-TRUTH.md` § G24–G28, `docs/ops/feature-inventory.md`, `docs/ops/pricing-truth.md` (§ 12 review before pay, § 13 free allowance), `docs/ops/free-reports.md`, `docs/ops/reports.md`, `docs/ops/ai-providers.md` § 11, `docs/ops/demo-cohort.md`, `docs/design/unicorn-template.md` v2, `docs/design/tbr-v3-investor-report-spec.md`.

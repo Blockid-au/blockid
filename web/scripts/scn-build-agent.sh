@@ -5,7 +5,7 @@
 # each iteration uses the Claude Code SUBSCRIPTION (OAuth, not API) to build the
 # NEXT unfinished SCN feature, then runs the gated pipeline (tsc+lint+build+smoke
 # +integrity) and — only if all gates pass — deploys live and pushes to GitHub.
-# A failing build is reverted locally and never reaches origin. Telegram per step.
+# A failing build is reverted locally and never reaches origin. A revert is e-mailed.
 #
 # The goal/spec: .claude/goals/scn-startup-navigation-system.md
 # The C-level plan (already merged): web/content/reports/ceo-current-plan.json
@@ -18,20 +18,15 @@ WEB_DIR="$REPO/web"
 LOG="/tmp/blockid-scn-build.log"
 DEPLOY_LOG="/tmp/blockid-scn-deploy.log"
 LOCK="/tmp/blockid-deploy.lock"
-# Telegram bot token comes from the gitignored .env — never a literal here.
-# This line used to carry the real token, which is how it reached a public
-# repo. Mirrors env_val() in cron-runner.sh.
-TG_BOT="${TELEGRAM_BOT_TOKEN:-$(grep -E '^TELEGRAM_BOT_TOKEN=' "$(dirname "$0")/../.env" 2>/dev/null | head -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//')}"
-TG_CHAT="${TELEGRAM_CHAT_ID:-539796782}"
+# Ops alert e-mail helper (ops_alert) — failures only.
+source "$REPO/scripts/lib/ops-alert.sh"
 MAX="${1:-4}"
 TIMEOUT_S=1500
 
 log(){ echo "$(date -u '+%m-%d %H:%M') scn-build: $1" >> "$LOG"; }
-tg(){ curl -s "https://api.telegram.org/bot$TG_BOT/sendMessage" -d "chat_id=$TG_CHAT" --data-urlencode "text=$1" -d parse_mode=Markdown -d disable_web_page_preview=true >/dev/null 2>&1; }
 
 cd "$REPO" || exit 0
 bash "$WEB_DIR/scripts/refresh-claude-oauth.sh" >/dev/null 2>&1 || true
-tg "🧭 *SCN auto-build started* — implementing up to $MAX features (gated deploy + push)."
 
 PROMPT='You are the BlockID.au autonomous engineer building the SCN "Startup Navigation System" goal. Read the specs at /home/dovanlong/blockid.au/.claude/goals/scn-startup-navigation-system.md and /home/dovanlong/blockid.au/.claude/goals/scn-report-firstprinciples-redesign.md, plus the C-level plan at /home/dovanlong/blockid.au/web/content/reports/ceo-current-plan.json.
 
@@ -62,7 +57,7 @@ for n in $(seq 1 "$MAX"); do
   echo "$OUT" | tail -3 >> "$LOG"
 
   if echo "$OUT" | grep -q "SCN_COMPLETE"; then
-    log "Claude reports SCN_COMPLETE — stopping"; tg "✅ *SCN auto-build:* all features built ($BUILT this session)."; break
+    log "Claude reports SCN_COMPLETE — stopping"; break
   fi
 
   HEAD_AFTER=$(git rev-parse HEAD)
@@ -74,13 +69,14 @@ for n in $(seq 1 "$MAX"); do
 
   DEPLOY_NOTE="SCN auto-build: $MSG" bash "$WEB_DIR/scripts/deploy-live.sh" > "$DEPLOY_LOG" 2>&1
   if [ $? -eq 0 ] && grep -q "DEPLOY COMPLETE" "$DEPLOY_LOG"; then
-    git push origin master -q 2>/dev/null && { BUILT=$((BUILT+1)); log "LIVE + pushed: $MSG"; tg "🚀 *SCN live:* $MSG"; }
+    git push origin master -q 2>/dev/null && { BUILT=$((BUILT+1)); log "LIVE + pushed: $MSG"; }
   else
     GATE=$(grep -E "GATE FAILED|Build failed|error TS" "$DEPLOY_LOG" | head -1)
     git reset --hard "$HEAD_BEFORE" -q
-    log "deploy FAILED — reverted: $MSG | $GATE"; tg "⚠️ *SCN reverted* (gates): $MSG"
+    log "deploy FAILED — reverted: $MSG | $GATE"
+    ops_alert "⚠️ SCN auto-build reverted (failed gates)" "$MSG
+$GATE" P1
   fi
 done
 
 log "SCN auto-build finished — $BUILT feature(s) shipped this session"
-tg "🧭 *SCN auto-build done* — $BUILT feature(s) shipped live this session."

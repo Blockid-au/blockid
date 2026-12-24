@@ -8,7 +8,7 @@
 //   content/reports/ai-balance-flags.json  read by the dispatcher (balance-flags.ts):
 //       DeepInfra critical  → report jobs queued, other classes free-tier only
 //       OpenRouter critical → paid OpenRouter ids off
-// Alerts ops (Telegram → ops-alert e-mail fallback) + founder_notifications,
+// Alerts ops (ops-alert e-mail) + founder_notifications,
 // once per (provider, level, UTC day). Keys are never logged or returned.
 //
 // Auth: Bearer CRON_SECRET (lib/security/cron-auth).
@@ -24,7 +24,7 @@ import { readProviderStatusFile } from "@/lib/ai/provider-status";
 import { HEALTH_SNAPSHOT_FILE } from "@/lib/ai/registry";
 import { SPEND_HISTORY_FILE, SPEND_LEDGER_FILE, founderUserId } from "@/lib/ai/spend-guard";
 import { runtimeReportsPath } from "@/lib/runtime-paths";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -84,7 +84,7 @@ async function handle(request: Request): Promise<NextResponse> {
     readSpend: () => readSpendLedgers(),
     readProbes: () => readProviderStatusFile().providers as Record<string, { status?: string; http_status?: number; checked_at?: string }>,
     readHealth: readHealthRows,
-    send: (text) => sendTelegram(mdEscape(text)),
+    send: (text) => sendOpsAlert(mdEscape(text)),
     notifyFounder: async (notice) => {
       const uid = await founderUserId();
       if (!uid) return false;

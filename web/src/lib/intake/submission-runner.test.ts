@@ -21,7 +21,7 @@ import {
   hashIp,
   normaliseSubmission,
   runIntakeSubmission,
-  telegramLine,
+  opsAlertLine,
   validateDeck,
   type DeckInput,
   type RunnerDeps,
@@ -93,11 +93,11 @@ describe("pure helpers", () => {
     expect(SUBMISSION_HTTP_STATUS.closed).toBe(404);
   });
 
-  it("hashIp is stable, 32 hex, never the raw IP; telegramLine has no email", () => {
+  it("hashIp is stable, 32 hex, never the raw IP; opsAlertLine has no email", () => {
     expect(hashIp("203.0.113.9")).toMatch(/^[0-9a-f]{32}$/);
     expect(hashIp("203.0.113.9")).toBe(hashIp("203.0.113.9"));
     expect(hashIp("")).toBeNull();
-    const line = telegramLine({ name: "Demo", slug: "demo-x" }, { startupName: "Alpha" }, "received", null);
+    const line = opsAlertLine({ name: "Demo", slug: "demo-x" }, { startupName: "Alpha" }, "received", null);
     expect(line).toContain("Alpha");
     expect(line).toContain("unscored");
     expect(line).not.toMatch(/@/);
@@ -257,7 +257,7 @@ describe("runIntakeSubmission — pipeline", () => {
         throw new Error("store down");
       },
       notify: async () => {
-        throw new Error("telegram down");
+        throw new Error("ops alert down");
       },
     });
     const r = await runIntakeSubmission(base(), { ...d, store });
