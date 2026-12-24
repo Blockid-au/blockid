@@ -77,3 +77,5 @@ Còn yếu: Hy4-flash tiếng Việt chỉ đạt dẫn chứng 0,69 (tiếng An
 | Tiếng Anh | 0,59 (1 lượt) | 0,70 (5 lượt, 0,55–0,82) |
 
 KPI 0,85 **chưa đạt**. Phần còn lại chủ yếu là câu chữ quá đà của model ("nền tảng tốt", "lợi thế lớn"). 6/22 mục mỗi báo cáo chưa được bộ phản biện đọc (giới hạn 16).
+
+**Live:** `cd2037a0f` (G41), rồi `a642a0475` (bộ lọc Cohort chờ hydrate). Kiểm tra sau deploy 28/28; live QA đầy đủ trên `a642a0475`: 309 đạt, 0 lỗi, 15 bỏ qua.
