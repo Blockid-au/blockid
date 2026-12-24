@@ -23,12 +23,12 @@ beforeEach(() => {
   chmodSync(join(dir, 'alert.sh'), 0o755);
   claude('noop');
 });
-afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => { chmodSync(dir, 0o755); rmSync(dir, { recursive: true, force: true }); });
 
 function claude(kind) {
   const body = kind !== 'noop'
     // Headless login: writes the new token into CLAUDE_CONFIG_DIR, never the live file.
-    ? `#!/bin/sh\n[ "$1 $2" = "auth login" ] && [ "$CLAUDE_CODE_OAUTH_REFRESH_TOKEN" = "r1" ] || exit 9\n${kind === 'race' ? `printf '{"claudeAiOauth":{"accessToken":"founder","refreshToken":"r-founder","expiresAt":${NOW + 9 * 3_600_000}}}' > "${dir}/creds.json"\n` : ''}printf '{"claudeAiOauth":{"accessToken":"t2","refreshToken":"r2","expiresAt":${NOW + 8 * 3_600_000}}}' > "$CLAUDE_CONFIG_DIR/.credentials.json"\n`
+    ? `#!/bin/sh\n[ "$1 $2" = "auth login" ] && [ "$CLAUDE_CODE_OAUTH_REFRESH_TOKEN" = "r1" ] || exit 9\n${kind === 'race' ? `printf '{"claudeAiOauth":{"accessToken":"founder","refreshToken":"r-founder","expiresAt":${NOW + 9 * 3_600_000}}}' > "${dir}/creds.json"\n` : kind === 'truncate' ? `: > "${dir}/creds.json"\n` : kind === 'readonly' ? `chmod 555 "${dir}"\n` : ''}printf '{"claudeAiOauth":{"accessToken":"t2","refreshToken":"r2","expiresAt":${NOW + 8 * 3_600_000}}}' > "$CLAUDE_CONFIG_DIR/.credentials.json"\n`
     : '#!/bin/sh\nexit 0\n';
   writeFileSync(join(dir, 'bin', 'claude'), body);
   chmodSync(join(dir, 'bin', 'claude'), 0o755);
@@ -122,6 +122,25 @@ describe('ai-token-guardian.sh', () => {
     run();
     expect(live()).toMatchObject({ accessToken: 'founder', refreshToken: 'r-founder' });
     expect(alerts()).toEqual([]);
+  });
+
+  it('a live file that is half-written during the refresh does not lose the new token', () => {
+    creds(NOW + 90 * 60_000);
+    claude('truncate');
+    expect(run()).toContain('Claude token refreshed');
+    expect(live()).toMatchObject({ accessToken: 't2', refreshToken: 'r2' });
+  });
+
+  it('a token that could not be installed is parked and installed by the next run', () => {
+    creds(NOW + 60 * 60_000);
+    claude('readonly');
+    run();
+    chmodSync(dir, 0o755);
+    expect(live()).toMatchObject({ refreshToken: 'r1' });
+    claude('noop');
+    expect(run()).toContain('Claude token refreshed');
+    expect(live()).toMatchObject({ accessToken: 't2', refreshToken: 'r2' });
+    expect(existsSync(join(dir, 'state', 'claude-refresh-recovery.json'))).toBe(false);
   });
 
   it('warns once a day when the browser login itself is about to end', () => {
