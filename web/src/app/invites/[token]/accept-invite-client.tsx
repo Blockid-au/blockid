@@ -16,6 +16,13 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 
+const subscribeNever = () => () => {};
+
+/** False in the server HTML, true once React has attached the click handlers. */
+function useHydrated(): boolean {
+  return React.useSyncExternalStore(subscribeNever, () => true, () => false);
+}
+
 interface Props {
   token: string;
   expectedEmail: string;
@@ -24,6 +31,8 @@ interface Props {
 
 export function AcceptInviteClient({ token, expectedEmail, currentEmail }: Props) {
   const router = useRouter();
+  // A click on the server-rendered button before hydration would be lost.
+  const hydrated = useHydrated();
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [done, setDone] = React.useState(false);
@@ -107,7 +116,7 @@ export function AcceptInviteClient({ token, expectedEmail, currentEmail }: Props
         <button
           type="button"
           onClick={handleSwitchAccount}
-          disabled={submitting}
+          disabled={submitting || !hydrated}
           className="inline-flex w-full items-center justify-center rounded-md border border-ink-300 bg-white px-4 py-2 text-sm font-semibold text-ink-800 shadow-sm hover:bg-surface-50 disabled:opacity-50"
         >
           {submitting ? "Signing out…" : `Sign in as ${expectedEmail}`}
@@ -121,7 +130,7 @@ export function AcceptInviteClient({ token, expectedEmail, currentEmail }: Props
       <button
         type="button"
         onClick={handleAccept}
-        disabled={submitting}
+        disabled={submitting || !hydrated}
         className="inline-flex w-full items-center justify-center min-h-11 rounded-lg bg-action px-4 py-2 text-sm font-semibold text-on-action shadow-sm hover:bg-action-hover disabled:opacity-50"
       >
         {submitting ? "Accepting…" : "Accept invitation"}

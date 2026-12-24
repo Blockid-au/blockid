@@ -12,7 +12,7 @@
 #     plaintext to a public repo. The leaked value must keep returning 401.
 #   * Four cron jobs spent months sending "Bearer " with no value, so an empty
 #     bearer must 401 too — that is the shape the bug had.
-#   * /solutions/advisor is a documented alias to /for/advisor, not a bug.
+#   * /for/advisor is a documented alias to /solutions/advisor, not a bug.
 #
 # Reads web/.env for the current CRON_SECRET; run it on the deploy host.
 B=https://blockid.au
@@ -69,12 +69,12 @@ if [ "$got" = "200" ] || [ "$got" = "500" ]; then echo "  ✓ new secret authent
 else echo "  ✗ new secret — got $got"; fail=$((fail+1)); fi
 
 echo "── core revenue + marketing surfaces ──"
-for p in / /pricing /analyze /solutions/founder /solutions/investor /solutions/accelerator /security-audit /insights /for/advisor; do
+for p in / /pricing /analyze /solutions/founder /solutions/investor /solutions/accelerator /security-audit /insights /solutions/advisor; do
   chk "$p" 200 "$(code $B$p)"
 done
 chk "/analyze?tier=paid" 200 "$(code "$B/analyze?tier=paid")"
 
-chk "/solutions/advisor alias -> /for/advisor" "$B/for/advisor" "$(loc $B/solutions/advisor)"
+chk "/for/advisor alias -> /solutions/advisor" "$B/solutions/advisor" "$(loc $B/for/advisor)"
 
 echo
 echo "RESULT: $pass passed, $fail failed"

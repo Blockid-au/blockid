@@ -36,4 +36,11 @@ describe("AcceptInviteClient — P2-5 email binding", () => {
     expect(out).not.toContain("Invites can only be accepted");
     expect(out).not.toContain('role="alert"');
   });
+
+  it("server HTML ships both buttons disabled, so a click before hydration is never lost", () => {
+    const accept = html({ token: "tok", expectedEmail: "carol@corp.io", currentEmail: "carol@corp.io" });
+    const switchAccount = html({ token: "tok", expectedEmail: "carol@corp.io", currentEmail: "me@other.io" });
+    expect(accept).toMatch(/<button[^>]*\sdisabled=""/);
+    expect(switchAccount).toMatch(/<button[^>]*\sdisabled=""/);
+  });
 });
