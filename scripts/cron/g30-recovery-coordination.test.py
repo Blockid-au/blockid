@@ -59,7 +59,7 @@ exit "${TEST_CONTROLLER_EXIT:-0}"
                     "TEST_CALLS": str(self.base / "calls"), "TEST_CONTROLLER": str(self.base / "controller"),
                     "TEST_SWITCH_RECOVERED": str(self.base / "switch-recovered"),
                     "TEST_RELEASE": str(self.base / "fixture-release"), "CRON_SECRET": "fixture-only",
-                    "TELEGRAM_BOT_TOKEN": "", "TELEGRAM_CHAT_ID": ""}
+                    "VITEST": "1"}
         self.strike = self.logs / "blockid-watchdog.strike"
 
     def command(self, name, text):
@@ -167,7 +167,7 @@ exit "${TEST_CONTROLLER_EXIT:-0}"
     def test_external_outage_local_healthy_suppresses_recovery(self):
         source = (ROOT / 'web/scripts/uptime-watcher.sh').read_text()
         start = source.index('elif [ "$FAILS" -ge 5 ]')
-        branch = source[start:source.index('# Throttle Telegram', start)].replace('elif ', 'if ', 1)
+        branch = source[start:source.index('# Throttle alerts', start)].replace('elif ', 'if ', 1)
         preamble = '''FAILS=5; LAST_ACTION=none; DEPLOY_DIR=/nonexistent; LOG=/dev/null
 log() { :; }
 python3() { printf 4137; }

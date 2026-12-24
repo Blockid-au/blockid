@@ -145,7 +145,7 @@ async function resolveDeps(deps: PilotDeps): Promise<Required<Pick<PilotDeps, "r
     listMyIntakes: deps.listMyIntakes ?? listMyIntakes,
     grantCredits: deps.grantCredits ?? (async (userId, amount, reason, metadata) => (await import("@/lib/credits")).grantCredits(userId, amount, reason, metadata)),
     sendEmail: deps.sendEmail ?? (async (args) => (await import("@/lib/email")).sendEmail(args)),
-    alert: deps.alert ?? (async (text) => (await import("@/lib/telegram")).sendTelegram(text)),
+    alert: deps.alert ?? (async (text) => (await import("@/lib/ops-alert")).sendOpsAlert(text)),
     audit: deps.audit ?? (async (params) => (await import("@/lib/audit")).appendAudit(params)),
   };
 }

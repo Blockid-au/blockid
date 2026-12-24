@@ -9,13 +9,13 @@ import { g30WriterDeferred } from "@/lib/ops/g30-writer-ownership";
 //   E. Server Maintenance: auto-clean logs/tmp, apt security updates check
 //
 // Auto-fixes: lint errors, log rotation, tmp cleanup, journal vacuum
-// Reports: saves .md report, sends Telegram (always), email to admin (daily digest)
+// Reports: saves .md report, sends ops alert (always), email to admin (daily digest)
 
 import { NextResponse } from "next/server";
 import { execSync, exec } from "child_process";
 import * as fs from "fs";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { sendEmail } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
@@ -467,7 +467,7 @@ async function runHealthChecks() {
     fs.writeFileSync(`${REPORTS_DIR}/qa-daily-${today}.md`, reportLines.join("\n"), "utf8");
   } catch { /* non-blocking */ }
 
-  // ── Telegram notification ────────────────────────────────────
+  // ── ops alert notification ────────────────────────────────────
   const statusEmoji = overallStatus === "GREEN" ? "🟢" : overallStatus === "YELLOW" ? "🟡" : "🔴";
   const tgLines = [
     `${statusEmoji} *QA Agent — ${today}*`,
@@ -485,7 +485,7 @@ async function runHealthChecks() {
     tgLines.push("All checks passed ✅");
   }
 
-  await sendTelegram(tgLines.join("\n")).catch(() => {});
+  await sendOpsAlert(tgLines.join("\n")).catch(() => {});
 
   // ── Email report to admin ────────────────────────────────────
   const emailHtml = buildEmailReport(today, overallStatus, items, CATEGORY_LABELS);

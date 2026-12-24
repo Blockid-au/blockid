@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
   process.env.CRON_SECRET = "test_cron_secret";
   return {
-    sendTelegramMock: vi.fn<(text: string) => Promise<void>>(),
+    sendOpsAlertMock: vi.fn<(text: string) => Promise<void>>(),
     sendEmailMock: vi.fn<(m: { to: string; subject: string; html: string }) => Promise<void>>(),
     checkRateLimitMock: vi.fn<(k: string, m: number, w: number) => {
       allowed: boolean;
@@ -64,8 +64,8 @@ vi.mock("@/lib/supabase", () => ({
   getSupabaseAdmin: () => mocks.getSupabaseAdminMock(),
 }));
 
-vi.mock("@/lib/telegram", () => ({
-  sendTelegram: (t: string) => mocks.sendTelegramMock(t),
+vi.mock("@/lib/ops-alert", () => ({
+  sendOpsAlert: (t: string) => mocks.sendOpsAlertMock(t),
   mdEscape: (s: string) => s,
 }));
 
@@ -89,7 +89,7 @@ async function json(res: Response): Promise<Record<string, unknown>> {
 
 beforeEach(() => {
   process.env.CRON_SECRET = "test_cron_secret";
-  mocks.sendTelegramMock.mockReset().mockResolvedValue(undefined);
+  mocks.sendOpsAlertMock.mockReset().mockResolvedValue(undefined);
   mocks.sendEmailMock.mockReset().mockResolvedValue(undefined);
   mocks.checkRateLimitMock.mockReset().mockReturnValue({ allowed: true, resetIn: 0 });
   mocks.getSupabaseAdminMock.mockReset().mockReturnValue(null); // no DB in default
@@ -146,9 +146,9 @@ describe("agent-healthcheck — auth gate", () => {
     expect(mocks.execSyncMock).not.toHaveBeenCalled();
   });
 
-  it("MUST NOT send Telegram when auth fails", async () => {
+  it("MUST NOT send ops alert when auth fails", async () => {
     await POST(req());
-    expect(mocks.sendTelegramMock).not.toHaveBeenCalled();
+    expect(mocks.sendOpsAlertMock).not.toHaveBeenCalled();
   });
 
   it("MUST NOT send email when auth fails", async () => {
@@ -238,13 +238,13 @@ describe("agent-healthcheck — happy path shape", () => {
 });
 
 // -----------------------------------------------------------------------------
-// Telegram + Email always sent (regardless of status)
+// Ops alert + Email always sent (regardless of status)
 // -----------------------------------------------------------------------------
 
 describe("agent-healthcheck — always alerts", () => {
-  it("sends Telegram on every successful run (daily digest)", async () => {
+  it("sends ops alert on every successful run (daily digest)", async () => {
     await POST(req({ authorization: "Bearer test_cron_secret" }));
-    expect(mocks.sendTelegramMock).toHaveBeenCalledTimes(1);
+    expect(mocks.sendOpsAlertMock).toHaveBeenCalledTimes(1);
   });
 
   it("sends email to admin on every successful run", async () => {

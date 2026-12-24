@@ -143,6 +143,6 @@ entropy = 3.0
   [[rules.allowlists]]
   regexTarget = "match"
   regexes = [
-    # The one fake this repo's own tests inject (telegram.test.ts).
+    # The fake the former telegram.test.ts injected (removed in G40, still in history).
     '''000000000:FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK''',
   ]

@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   authorised: true,
   run: vi.fn(),
-  telegram: vi.fn(async () => true),
+  opsAlert: vi.fn(async () => true),
   insert: vi.fn(async () => true),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/security/cron-auth", () => ({ isCronAuthorised: () => h.authorised }));
 vi.mock("@/lib/ai/balances", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), runBalanceCheck: (d: unknown) => h.run(d) }));
-vi.mock("@/lib/telegram", () => ({ sendTelegram: (t: string) => h.telegram(t), mdEscape: (t: string) => t }));
+vi.mock("@/lib/ops-alert", () => ({ sendOpsAlert: (t: string) => h.opsAlert(t), mdEscape: (t: string) => t }));
 vi.mock("@/lib/ai/spend-guard", () => ({ SPEND_HISTORY_FILE: "/nx/history.jsonl", SPEND_LEDGER_FILE: "/nx/daily.json", founderUserId: async () => "founder-1" }));
 vi.mock("@/lib/notifications", () => ({ insertNotification: (a: unknown) => h.insert(a) }));
 
@@ -28,7 +28,7 @@ const saved = { di: process.env.DEEPINFRA_API_KEY, or: process.env.OPENROUTER_AP
 beforeEach(() => {
   h.authorised = true;
   h.run.mockReset().mockResolvedValue(snapshot);
-  h.telegram.mockClear();
+  h.opsAlert.mockClear();
   h.insert.mockClear();
   process.env.DEEPINFRA_API_KEY = "di-secret-value";
   process.env.OPENROUTER_API_KEY = "or-secret-value";
@@ -58,7 +58,7 @@ describe("/api/cron/ai-balance", () => {
     expect(deps.paths.alertState).toMatch(/\.local\/state\/blockid-runtime\/ai-balance-alerts\.json$/);
     expect(deps.keys).toEqual({ deepinfra: "di-secret-value", openrouter: "or-secret-value" });
     await deps.send("hello");
-    expect(h.telegram).toHaveBeenCalledWith("hello");
+    expect(h.opsAlert).toHaveBeenCalledWith("hello");
     await deps.notifyFounder({ provider: "deepinfra", level: "critical", dedupeKey: "ai_balance:deepinfra:critical:2026-10-20", payload: { reason: "ai_balance" } });
     expect(h.insert).toHaveBeenCalledWith(expect.objectContaining({ userId: "founder-1", kind: "ai_capacity", dedupeKey: "ai_balance:deepinfra:critical:2026-10-20" }));
   });

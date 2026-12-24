@@ -255,13 +255,6 @@ type HumanBlockedItem = {
 
 const HUMAN_BLOCKED: HumanBlockedItem[] = [
   {
-    id: "telegram-token",
-    title: "Ops alerts — new Telegram bot token",
-    detail:
-      "The old bot token was revoked (G15, 2026-09-18). Cron failures, backups, the uptime guardian and the error digest fall back to e-mail until a new TELEGRAM_BOT_TOKEN is minted and installed.",
-    owner: "Human — founder",
-  },
-  {
     id: "offsite-backup-auth",
     title: "Off-site database backups — Google Drive quota auth",
     detail:

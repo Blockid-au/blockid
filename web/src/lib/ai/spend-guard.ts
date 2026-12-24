@@ -21,7 +21,7 @@
 //
 // When the cap trips, the founder is told ONCE per day: a
 // `founder_notifications` row (kind `ai_capacity`, dedupe key
-// `ai_capacity:cap:<day>`) plus a Telegram line. Both are best-effort.
+// `ai_capacity:cap:<day>`) plus an ops alert line. Both are best-effort.
 
 import * as fs from "fs";
 
@@ -263,8 +263,8 @@ export async function notifyCapReached(
     /* best-effort */
   }
   try {
-    const { sendTelegram } = await import("@/lib/telegram");
-    await sendTelegram(`⚠️ ${line}`);
+    const { sendOpsAlert } = await import("@/lib/ops-alert");
+    await sendOpsAlert(`⚠️ ${line}`);
   } catch {
     /* best-effort */
   }

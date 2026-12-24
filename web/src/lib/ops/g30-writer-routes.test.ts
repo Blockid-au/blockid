@@ -6,7 +6,7 @@ vi.mock("@/lib/security/cron-auth", () => ({ isCronAuthorised: () => auth.allowe
 vi.mock("@/lib/ops/g30-writer-ownership", () => ({ g30WriterDeferred: auth.guard }));
 const calls = vi.hoisted(() => ({ exec: vi.fn(() => { throw new Error("must not execute shell"); }), notify: vi.fn(), budget: vi.fn(() => { throw new Error("must not spend/read budget"); }) }));
 vi.mock("child_process", () => ({ exec: calls.exec, execSync: calls.exec, execFileSync: calls.exec, spawn: calls.exec }));
-vi.mock("@/lib/telegram", () => ({ sendTelegram: calls.notify, mdEscape: (x: string) => x }));
+vi.mock("@/lib/ops-alert", () => ({ sendOpsAlert: calls.notify, mdEscape: (x: string) => x }));
 vi.mock("@/lib/ai-client", () => ({ getAIBudgetStatus: calls.budget, canRunUpgradeTasks: calls.budget, callAI: calls.budget, callAIForUpgrade: calls.budget }));
 
 const handlers: Record<string, () => Promise<{ POST: (request: Request) => Promise<Response> }>> = {

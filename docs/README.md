@@ -66,7 +66,7 @@
 | Doc | Purpose | Status |
 |---|---|---|
 | [`runbooks/db-restore.md`](./runbooks/db-restore.md) | Partial / full / cold-start restore, verification, off-site state, weekly restore drill (§9) | verified 2026-09-18 |
-| [`runbooks/secret-leak.md`](./runbooks/secret-leak.md) · [`runbooks/secret-rotation-log.md`](./runbooks/secret-rotation-log.md) | Public-repo leak response; rotation ledger (Telegram token + GitLab PAT still founder-pending) | verified 2026-09-18 |
+| [`runbooks/secret-leak.md`](./runbooks/secret-leak.md) · [`runbooks/secret-rotation-log.md`](./runbooks/secret-rotation-log.md) | Public-repo leak response; rotation ledger (GitLab PAT still founder-pending) | verified 2026-09-18 |
 | [`runbooks/anthropic-cloud-routines.md`](./runbooks/anthropic-cloud-routines.md) | The 7 cloud-hosted C-Level routines (separate from the host crontab) | verified 2026-09-19 |
 | [`runbooks/privacy-act-72h-clock.md`](./runbooks/privacy-act-72h-clock.md) | Notifiable Data Breach clock and steps | verified 2026-09-12 |
 | [`runbooks/rls-bypass.md`](./runbooks/rls-bypass.md) | Service-role vs RLS incident handling | verified 2026-09-12 |

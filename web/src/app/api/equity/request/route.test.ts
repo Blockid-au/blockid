@@ -10,7 +10,7 @@
 // (d) hash-chained audit trail. A silent regression here (dropping the
 // wholesale gate, forgetting to hash the disclaimer body, letting the
 // jurisdiction detection swallow bubbling errors, leaking the ack email /
-// telegram side-channel into the response path so a slow email failure
+// ops alert side-channel into the response path so a slow email failure
 // blocks the 202) breaks the founder-facing compliance contract.
 //
 // Every downstream is mocked so the assertions pin route wiring — the pure
@@ -181,11 +181,11 @@ vi.mock("@/lib/jurisdiction", () => ({
   detectJurisdiction: (req: Request) => detectJurisdictionMock(req),
 }));
 
-// ── Telegram + email side-channels (fire-and-forget) ────────
-const sendTelegramMock = vi.fn<(msg: string) => Promise<boolean>>();
+// ── ops alert + email side-channels (fire-and-forget) ────────
+const sendOpsAlertMock = vi.fn<(msg: string) => Promise<boolean>>();
 const mdEscapeMock = vi.fn<(s: string) => string>((s) => `esc(${s})`);
-vi.mock("@/lib/telegram", () => ({
-  sendTelegram: (msg: string) => sendTelegramMock(msg),
+vi.mock("@/lib/ops-alert", () => ({
+  sendOpsAlert: (msg: string) => sendOpsAlertMock(msg),
   mdEscape: (s: string) => mdEscapeMock(s),
 }));
 
@@ -248,7 +248,7 @@ describe("POST /api/equity/request", () => {
     detectJurisdictionMock.mockResolvedValue({ country: "AU" });
     recordConsentMock.mockResolvedValue({ id: "consent-1" });
     appendAuditMock.mockResolvedValue({ ok: true });
-    sendTelegramMock.mockResolvedValue(true);
+    sendOpsAlertMock.mockResolvedValue(true);
     sendEmailMock.mockResolvedValue({ ok: true });
   });
 
@@ -627,8 +627,8 @@ describe("POST /api/equity/request", () => {
     if (resolveEmail) (resolveEmail as (v: { ok: true }) => void)({ ok: true });
   });
 
-  it("does not fail the response when sendTelegram rejects (fire-and-forget notify)", async () => {
-    sendTelegramMock.mockRejectedValue(new Error("telegram down"));
+  it("does not fail the response when sendOpsAlert rejects (fire-and-forget notify)", async () => {
+    sendOpsAlertMock.mockRejectedValue(new Error("ops alert down"));
     const res = await POST(makeRequest(validBody));
     expect(res.status).toBe(202);
   });

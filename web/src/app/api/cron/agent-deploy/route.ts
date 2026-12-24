@@ -16,7 +16,7 @@ import { NextResponse } from "next/server";
 import { execSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { callAIForUpgrade } from "@/lib/ai-client";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 
@@ -312,8 +312,8 @@ export async function POST(request: Request) {
       results.push("Deploy: skipped (content-only, no rebuild needed)");
     }
 
-    // Notify success via Telegram
-    await sendTelegram(
+    // Notify success via ops alert
+    await sendOpsAlert(
       `🚀 *Agent Deploy Success*\n` +
       `Agent: \`${mdEscape(agent)}\`\n` +
       `Description: ${mdEscape(description)}\n` +
@@ -345,8 +345,8 @@ export async function POST(request: Request) {
 
     const errorMsg = err instanceof Error ? err.message : "Patch failed";
 
-    // Notify failure via Telegram
-    await sendTelegram(
+    // Notify failure via ops alert
+    await sendOpsAlert(
       `❌ *Agent Deploy Failed*\n` +
       `Agent: \`${mdEscape(agent)}\`\n` +
       `Description: ${mdEscape(description)}\n` +

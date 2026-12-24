@@ -3,7 +3,7 @@ import { LEGAL_ENTITY } from "@/lib/site/legal-entity";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { sendEmail } from "@/lib/email";
-import { sendTelegram } from "@/lib/telegram";
+import { sendOpsAlert } from "@/lib/ops-alert";
 import { isFoundingPromoActive } from "@/lib/founding-promo";
 import { apiRoute } from "@/lib/audit/api-route";
 import { sendContactConfirmation } from "@/lib/email/contact-confirmation";
@@ -22,7 +22,7 @@ import {
 // fill — a non-empty value is dropped silently with the same 200 a real lead
 // gets, so the bot learns nothing; `?topic=` from the page is carried in the
 // payload and drives the alert subject; and every source="contact" lead
-// pages ops on Telegram and lands in the support inbox. The IP rate limit
+// pages ops by e-mail and lands in the support inbox. The IP rate limit
 // (10 / 10 min) lives in src/proxy.ts (bucket "lead").
 export const HONEYPOT_FIELD = "company_website";
 export const SUPPORT_INBOX = "admin@blockid.au";
@@ -79,7 +79,7 @@ export function notifyContactLead(args: {
   ]
     .filter((l) => l !== null)
     .join("\n");
-  sendTelegram(text).catch((err) => console.error("[blockid:lead] telegram alert failed", err));
+  sendOpsAlert(text).catch((err) => console.error("[blockid:lead] ops alert failed", err));
   sendEmail({
     to: SUPPORT_INBOX,
     subject,

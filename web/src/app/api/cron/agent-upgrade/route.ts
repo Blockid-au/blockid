@@ -829,7 +829,7 @@ export async function POST(request: Request) {
   // G36-C: the daily admin report reads this instead of re-running the route.
   await writeAgentUpgradeSummary(now.toISOString(), results);
 
-  // Save daily report files per agent for telegram-report to read
+  // Save daily report files per agent for daily-ops-report to read
   try {
     const reportsDir = "/home/dovanlong/blockid.au/web/content/reports";
     const dateStr = now.toISOString().slice(0, 10);

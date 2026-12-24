@@ -32,13 +32,13 @@ vi.mock("@/lib/supabase", async (importOriginal) => {
     isSupabaseConfigured: () => false,
   };
 });
-// Nothing in this table should send mail, ping Telegram, spawn a process or
+// Nothing in this table should send mail, send ops alerts, spawn a process or
 // leave the box.
 vi.mock("@/lib/email", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, sendEmail: vi.fn(async () => ({ ok: true, id: "stub" })) };
 });
-vi.mock("@/lib/telegram", async (importOriginal) => {
+vi.mock("@/lib/ops-alert", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const stub = Object.fromEntries(
     Object.keys(actual).filter((k) => typeof actual[k] === "function").map((k) => [k, vi.fn(async () => true)]),
@@ -112,7 +112,7 @@ const POSITIVE_SKIP: Record<string, string> = {
   "security-posture": "walks the repo + writes security-posture.json (static guard only)",
   "server-cleanup": "runs the server cleanup shell script + log write (static guard only)",
   "svi-exchange-orchestrator": "runs the exchange cycle against content/ (static guard only)",
-  "telegram-report": "reads daily agent reports + sends Telegram (static guard only)",
+  "daily-ops-report": "reads daily agent reports + sends ops alert (static guard only)",
   "verify-models": "live model verification (static guard only)",
 };
 

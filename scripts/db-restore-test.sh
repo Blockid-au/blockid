@@ -17,7 +17,7 @@
 #      DB vs live prod (must match within DRIFT_PCT, default 5%).
 #   5. Drops the scratch DB (also on any error path — trap).
 #   6. Appends {job:"restore_test", ...} to backup-health.jsonl + cron-health
-#      row; Telegram on failure; exit 1 on failure.
+#      row; ops e-mail on failure; exit 1 on failure.
 #
 # Cron: Sun 03:00 UTC. Manual: scripts/db-restore-test.sh [--file <dump.gz>]
 # Full production restore procedure: docs/runbooks/db-restore.md

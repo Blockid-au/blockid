@@ -75,7 +75,7 @@ Field meanings on each `cloudRoutines[]` row:
 - `stale: true` — a previously armed agent has gone quiet past its window
   (25 h for daily, 8 d for weekly).
 - `deadCloudRoutines[]` — the intersection: armed AND stale. This is what
-  the Telegram alert fires on.
+  the ops alert e-mail fires on.
 
 If `armed: false` for every agent (current state as of 2026-07-31), the
 routines have never checked in from the cloud side. See "Full-family
@@ -157,7 +157,7 @@ removed 2026-08-13.
 ## Debug a broken cloud routine
 
 Symptom: `deadCloudRoutines[]` includes an agent, or a weekly file is >8 d
-stale, and a Telegram alert has fired (12 h cooldown on
+stale, and an ops alert e-mail has fired (12 h cooldown on
 `/tmp/blockid-cloud-routine-alert.json`).
 
 1. **Check the Anthropic side.** On `claude.ai/code/routines`, open the

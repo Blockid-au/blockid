@@ -1,13 +1,13 @@
 // POST /api/index/submit (T-1301)
 //
 // Public, unauthenticated endpoint that receives startup submissions from /submit.
-// Validates with Zod, writes to public_index_submissions, notifies admin via Telegram.
+// Validates with Zod, writes to public_index_submissions, notifies admin via ops alert.
 // No auth required — this is an inbound marketing funnel endpoint.
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { apiRoute } from "@/lib/audit/api-route";
 
@@ -79,8 +79,8 @@ async function POST_handler(request: Request) {
     return NextResponse.json({ error: "Failed to save submission" }, { status: 500 });
   }
 
-  // Notify admin via Telegram (fire-and-forget — never block the response).
-  void sendTelegram(
+  // Notify admin via ops alert (fire-and-forget — never block the response).
+  void sendOpsAlert(
     `📋 *New Startup Submission*\n` +
     `*Name:* ${mdEscape(payload.startup_name)}\n` +
     `*Tagline:* ${mdEscape(payload.tagline)}\n` +

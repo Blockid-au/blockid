@@ -31,7 +31,7 @@ const mocks = vi.hoisted(() => {
       kind: string,
       meta: Record<string, unknown>,
     ) => Promise<{ ok: boolean }>>(),
-    sendTelegramMock: vi.fn<(text: string) => Promise<void>>(),
+    sendOpsAlertMock: vi.fn<(text: string) => Promise<void>>(),
     stripeSessionsListMock: vi.fn<(args: unknown) => Promise<{
       data: Array<Record<string, unknown>>;
       has_more: boolean;
@@ -62,8 +62,8 @@ vi.mock("@/lib/credits", () => ({
   PLAN_CREDITS: mocks.PLAN_CREDITS_FIXTURE,
 }));
 
-vi.mock("@/lib/telegram", () => ({
-  sendTelegram: (t: string) => mocks.sendTelegramMock(t),
+vi.mock("@/lib/ops-alert", () => ({
+  sendOpsAlert: (t: string) => mocks.sendOpsAlertMock(t),
 }));
 
 import { GET, POST } from "./route";
@@ -142,7 +142,7 @@ beforeEach(() => {
   mocks.getSupabaseAdminMock.mockReset().mockReturnValue(fakeSupabase());
   mocks.getStripeMock.mockReset().mockReturnValue(fakeStripe());
   mocks.grantCreditsMock.mockReset().mockResolvedValue({ ok: true });
-  mocks.sendTelegramMock.mockReset().mockResolvedValue(undefined);
+  mocks.sendOpsAlertMock.mockReset().mockResolvedValue(undefined);
   mocks.stripeSessionsListMock
     .mockReset()
     .mockResolvedValue({ data: [], has_more: false });
@@ -511,7 +511,7 @@ describe("stripe-reconcile — unknown SKU", () => {
     expect(state.inserts.filter((i) => i.table === "revenue_events")).toEqual([]);
   });
 
-  it("fires a Telegram alert whenever any miss is found", async () => {
+  it("fires an ops alert whenever any miss is found", async () => {
     mocks.stripeSessionsListMock.mockResolvedValue({
       data: [
         makeSession({
@@ -521,16 +521,16 @@ describe("stripe-reconcile — unknown SKU", () => {
       has_more: false,
     });
     await GET(req("GET", { "x-cron-secret": "test_cron_secret" }));
-    expect(mocks.sendTelegramMock).toHaveBeenCalled();
-    const text = mocks.sendTelegramMock.mock.calls[0]?.[0] ?? "";
+    expect(mocks.sendOpsAlertMock).toHaveBeenCalled();
+    const text = mocks.sendOpsAlertMock.mock.calls[0]?.[0] ?? "";
     expect(text).toContain("Stripe reconcile");
     expect(text).toContain("missed webhook");
   });
 
-  it("does NOT fire a Telegram alert when there are no misses", async () => {
+  it("does NOT fire an ops alert when there are no misses", async () => {
     mocks.stripeSessionsListMock.mockResolvedValue({ data: [], has_more: false });
     await GET(req("GET", { "x-cron-secret": "test_cron_secret" }));
-    expect(mocks.sendTelegramMock).not.toHaveBeenCalled();
+    expect(mocks.sendOpsAlertMock).not.toHaveBeenCalled();
   });
 });
 

@@ -93,8 +93,8 @@ export class PolicyWriteRefused extends Error {
 
 async function defaultAlert(text: string): Promise<void> {
   try {
-    const { sendTelegram, mdEscape } = await import("@/lib/telegram");
-    await sendTelegram(mdEscape(text));
+    const { sendOpsAlert, mdEscape } = await import("@/lib/ops-alert");
+    await sendOpsAlert(mdEscape(text));
   } catch {
     console.error("[model-eval] ops alert failed:", text);
   }

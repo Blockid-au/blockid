@@ -10,7 +10,7 @@
 > nav is v4 with 10 personas (G13); migrations run to **0412**; crons ~110 lines in
 > `web/scripts/crontab.production`; observability = error digest + latency SLO + `/api/status` v2 (`docs/ops/slo.md`).
 > Doc rev at snapshot: 4.0 | Platform build then: v3.3.2 (11/11 gates)
-> Stack: Next.js 16 (App Router, standalone output, `next build --webpack`) + Supabase (Postgres/Auth/Storage) + Stripe + BlockID EVM (Anvil) + Otterscan + Cloudflare + Claude 4.7 / OpenAI / Gemini / Groq / Cerebras / SambaNova / OpenRouter + Google Drive + Gmail SMTP + Telegram
+> Stack: Next.js 16 (App Router, standalone output, `next build --webpack`) + Supabase (Postgres/Auth/Storage) + Stripe + BlockID EVM (Anvil) + Otterscan + Cloudflare + Claude 4.7 / OpenAI / Gemini / Groq / Cerebras / SambaNova / OpenRouter + Google Drive + Gmail SMTP
 > Bare-metal deploy: `bash web/scripts/deploy-live.sh` (11-gate pipeline, zero-downtime port swap)
 
 ---
@@ -52,7 +52,7 @@ graph TB
     ABR["ABR Australian Business Register<br/>ABN lookup + JSONP"]
     GDRIVE["Google Drive<br/>data-room export"]
     GMAIL["Gmail SMTP<br/>nurture + transactional"]
-    TG["Telegram Bot API<br/>ops alerts + agent commands"]
+    OPSMAIL["Ops alert e-mail<br/>scripts/ops-alert-email.mjs + lib/ops-alert.ts"]
   end
 
   CF --> NGINX --> APP
@@ -70,7 +70,7 @@ graph TB
   API --> GDRIVE
   API --> GMAIL
   CRON --> API
-  CRON --> TG
+  CRON --> OPSMAIL
   STRIPE -->|webhook| API
 ```
 

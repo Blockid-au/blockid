@@ -6,7 +6,7 @@
 import { NextResponse } from "next/server";
 import * as fs from "fs";
 import * as path from "path";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +51,7 @@ interface CronEntry {
 const EXPECTED_DAILY = [
   "svi-snapshot", "vesting",
   "agent-upgrade", "growth-insights", "svi-review", "agent-research",
-  "publish-insight", "refresh-models", "daily-admin-report", "telegram-report",
+  "publish-insight", "refresh-models", "daily-admin-report", "daily-ops-report",
 ];
 const EXPECTED_PERIODIC = ["blockchain-sync", "ai-health"];
 const EXPECTED_WEEKLY = ["weekly-insights"];
@@ -203,7 +203,7 @@ export async function GET(request: Request) {
           ``,
           mdEscape("Check claude.ai/code/routines — likely a broken git source or disabled routine."),
         ];
-        await sendTelegram(lines.join("\n")).catch(() => {});
+        await sendOpsAlert(lines.join("\n")).catch(() => {});
         try { fs.writeFileSync(CLOUD_ALERT_STATE, JSON.stringify({ ts: now.getTime(), agents: deadCloudRoutines })); } catch { /* ignore */ }
       }
     }

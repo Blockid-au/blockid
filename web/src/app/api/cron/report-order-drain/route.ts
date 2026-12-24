@@ -53,7 +53,7 @@ import {
   type RetryResult,
   type UnrefundedResult,
 } from "@/lib/paywall/report-refund-reconcile";
-import { mdEscape, sendTelegram } from "@/lib/telegram";
+import { mdEscape, sendOpsAlert } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 import type { SettledOrder } from "@/lib/paywall/report-order-worker";
 import { readBalanceFlags } from "@/lib/ai/balance-flags";
@@ -210,7 +210,7 @@ async function handle(request: Request): Promise<Response> {
   // answer left behind, retry credit refunds released on a transient
   // nothing-moved failure, then alert on paid FAILED orders nobody refunded.
   // None of them throws out of the tick.
-  const alert = (text: string) => sendTelegram(mdEscape(text));
+  const alert = (text: string) => sendOpsAlert(mdEscape(text));
   let refundReconcile: ReconcileResult | null = null;
   let refundRetry: RetryResult | null = null;
   let unrefunded: UnrefundedResult | null = null;

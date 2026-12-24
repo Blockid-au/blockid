@@ -121,8 +121,8 @@ vi.mock("@/lib/email/report-order-emails", () => ({
   sendGuestFullReportPaid: (a: Record<string, unknown>) => sendGuestFullReportPaid(a),
 }));
 
-const sendTelegram = vi.fn(async (_t: string) => true);
-vi.mock("@/lib/telegram", () => ({ sendTelegram: (t: string) => sendTelegram(t) }));
+const sendOpsAlert = vi.fn(async (_t: string) => true);
+vi.mock("@/lib/ops-alert", () => ({ sendOpsAlert: (t: string) => sendOpsAlert(t) }));
 
 import { runGuestAnalysis } from "./runner";
 
@@ -149,7 +149,7 @@ beforeEach(() => {
   db.uploads = [];
   db.claimLost = false;
   db.updateError = null;
-  sendTelegram.mockClear();
+  sendOpsAlert.mockClear();
   pdfCalls.length = 0;
   sendGuestReport.mockClear();
   handOff.mockClear();
@@ -310,9 +310,9 @@ describe("runGuestAnalysis — guest Full (payg tier full)", () => {
     const out = await runGuestAnalysis(ID);
     expect(out).toEqual({ success: true });
     expect(db.updates.some((u) => u.patch.status === "failed")).toBe(false);
-    expect(sendTelegram).toHaveBeenCalledTimes(1);
-    expect(sendTelegram.mock.calls[0][0]).toContain(ID);
-    expect(sendTelegram.mock.calls[0][0]).not.toContain("founder@acme.com.au");
+    expect(sendOpsAlert).toHaveBeenCalledTimes(1);
+    expect(sendOpsAlert.mock.calls[0][0]).toContain(ID);
+    expect(sendOpsAlert.mock.calls[0][0]).not.toContain("founder@acme.com.au");
     // The guest still gets the receipt with the signed link.
     expect(sendGuestFullReportPaid).toHaveBeenCalledTimes(1);
   });

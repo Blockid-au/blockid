@@ -1,6 +1,6 @@
 // G15-R2 — error-digest core: pure parser + alert rules for the production
 // log (/data/logs/blockid-production.log). No I/O here; scripts/error-digest.mjs
-// owns the byte offset, the state file and Telegram. Tested by
+// owns the byte offset, the state file and the alert e-mail. Tested by
 // scripts/error-digest.test.mjs with fixture lines.
 //
 // The log is unstructured console output from `next start`: no timestamps,
@@ -240,7 +240,7 @@ export function evaluate(prevState, digest, nowMs = Date.now(), opts = {}) {
   return { state: next, alerts };
 }
 
-/** Telegram text — never includes the raw sample when it could carry a secret. */
+/** Alert text — never includes the raw sample when it could carry a secret. */
 export function formatAlert(alerts, digest, windowMin = WINDOW_MIN) {
   const head = `BlockID error digest — ${alerts.length} alert${alerts.length === 1 ? "" : "s"} (${digest.total} error lines / ${windowMin} min)`;
   const rows = alerts.slice(0, 8).map((a) => `• [${a.rules.join("+")}] [${a.tag}] ×${a.count} — ${a.msg.slice(0, 120)}`);
@@ -266,7 +266,7 @@ export function toReportRow(digest, tsIso, windowMin = WINDOW_MIN) {
 // transient `watch` is normal after a provider outage; the same verdict held
 // for more than a day is a report-quality incident nobody would otherwise see
 // (the status page is not watched). The digest raises ONE line for it, once
-// per day while it persists, through the same Telegram → e-mail fallback path
+// per day while it persists, through the same ops e-mail path
 // as every other alert. The state lives next to the class memory in
 // error-digest-state.json; an unreadable status (app down) changes nothing.
 

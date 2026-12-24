@@ -5,7 +5,7 @@
 // routine-heartbeat.jsonl for Anthropic-hosted "cloud" routine liveness, and
 // falls back to *-weekly-*.md mtime for the cloud-weekly agents (cmo, ir).
 // When a cloud routine goes silent past its window, the route fires a
-// Telegram alert with a 12h cooldown persisted to /tmp state. Silent
+// ops alert with a 12h cooldown persisted to /tmp state. Silent
 // regressions the suite pins against:
 //
 //   (a) losing `export const dynamic = "force-dynamic"` — a static build would
@@ -28,7 +28,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
   process.env.CRON_SECRET = "test_cron_secret";
   return {
-    sendTelegramMock: vi.fn<(text: string) => Promise<void>>(),
+    sendOpsAlertMock: vi.fn<(text: string) => Promise<void>>(),
     existsSyncMock: vi.fn<(p: string) => boolean>(),
     readFileSyncMock: vi.fn<(p: string, enc?: string) => string>(),
     writeFileSyncMock: vi.fn<(p: string, d: string) => void>(),
@@ -49,8 +49,8 @@ vi.mock("fs", async () => {
   };
 });
 
-vi.mock("@/lib/telegram", () => ({
-  sendTelegram: (t: string) => mocks.sendTelegramMock(t),
+vi.mock("@/lib/ops-alert", () => ({
+  sendOpsAlert: (t: string) => mocks.sendOpsAlertMock(t),
   mdEscape: (s: string) => s,
 }));
 
@@ -129,7 +129,7 @@ function installFs(opts: {
 
 beforeEach(() => {
   process.env.CRON_SECRET = SECRET;
-  mocks.sendTelegramMock.mockReset().mockResolvedValue(undefined);
+  mocks.sendOpsAlertMock.mockReset().mockResolvedValue(undefined);
   mocks.existsSyncMock.mockReset().mockReturnValue(false);
   mocks.readFileSyncMock.mockReset();
   mocks.writeFileSyncMock.mockReset();
@@ -233,7 +233,7 @@ describe("GET /api/cron/cron-health — empty state (no logs)", () => {
       expect(r.lastSeen).toBeNull();
     }
     expect(body.deadCloudRoutines).toEqual([]);
-    expect(mocks.sendTelegramMock).not.toHaveBeenCalled();
+    expect(mocks.sendOpsAlertMock).not.toHaveBeenCalled();
   });
 });
 
@@ -364,7 +364,7 @@ describe("GET /api/cron/cron-health — expectations follow the active crontab",
     "5 21 * * * bash $RUN refresh-models",
     "30 21 * * * bash $RUN publish-insight --timeout 120",
     "30 22 * * * bash $RUN daily-admin-report --timeout 180",
-    "30 23 * * * bash $RUN telegram-report",
+    "30 23 * * * bash $RUN daily-ops-report",
     "*/15 * * * * bash $RUN blockchain-sync",
     "0 */3 * * * bash $RUN ai-health",
     "# PAUSED-EMAIL 25/09/2026 (founder: tạm không gửi email): 30 20 * * 0 bash $RUN weekly-insights --timeout 120",
@@ -493,20 +493,20 @@ describe("GET /api/cron/cron-health — cloud routine liveness", () => {
     const body = await res.json();
     // Every cloud routine unseen — none armed, so deadCloudRoutines is empty.
     expect(body.deadCloudRoutines).toEqual([]);
-    expect(mocks.sendTelegramMock).not.toHaveBeenCalled();
+    expect(mocks.sendOpsAlertMock).not.toHaveBeenCalled();
   });
 });
 
-describe("GET /api/cron/cron-health — Telegram alert + 12h cooldown", () => {
-  it("fires exactly one Telegram alert when a dead cloud routine is first detected", async () => {
+describe("GET /api/cron/cron-health — ops alert + 12h cooldown", () => {
+  it("fires exactly one ops alert when a dead cloud routine is first detected", async () => {
     installFs({
       heartbeatLines: [
         JSON.stringify({ ts: iso(3), agent: "cfo", via: "cloud" }),
       ],
     });
     await GET(req("GET", auth()));
-    expect(mocks.sendTelegramMock).toHaveBeenCalledTimes(1);
-    const msg = mocks.sendTelegramMock.mock.calls[0][0];
+    expect(mocks.sendOpsAlertMock).toHaveBeenCalledTimes(1);
+    const msg = mocks.sendOpsAlertMock.mock.calls[0][0];
     expect(msg).toMatch(/Cloud routine silent/i);
     expect(msg).toMatch(/CFO/);
   });
@@ -535,7 +535,7 @@ describe("GET /api/cron/cron-health — Telegram alert + 12h cooldown", () => {
       alertState: { ts: Date.now() - 3600_000, agents: ["cfo"] },
     });
     await GET(req("GET", auth()));
-    expect(mocks.sendTelegramMock).not.toHaveBeenCalled();
+    expect(mocks.sendOpsAlertMock).not.toHaveBeenCalled();
     expect(mocks.writeFileSyncMock).not.toHaveBeenCalled();
   });
 
@@ -548,16 +548,16 @@ describe("GET /api/cron/cron-health — Telegram alert + 12h cooldown", () => {
       alertState: { ts: Date.now() - 13 * 3600_000, agents: ["cfo"] },
     });
     await GET(req("GET", auth()));
-    expect(mocks.sendTelegramMock).toHaveBeenCalledTimes(1);
+    expect(mocks.sendOpsAlertMock).toHaveBeenCalledTimes(1);
   });
 
-  it("swallows a Telegram send failure — the endpoint must still return 200", async () => {
+  it("swallows an ops alert send failure — the endpoint must still return 200", async () => {
     installFs({
       heartbeatLines: [
         JSON.stringify({ ts: iso(3), agent: "cfo", via: "cloud" }),
       ],
     });
-    mocks.sendTelegramMock.mockRejectedValueOnce(new Error("telegram-down"));
+    mocks.sendOpsAlertMock.mockRejectedValueOnce(new Error("ops alert down"));
     const res = await GET(req("GET", auth()));
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -572,7 +572,7 @@ describe("GET /api/cron/cron-health — Telegram alert + 12h cooldown", () => {
       alertState: { ts: 0, agents: [] },
     });
     await GET(req("GET", auth()));
-    expect(mocks.sendTelegramMock).not.toHaveBeenCalled();
+    expect(mocks.sendOpsAlertMock).not.toHaveBeenCalled();
   });
 });
 

@@ -52,7 +52,7 @@ function weeklyTemplateKey(weekStart: string): string {
   return `weekly_submissions:${weekStart}`;
 }
 
-/** The ops mailbox (same chain as the SLA / Telegram-fallback alerts). */
+/** The ops mailbox (same chain as the SLA / ops alerts). */
 function opsRecipient(): string {
   return process.env.ALERT_EMAIL || process.env.ADMIN_EMAIL || "admin@blockid.au";
 }

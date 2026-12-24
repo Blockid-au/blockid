@@ -23,7 +23,7 @@ import {
   isOffPeakHours,
 } from "@/lib/ai-client";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import {
   loadProjectState,
   saveProjectState,
@@ -60,7 +60,7 @@ type PipelineStage =
   | "update_artifacts" // Close out shipped tasks → bump version, milestone, architecture
   | "qa"               // Full healthcheck post-deploy
   | "fix"              // Auto-fix via guardian if QA found issues
-  | "report"           // Telegram summary of platform changes
+  | "report"           // ops alert summary of platform changes
   | "idle";
 
 interface OrchestratorState {
@@ -451,7 +451,7 @@ async function stageUpdateArtifacts(): Promise<StageResult> {
     `git commit -m "chore(release): v${ps.version} — ${completed.length} task(s) shipped (${impact})\n\nCEO implementing-plan loop: ${completed.map(t => t.id).join(", ")}.\n\nCo-Authored-By: BlockID CEO Agent <ceo@blockid.au>" --allow-empty 2>&1`,
   );
 
-  // Fire per-C-Level milestone breakdown report immediately (Telegram + email +
+  // Fire per-C-Level milestone breakdown report immediately (ops alert + email +
   // markdown). Best-effort — defensive hourly sweep also covers if this misses.
   const newMilestone = ps.milestones[ps.milestones.length - 1];
   callInternalAgent("milestone-report", 60_000).catch(() => { /* swept hourly */ });
@@ -516,9 +516,9 @@ async function stageReport(state: OrchestratorState, results: StageResult[]): Pr
     `⏱️ Duration: ${Math.round(totalDuration / 1000)}s`,
   ];
 
-  await sendTelegram(lines.join("\n")).catch(() => {});
+  await sendOpsAlert(lines.join("\n")).catch(() => {});
 
-  return { stage: "report", ok: true, message: `Telegram sent, ${totalAICalls} AI calls`, aiCalls: 0, durationMs: Date.now() - start };
+  return { stage: "report", ok: true, message: `ops alert sent, ${totalAICalls} AI calls`, aiCalls: 0, durationMs: Date.now() - start };
 }
 
 // ── Stage selection — spread across the day ─────────────────────────────

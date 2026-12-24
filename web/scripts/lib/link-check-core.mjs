@@ -469,7 +469,7 @@ export function summarize(records, { ts = new Date().toISOString(), base, pages 
   };
 }
 
-/** Human summary for stdout / Telegram. */
+/** Human summary for stdout / the alert e-mail. */
 export function formatSummary(s) {
   const lines = [
     `[link-check] ${s.ts} ${s.base}: ${s.pages} pages · ${s.links} links (${s.internal} internal / ${s.external} external)`,

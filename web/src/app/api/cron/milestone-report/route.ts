@@ -8,7 +8,7 @@
 // For each NEW milestone (since last run) it produces:
 //   1. content/reports/milestone-<id>-v<version>.md — full breakdown per C-Level
 //      with tasks, rationale, commits, and version impact.
-//   2. Telegram summary to admin (mdEscape v2 format).
+//   2. ops alert summary to admin (mdEscape v2 format).
 //   3. Email digest to admin@blockid.au.
 //
 // Reads project-state.json (single source of truth) for milestones / tasks.
@@ -16,7 +16,7 @@
 import { NextResponse } from "next/server";
 import * as fs from "fs";
 import { loadProjectState, type Milestone, type PlanTask } from "@/lib/project-state";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { sendEmail } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
@@ -96,7 +96,7 @@ function renderMilestoneMarkdown(milestone: Milestone, tasks: PlanTask[], target
   return lines.join("\n");
 }
 
-function renderTelegramSummary(milestone: Milestone, tasks: PlanTask[]): string {
+function renderAlertSummary(milestone: Milestone, tasks: PlanTask[]): string {
   const grouped = tasksByAgent(tasks);
   const byAgent = [...grouped.entries()]
     .map(([a, list]) => `${a.toUpperCase()}: ${list.length}`)
@@ -153,9 +153,9 @@ async function reportOneMilestone(milestone: Milestone, allTasks: PlanTask[]): P
   let tgOk = false;
   let emailOk = false;
   try {
-    await sendTelegram(renderTelegramSummary(milestone, tasks));
+    await sendOpsAlert(renderAlertSummary(milestone, tasks));
     tgOk = true;
-  } catch { /* swallow — Telegram is best-effort */ }
+  } catch { /* swallow — ops alert is best-effort */ }
 
   try {
     await sendEmail({

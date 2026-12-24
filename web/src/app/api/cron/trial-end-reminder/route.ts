@@ -9,7 +9,7 @@
 // W7b: finds subscription_trial_state rows where trial_end is roughly 3
 // days out (window: now+3d → now+3d+1h) and lifecycle_state.history does
 // not already contain a "trial_reminder_t3d" event. Sends an email via
-// lib/email, best-effort Telegram ping, then appends the event to
+// lib/email, best-effort ops alert, then appends the event to
 // lifecycle_state.history.
 //
 // Every trial on this platform is card-required (founder + evaluator alike,
@@ -24,7 +24,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { sendEmail, complianceFooter } from "@/lib/email";
-import { sendTelegram } from "@/lib/telegram";
+import { sendOpsAlert } from "@/lib/ops-alert";
 import { redactPii } from "@/lib/log-redact";
 import { TRIAL_REMINDER_STAGES, renderReminder, reminderSubject, resolvePlanDisplay, withExactCharge, type TrialReminderStage } from "./reminder-copy";
 import { resolveSubscriptionCharge } from "@/lib/billing/subscription-charge";
@@ -191,8 +191,8 @@ export async function GET(request: Request) {
       continue;
     }
 
-    // Best-effort Telegram ping — don't gate on success.
-    sendTelegram(
+    // Best-effort ops alert — don't gate on success.
+    sendOpsAlert(
       `⏰ Trial ${stage.key} reminder → ${user.email} (plan ${row.plan_id ?? "?"})`,
     ).catch(() => {});
 

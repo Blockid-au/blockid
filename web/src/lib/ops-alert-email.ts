@@ -1,5 +1,5 @@
 // G15 review 2026-09-18 — ops-alert e-mail with NO lib/email.ts import.
-// `lib/telegram.ts` must not pull `lib/email.ts` (→ lib/auth → next/headers),
+// `lib/ops-alert.ts` must not pull `lib/email.ts` (→ lib/auth → next/headers),
 // which would make every public page that can alert request-bound
 // (`public-cacheable-routes` guard).
 //
@@ -8,7 +8,7 @@
 // log, T-class, flow "ops-alert") instead of a raw nodemailer transport.
 // email-core carries no app imports, so the guard above still holds.
 //
-// O1 / L1-12: `dedup: true` (set by lib/telegram.ts for ops-alert texts, never
+// O1 / L1-12: `dedup: true` (set by lib/ops-alert.ts for ops-alert texts, never
 // for business notifications) applies the shared per-(kind, level, UTC day)
 // rule from scripts/lib/ops-alert-dedup.mjs against the same runtime state
 // file the script path uses: P0/P1 always sent, a P2 once per kind per day,

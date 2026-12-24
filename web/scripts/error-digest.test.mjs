@@ -2,7 +2,7 @@
 // and the offset/window reader of scripts/error-digest.mjs, pinned with real
 // production-log fixture lines. Silent regressions this guards against:
 //   - a message normaliser that stops stripping ids so every request becomes
-//     its own "new" class and Telegram floods;
+//     its own "new" class and the alert floods;
 //   - info lines ("[blockid:email] sent via SMTP") or object-dump
 //     continuations counted as errors;
 //   - losing the rotation reset (offset > size → 0) so a rotated log is never
@@ -323,26 +323,26 @@ describe("tbr_quality watch (G24-B)", () => {
     expect(url).toBe("http://127.0.0.1:1/api/status");
   });
 
-  it("main(): the episode is persisted in the state file next to the class memory; > 24 h non-ok sends ONE message through the shared Telegram → e-mail path; app down is a no-op", async () => {
+  it("main(): the episode is persisted in the state file next to the class memory; > 24 h non-ok sends ONE message through the shared ops e-mail path; app down is a no-op", async () => {
     const dir = mkdtempSync(join(tmpdir(), "digest-tbr-"));
     const log = join(dir, "prod.log");
     const stateFile = join(dir, "state.json");
     const reportFile = join(dir, "digest.jsonl");
     writeFileSync(log, "");
     const sent = [];
-    const sendTelegram = async (text, opts) => { sent.push({ text, opts }); return { sent: true, via: "email" }; };
+    const sendOpsAlert = async (text, opts) => { sent.push({ text, opts }); return { sent: true, via: "email" }; };
     const readTbrQuality = async () => watch;
     const args = ["--json", "--log", log, "--offset-file", join(dir, "off")];
     const lockFile = join(dir, "lock");
     // Run 1: episode starts — persisted, no alert.
-    const s1 = await main(args, { now: base, log: () => {}, sendTelegram, readTbrQuality, stateFile, reportFile, lockFile });
-    expect(s1.tbr_quality).toEqual({ status: "watch", not_ok_since: new Date(base).toISOString(), alert: null, telegram: null });
+    const s1 = await main(args, { now: base, log: () => {}, sendOpsAlert, readTbrQuality, stateFile, reportFile, lockFile });
+    expect(s1.tbr_quality).toEqual({ status: "watch", not_ok_since: new Date(base).toISOString(), alert: null, delivery: null });
     expect(JSON.parse(readFileSync(stateFile, "utf8")).tbr_quality).toEqual({ status: "watch", not_ok_since: new Date(base).toISOString(), last_alert_at: null });
     expect(sent).toHaveLength(0);
     // Run 2 (25 h later, still watch): one message, the class memory + the episode both survive.
-    const s2 = await main(args, { now: base + 25 * H, log: () => {}, sendTelegram, readTbrQuality, stateFile, reportFile, lockFile });
+    const s2 = await main(args, { now: base + 25 * H, log: () => {}, sendOpsAlert, readTbrQuality, stateFile, reportFile, lockFile });
     expect(s2.tbr_quality.alert).toMatch(/^\[tbr_quality\] status=watch for 25 h/);
-    expect(s2.tbr_quality.telegram).toEqual({ sent: true, via: "email" });
+    expect(s2.tbr_quality.delivery).toEqual({ sent: true, via: "email" });
     expect(sent).toHaveLength(1);
     expect(sent[0].text).toBe(`BlockID report quality\n${s2.tbr_quality.alert}`);
     expect(sent[0].opts).toEqual({ dryRun: false });
@@ -350,18 +350,18 @@ describe("tbr_quality watch (G24-B)", () => {
     expect(persisted.classes).toEqual({});
     expect(persisted.tbr_quality.last_alert_at).toBe(new Date(base + 25 * H).toISOString());
     // Run 3 (10 min later): debounced — nothing sent.
-    const s3 = await main(args, { now: base + 25 * H + 600_000, log: () => {}, sendTelegram, readTbrQuality, stateFile, reportFile, lockFile });
+    const s3 = await main(args, { now: base + 25 * H + 600_000, log: () => {}, sendOpsAlert, readTbrQuality, stateFile, reportFile, lockFile });
     expect(s3.tbr_quality.alert).toBeNull();
     expect(sent).toHaveLength(1);
     // Run 4: app unreachable → verdict null, episode untouched, nothing sent.
-    const s4 = await main(args, { now: base + 26 * H, log: () => {}, sendTelegram, readTbrQuality: async () => null, stateFile, reportFile, lockFile });
-    expect(s4.tbr_quality).toEqual({ status: null, not_ok_since: new Date(base).toISOString(), alert: null, telegram: null });
+    const s4 = await main(args, { now: base + 26 * H, log: () => {}, sendOpsAlert, readTbrQuality: async () => null, stateFile, reportFile, lockFile });
+    expect(s4.tbr_quality).toEqual({ status: null, not_ok_since: new Date(base).toISOString(), alert: null, delivery: null });
     expect(sent).toHaveLength(1);
     // Run 5: recovered → cleared.
-    const s5 = await main(args, { now: base + 27 * H, log: () => {}, sendTelegram, readTbrQuality: async () => ok, stateFile, reportFile, lockFile });
-    expect(s5.tbr_quality).toEqual({ status: "ok", not_ok_since: null, alert: null, telegram: null });
+    const s5 = await main(args, { now: base + 27 * H, log: () => {}, sendOpsAlert, readTbrQuality: async () => ok, stateFile, reportFile, lockFile });
+    expect(s5.tbr_quality).toEqual({ status: "ok", not_ok_since: null, alert: null, delivery: null });
     // Dry run: evaluated + reported, nothing written, nothing sent for real.
-    const s6 = await main(["--dry-run", ...args], { now: base, log: () => {}, sendTelegram, readTbrQuality, stateFile, reportFile, lockFile });
+    const s6 = await main(["--dry-run", ...args], { now: base, log: () => {}, sendOpsAlert, readTbrQuality, stateFile, reportFile, lockFile });
     expect(s6.tbr_quality.alert).toBeNull();
     expect(JSON.parse(readFileSync(stateFile, "utf8")).tbr_quality.status).toBe("ok");
   });
@@ -427,23 +427,23 @@ describe("ai_capacity watch (G29-A)", () => {
     const reportFile = join(dir, "digest.jsonl");
     writeFileSync(log, "");
     const sent = [];
-    const sendTelegram = async (text, opts) => { sent.push({ text, opts }); return { sent: true, via: "email" }; };
+    const sendOpsAlert = async (text, opts) => { sent.push({ text, opts }); return { sent: true, via: "email" }; };
     const args = ["--json", "--log", log, "--offset-file", join(dir, "off")];
     const lockFile = join(dir, "lock");
-    const s1 = await main(args, { now: base, log: () => {}, sendTelegram, readAiCapacity: async () => low, stateFile, reportFile, lockFile });
-    expect(s1.ai_capacity).toEqual({ healthy: 1, unfunded: ["cerebras", "sambanova"], low_since: new Date(base).toISOString(), alert: null, telegram: null });
+    const s1 = await main(args, { now: base, log: () => {}, sendOpsAlert, readAiCapacity: async () => low, stateFile, reportFile, lockFile });
+    expect(s1.ai_capacity).toEqual({ healthy: 1, unfunded: ["cerebras", "sambanova"], low_since: new Date(base).toISOString(), alert: null, delivery: null });
     expect(s1.tbr_quality.status).toBeNull(); // the other watch saw no status body (nothing fetched)
     expect(JSON.parse(readFileSync(stateFile, "utf8")).ai_capacity).toEqual({ healthy: 1, low_since: new Date(base).toISOString(), last_alert_at: null });
     expect(sent).toHaveLength(0);
-    const s2 = await main(args, { now: base + 2 * H, log: () => {}, sendTelegram, readAiCapacity: async () => low, stateFile, reportFile, lockFile });
+    const s2 = await main(args, { now: base + 2 * H, log: () => {}, sendOpsAlert, readAiCapacity: async () => low, stateFile, reportFile, lockFile });
     expect(s2.ai_capacity.alert).toMatch(/^\[ai_capacity\] 1 healthy AI provider for 2 h \(need 2\) — unfunded: cerebras, sambanova/);
     expect(sent).toHaveLength(1);
     expect(sent[0].text).toBe(`BlockID AI capacity\n${s2.ai_capacity.alert}`);
-    const s3 = await main(args, { now: base + 2 * H + 600_000, log: () => {}, sendTelegram, readAiCapacity: async () => low, stateFile, reportFile, lockFile });
+    const s3 = await main(args, { now: base + 2 * H + 600_000, log: () => {}, sendOpsAlert, readAiCapacity: async () => low, stateFile, reportFile, lockFile });
     expect(s3.ai_capacity.alert).toBeNull();
     expect(sent).toHaveLength(1);
-    const s4 = await main(args, { now: base + 3 * H, log: () => {}, sendTelegram, readAiCapacity: async () => fine, stateFile, reportFile, lockFile });
-    expect(s4.ai_capacity).toEqual({ healthy: 3, unfunded: [], low_since: null, alert: null, telegram: null });
+    const s4 = await main(args, { now: base + 3 * H, log: () => {}, sendOpsAlert, readAiCapacity: async () => fine, stateFile, reportFile, lockFile });
+    expect(s4.ai_capacity).toEqual({ healthy: 3, unfunded: [], low_since: null, alert: null, delivery: null });
     expect(sent).toHaveLength(1);
   });
 });
@@ -556,7 +556,7 @@ describe("origin log resolution (L1-2)", () => {
     const deps = {
       now: Date.parse("2026-10-20T13:00:00Z"),
       log: () => {},
-      sendTelegram: async () => ({ sent: false, reason: "test" }),
+      sendOpsAlert: async () => ({ sent: false, reason: "test" }),
       readStatusBody: async () => null,
       stateFile,
       reportFile,

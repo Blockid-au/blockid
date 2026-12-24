@@ -147,7 +147,7 @@ tries three sources in order:
 
 1. **Path A — `.next-previous`** (immutable release dir): kill the live pid, start the previous
    release on :4001, swap `.next-current` / `.next-previous`, curl for 200, append to
-   `/tmp/blockid-rollback.log`, Telegram if creds are set.
+   `/tmp/blockid-rollback.log`, ops e-mail unless `DEPLOY_NOTIFY=0`.
 2. **Path B — `/data/blockid-releases/`** (2nd-newest archive snapshot): same start; does *not*
    update the symlinks.
 3. **Path C — legacy `.next-backup`**: restores `web/.next` and starts `standalone/server.js`.

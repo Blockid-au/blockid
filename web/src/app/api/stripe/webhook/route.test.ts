@@ -232,10 +232,10 @@ vi.mock("@/lib/funding/reports", () => ({
 }));
 
 
-// Telegram is only used by the founding50 post-cutover guard's alert path
+// ops alert is only used by the founding50 post-cutover guard's alert path
 // (dynamic import). Provide a stub so the cutover test can pin that the alert
 // fires without a real network call.
-const sendTelegramMock = vi.fn<(msg: string) => Promise<void>>();
+const sendOpsAlertMock = vi.fn<(msg: string) => Promise<void>>();
 // G14-S33: server-side money events. Observe calls; never touch the sinks.
 const emitCalls: Array<{ name: string; params: Record<string, unknown>; userId?: string | null; source?: string }> = [];
 vi.mock("@/lib/analytics/server", () => ({
@@ -248,8 +248,8 @@ vi.mock("@/lib/analytics/server", () => ({
   },
 }));
 
-vi.mock("@/lib/telegram", () => ({
-  sendTelegram: (msg: string) => sendTelegramMock(msg),
+vi.mock("@/lib/ops-alert", () => ({
+  sendOpsAlert: (msg: string) => sendOpsAlertMock(msg),
 }));
 
 // ---------- Test helpers -----------------------------------------------------
@@ -322,8 +322,8 @@ beforeEach(() => {
   stripeSubscriptionsCancel.mockReset().mockResolvedValue({ id: "sub_old", status: "canceled" });
   grantCreditsMock.mockReset();
   grantCreditsMock.mockResolvedValue({ ok: true });
-  sendTelegramMock.mockReset();
-  sendTelegramMock.mockResolvedValue(undefined);
+  sendOpsAlertMock.mockReset();
+  sendOpsAlertMock.mockResolvedValue(undefined);
   handleFundingReportCompletedMock.mockReset();
   handleFundingReportCompletedMock.mockResolvedValue({ ok: true, reportId: "fr-1" });
   for (const fn of Object.values(emailMock)) fn.mockReset();
@@ -1138,10 +1138,10 @@ describe("POST /api/stripe/webhook — Founding 100 cutover race hole", () => {
       insertCalls.some((c) => c.table === "revenue_events"),
     ).toBe(false);
 
-    // Telegram alert fired so ops can force-refund.
-    expect(sendTelegramMock).toHaveBeenCalledTimes(1);
-    expect(String(sendTelegramMock.mock.calls[0][0])).toMatch(/cutover/i);
-    expect(String(sendTelegramMock.mock.calls[0][0])).toMatch(/founding50/);
+    // ops alert fired so ops can force-refund.
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(1);
+    expect(String(sendOpsAlertMock.mock.calls[0][0])).toMatch(/cutover/i);
+    expect(String(sendOpsAlertMock.mock.calls[0][0])).toMatch(/founding50/);
   });
 
   it("STILL grants founding50 for a legitimate late-webhook race (session.created < cutover)", async () => {
@@ -1168,7 +1168,7 @@ describe("POST /api/stripe/webhook — Founding 100 cutover race hole", () => {
         (c) => c.table === "app_users" && (c.row as { plan?: string }).plan === "founding50",
       ),
     ).toBe(true);
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
   });
 
   it("skips the cutover guard entirely for non-founding50 plans", async () => {
@@ -1189,8 +1189,8 @@ describe("POST /api/stripe/webhook — Founding 100 cutover race hole", () => {
 
     const res = await invoke();
     expect(res.status).toBe(200);
-    // No telegram cutover alert for a growth plan.
-    expect(sendTelegramMock).not.toHaveBeenCalled();
+    // No cutover ops alert for a growth plan.
+    expect(sendOpsAlertMock).not.toHaveBeenCalled();
     // Plan update DID happen for growth (guard did not fire).
     expect(
       updateCalls.some(

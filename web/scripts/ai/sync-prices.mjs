@@ -19,7 +19,7 @@
 import { createRequire, registerHooks } from "node:module";
 import { homedir } from "node:os";
 import path from "node:path";
-import { WEB_DIR, envVal, sendTelegram, appendJsonl } from "../lib/ops-env.mjs";
+import { WEB_DIR, envVal, sendOpsAlert, appendJsonl } from "../lib/ops-env.mjs";
 import { hooks } from "../lib/server-only-hook.mjs";
 
 const DRY_RUN = process.argv.includes("--dry-run");
@@ -56,7 +56,7 @@ async function main() {
     deepinfraApiKey: envVal("DEEPINFRA_API_KEY") || undefined,
     send: async (text) => {
       if (DRY_RUN) { console.log(`[dry-run] would alert:\n${text}`); return false; }
-      const r = await sendTelegram(text);
+      const r = await sendOpsAlert(text);
       return Boolean(r.sent);
     },
   });

@@ -263,8 +263,8 @@ async function handle(request: Request): Promise<Response> {
     const note = demotions.map((d) => `${d.agent} v${d.version}: ${d.reason}`).join("; ");
     console.warn(`[prompt-eval-nightly] canary demoted — ${note}`);
     try {
-      const { sendTelegram } = await import("@/lib/telegram");
-      await sendTelegram(`⚠️ prompt-eval-nightly demoted ${demotions.length} canary prompt(s): ${note}`);
+      const { sendOpsAlert } = await import("@/lib/ops-alert");
+      await sendOpsAlert(`⚠️ prompt-eval-nightly demoted ${demotions.length} canary prompt(s): ${note}`);
     } catch {
       /* ops note is best-effort */
     }

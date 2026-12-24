@@ -15,7 +15,7 @@
 #      and grade it ok / failed (exit status other than 0 or 75) / unknown.
 #   3. Send ONE ops alert per (mount, level, UTC day) — and one per day for a
 #      failing disk-guard — through the existing ops path
-#      (scripts/lib/ops-alert.sh: Telegram, then the e-mail fallback
+#      (scripts/lib/ops-alert.sh: e-mail through
 #      web/scripts/ops-alert-email.mjs). Each alert also appends one line to
 #      DISK_ALERT_LOG (~/.local/state/blockid-runtime/disk-alert.jsonl).
 #   4. Print one JSON object on stdout; the guardian embeds it as "disk" in

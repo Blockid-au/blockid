@@ -60,7 +60,7 @@ Plain node, no dependencies, read-only `GET`/`HEAD` traffic with `User-Agent: Bl
      "max_pages_hit": false, "duration_ms": 72851, "dry_run": false }
    ```
 
-5. Telegram (e-mail fallback, `scripts/lib/ops-env.mjs` `sendTelegram`) **only when the broken set
+5. Ops e-mail (`scripts/lib/ops-env.mjs` `sendOpsAlert`) **only when the broken set
    changes** (a new broken URL, or a resolved one) or a URL has been open > 48 h — that escalation
    fires once per URL (`escalated_at`). An unchanged set logs `alert: skipped — broken set
    unchanged` (W1: 342 ops e-mails in 22 days were mostly repeats, L1-12).
@@ -92,7 +92,7 @@ node scripts/link-check.mjs --base https://startupvalueindex.com --include-sitem
 | `--no-external` | off | skip external hosts (deploy hook) |
 | `--json` | off | machine-readable summary on stdout |
 | `--dry-run` | off | write nothing, send nothing, exit 0 |
-| `--no-alert` | off | write the report, skip Telegram |
+| `--no-alert` | off | write the report, skip the alert |
 | `--out-dir <dir>` | `content/reports` | where the report files go |
 | `--report-name <stem>` | per site | report file stem (default `link-check` for blockid.au, `link-check-<host>` otherwise) |
 

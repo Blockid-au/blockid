@@ -192,7 +192,7 @@ const UPCOMING: RoadmapItem[] = [
   {
     title: "Founder-only decisions",
     note:
-      "New Telegram bot token for ops alerts, Google Drive quota auth for off-site backups, a valid Anthropic API key, written consent for pilot / LOI names on the deck, GA4 hero_variant dimension, InfoVision reseller ABN + agreement. Listed in docs/plans/SOURCE-OF-TRUTH.md §5.",
+      "Google Drive quota auth for off-site backups, a valid Anthropic API key, written consent for pilot / LOI names on the deck, GA4 hero_variant dimension, InfoVision reseller ABN + agreement. Listed in docs/plans/SOURCE-OF-TRUTH.md §5.",
   },
 ];
 
@@ -453,8 +453,8 @@ ${WEBHOOK_VERIFY_EXPRESS_EXAMPLE}`}
                   One human founder plus an autonomous fleet of AI C-Level agents.
                   Cron loops research, build, ship and self-report; every deploy
                   runs the 12-gate <code>deploy-live.sh</code> pipeline on bare
-                  metal (no Docker, no hosted CI), and ops alerts go to Telegram
-                  with an e-mail fallback. Marketing entity {LEGAL_ENTITY.marketingOperator};
+                  metal (no Docker, no hosted CI), and ops alerts go out by
+                  e-mail. Marketing entity {LEGAL_ENTITY.marketingOperator};
                   billing and legal entity {LEGAL_ENTITY.operator} ({LEGAL_ENTITY_ACN_LABEL}).
                 </p>
               </div>

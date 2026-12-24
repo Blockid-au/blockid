@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
   } | null>>(),
   isSupabaseConfigured: vi.fn<() => boolean>(),
   getSupabaseAdmin: vi.fn<() => unknown>(),
-  sendTelegram: vi.fn<(t: string) => Promise<boolean>>(),
+  sendOpsAlert: vi.fn<(t: string) => Promise<boolean>>(),
   readFile: vi.fn<(p: string, enc?: string) => Promise<string>>(),
   spawn: vi.fn<(cmd: string, args: string[], opts?: unknown) => unknown>(),
   // Captured deploy_incidents insert payload (per test).
@@ -40,8 +40,8 @@ vi.mock("@/lib/supabase", () => ({
   getSupabaseAdmin: () => mocks.getSupabaseAdmin(),
 }));
 
-vi.mock("@/lib/telegram", () => ({
-  sendTelegram: (t: string) => mocks.sendTelegram(t),
+vi.mock("@/lib/ops-alert", () => ({
+  sendOpsAlert: (t: string) => mocks.sendOpsAlert(t),
 }));
 
 vi.mock("node:fs", () => ({
@@ -141,7 +141,7 @@ beforeEach(() => {
   mocks.getCurrentUser.mockReset().mockResolvedValue(ADMIN);
   mocks.isSupabaseConfigured.mockReset().mockReturnValue(true);
   mocks.getSupabaseAdmin.mockReset().mockReturnValue(fakeSupabase());
-  mocks.sendTelegram.mockReset().mockResolvedValue(true);
+  mocks.sendOpsAlert.mockReset().mockResolvedValue(true);
   mocks.readFile.mockReset().mockResolvedValue(JSON.stringify({ git_sha: "abcdef1234" }));
   // Default log emits "smoke ok" so the smoke-inference regex flips true.
   // See inferSmokePassed() at route.ts:82 — matches /smoke.*(?:ok|pass|✓)/i.
@@ -175,11 +175,11 @@ describe("auth gate", () => {
     expect(mocks.insertPayload).toBeNull();
   });
 
-  it("does not touch supabase or telegram on the 401 path (no state leak / no noise on strangers)", async () => {
+  it("does not touch supabase or ops alert on the 401 path (no state leak / no noise on strangers)", async () => {
     mocks.getCurrentUser.mockResolvedValue(null);
     await POST(jsonReq({}));
     expect(mocks.getSupabaseAdmin).not.toHaveBeenCalled();
-    expect(mocks.sendTelegram).not.toHaveBeenCalled();
+    expect(mocks.sendOpsAlert).not.toHaveBeenCalled();
   });
 });
 
@@ -446,11 +446,11 @@ describe("deploy_incidents insert", () => {
 });
 
 // -------------------------------------------------------------------------
-describe("telegram notification", () => {
-  it("sends a Telegram summary line naming the admin + rolled-back sha + smoke result", async () => {
+describe("ops alert notification", () => {
+  it("sends an ops alert summary line naming the admin + rolled-back sha + smoke result", async () => {
     await POST(jsonReq({}));
-    expect(mocks.sendTelegram).toHaveBeenCalledTimes(1);
-    const msg = mocks.sendTelegram.mock.calls[0][0];
+    expect(mocks.sendOpsAlert).toHaveBeenCalledTimes(1);
+    const msg = mocks.sendOpsAlert.mock.calls[0][0];
     expect(msg).toContain(ADMIN.email);
     expect(msg).toContain("smoke ok");
   });
@@ -460,12 +460,12 @@ describe("telegram notification", () => {
       fakeChild({ stdout: "✗ smoke: /  500\n", exit: 1 }),
     );
     await POST(jsonReq({}));
-    const msg = mocks.sendTelegram.mock.calls[0][0];
+    const msg = mocks.sendOpsAlert.mock.calls[0][0];
     expect(msg).toContain("smoke FAIL");
   });
 
-  it("does not throw when sendTelegram rejects (best-effort — a Telegram outage must not swallow the response)", async () => {
-    mocks.sendTelegram.mockRejectedValue(new Error("network"));
+  it("does not throw when sendOpsAlert rejects (best-effort — an ops alert outage must not swallow the response)", async () => {
+    mocks.sendOpsAlert.mockRejectedValue(new Error("network"));
     const res = await POST(jsonReq({}));
     expect(res.status).toBe(200);
   });

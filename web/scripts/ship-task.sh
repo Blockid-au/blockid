@@ -3,7 +3,7 @@
 #
 # Detects the task ID from the last commit message and runs a 12-step
 # validate → build → deploy → verify pipeline with graceful rollback and
-# Telegram notifications.
+# e-mail alerts on failure.
 #
 # Usage:
 #   ship-task.sh [--dry-run] [--skip-tests] [--help]
@@ -75,29 +75,11 @@ log_err()  { log "ERROR" "$@"; }
 log_step() { log "STEP" "$@"; }
 
 # ---------------------------------------------------------------------------
-# Telegram helper (non-blocking, never fails the pipeline)
+# Ops alert e-mail (failures only; never fails the pipeline)
 # ---------------------------------------------------------------------------
-telegram() {
-  local text="$1"
-  if [[ -z "${TELEGRAM_BOT_TOKEN:-}" || -z "${TELEGRAM_CHAT_ID:-}" ]]; then
-    log_warn "Telegram creds missing; skipping notification: ${text}"
-    return 0
-  fi
-  local url="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"
-  curl -sfS --max-time 10 \
-    -d "chat_id=${TELEGRAM_CHAT_ID}" \
-    --data-urlencode "text=${text}" \
-    -d "parse_mode=HTML" \
-    "${url}" >/dev/null 2>&1 \
-    || log_warn "Telegram POST failed (non-fatal)"
-  return 0
-}
-
-announce() {
-  # $1=status emoji-prefixed, $2=duration seconds
-  local status="$1" duration="$2"
-  telegram "🚀 [ship-task] ${TASK_ID:-unknown} ${status} (${duration}s)"
-}
+# shellcheck source=../../scripts/lib/ops-alert.sh
+source "${REPO_ROOT}/scripts/lib/ops-alert.sh"
+alert() { ops_alert "$1" "${2:-}" P1 || true; }
 
 duration_s() {
   echo $(( $(date +%s) - START_EPOCH ))
@@ -106,7 +88,7 @@ duration_s() {
 fatal() {
   local msg="$*"
   log_err "${msg}"
-  announce "FAIL — ${msg}" "$(duration_s)"
+  alert "❌ [ship-task] ${TASK_ID:-unknown} FAILED" "${msg} ($(duration_s)s)"
   exit 1
 }
 
@@ -186,7 +168,6 @@ fi
 # ---------------------------------------------------------------------------
 log_step "5/12 build"
 if ! (cd "${WEB_DIR}" && npm run build) 2>&1 | tee -a "${LOG_FILE}"; then
-  telegram "❌ [ship-task] ${TASK_ID} build failed"
   fatal "build failed"
 fi
 
@@ -232,7 +213,6 @@ fi
 if (( DRY_RUN )); then
   DUR=$(duration_s)
   log_info "dry-run complete; skipping steps 7-12 (${DUR}s)"
-  announce "DRY-RUN OK" "${DUR}"
   exit 0
 fi
 
@@ -272,22 +252,23 @@ fi
 # ---------------------------------------------------------------------------
 # Rollback helper (used by steps 9 & 10)
 # ---------------------------------------------------------------------------
+ROLLBACK_NOTE=""
 attempt_rollback() {
   local reason="$1"
   log_err "rolling back due to: ${reason}"
-  telegram "⚠️ [ship-task] ${TASK_ID} ${reason} — attempting rollback"
+  alert "⚠️ [ship-task] ${TASK_ID} attempting rollback" "${reason}"
   if [[ -f "${DEPLOY_LIVE}" ]] \
      && grep -q -- '--rollback' "${DEPLOY_LIVE}" 2>/dev/null; then
     if bash "${DEPLOY_LIVE}" --rollback 2>&1 | tee -a "${LOG_FILE}"; then
       log_info "rollback completed"
-      telegram "↩️ [ship-task] ${TASK_ID} rollback OK"
+      ROLLBACK_NOTE=" (rollback completed)"
     else
       log_err "rollback command failed"
-      telegram "🛑 [ship-task] ${TASK_ID} rollback FAILED — manual required"
+      alert "🛑 [ship-task] ${TASK_ID} rollback FAILED" "${reason} — manual rollback required"
     fi
   else
     log_err "deploy-live.sh --rollback not supported; MANUAL ROLLBACK REQUIRED"
-    telegram "🛑 [ship-task] ${TASK_ID} manual rollback required"
+    alert "🛑 [ship-task] ${TASK_ID} manual rollback required" "${reason}"
   fi
 }
 
@@ -307,7 +288,7 @@ for i in 1 2 3; do
 done
 if (( SMOKE_OK == 0 )); then
   attempt_rollback "smoke test failed"
-  fatal "post-deploy smoke failed"
+  fatal "post-deploy smoke failed${ROLLBACK_NOTE}"
 fi
 
 # ---------------------------------------------------------------------------
@@ -324,7 +305,7 @@ if [[ -n "${GA4_MEASUREMENT_ID:-}" && -n "${GA4_API_SECRET:-}" ]]; then
   # GA4 MP returns 204 on success; treat 2xx as OK
   if [[ ! "${ga_code}" =~ ^2[0-9][0-9]$ ]]; then
     attempt_rollback "GA4 probe failed (HTTP ${ga_code})"
-    fatal "GA4 probe failed"
+    fatal "GA4 probe failed${ROLLBACK_NOTE}"
   fi
 else
   log_warn "GA4_MEASUREMENT_ID / GA4_API_SECRET not set; skipping"
@@ -336,7 +317,7 @@ fi
 log_step "11/12 rollback gate — not triggered"
 
 # ---------------------------------------------------------------------------
-# Step 12 — Version bump + CHANGELOG + Telegram success
+# Step 12 — Version bump + CHANGELOG
 # ---------------------------------------------------------------------------
 log_step "12/12 finalize (version bump, changelog, announce)"
 NEW_VERSION="unknown"
@@ -364,5 +345,4 @@ fi
 
 DUR=$(duration_s)
 log_info "ship-task complete: ${TASK_ID} v${NEW_VERSION} in ${DUR}s"
-telegram "🚀 [ship-task] ${TASK_ID} OK v${NEW_VERSION} (${DUR}s)"
 exit 0

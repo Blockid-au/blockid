@@ -4,13 +4,13 @@
 //
 // Background (spec E4): the Drive service account has no storage quota, so the
 // 02:40 UTC upload fails every night until the founder runs the one-time OAuth
-// consent. The nightly Telegram alert became noise. Policy now:
+// consent. The nightly alert became noise. Policy now:
 //   • local retention is never touched by the off-site job (it only reads
 //     /data/backups) — the row says so explicitly;
 //   • the health row carries `offsite_status: "founder_action_required"` plus
 //     the exact command when the failure is the credentials / quota class,
 //     `offsite_status: "fail"` for anything else;
-//   • Telegram fires on the FIRST failure, then at most once per 24 h while the
+//   • the alert fires on the FIRST failure, then at most once per 24 h while the
 //     same error class persists; a new error class alerts immediately; a
 //     success clears the state so the next failure alerts again.
 

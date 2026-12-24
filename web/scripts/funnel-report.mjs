@@ -2,7 +2,7 @@
 // G16-A — daily funnel report over analytics_events. Plain node, no deps.
 //
 //   node scripts/funnel-report.mjs                 # cron 02:50 UTC: daily rows → funnel-daily.jsonl
-//   node scripts/funnel-report.mjs --weekly        # cron Mon 03:05 UTC: + Telegram/e-mail summary
+//   node scripts/funnel-report.mjs --weekly        # cron Mon 03:05 UTC: + e-mail summary
 //   node scripts/funnel-report.mjs --dry-run --days 14   # read-only: print, write nothing, send nothing
 //   node scripts/funnel-report.mjs --json          # machine-readable summary on stdout
 //
@@ -16,7 +16,7 @@
 //      re-run REPLACES that date's line rather than appending a duplicate)
 //      + content/reports/funnel-latest.json {yesterday, d7, d28, last_signups}
 //      which /admin/funnel and the traction snapshot read.
-//   3. --weekly: sends the Monday summary via scripts/lib/ops-env.mjs sendTelegram
+//   3. --weekly: sends the Monday summary via scripts/lib/ops-env.mjs sendOpsAlert
 //      (falls back to the ops e-mail when the bot token is dead).
 //
 // Lock: /tmp/blockid-funnel-report.lock (pid file, stale-safe). Exit 0 unless it
@@ -25,7 +25,7 @@
 import path from "node:path";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { acquireLock, envVal, sendTelegram, WEB_DIR, writeJsonAtomic } from "./lib/ops-env.mjs";
+import { acquireLock, envVal, sendOpsAlert, WEB_DIR, writeJsonAtomic } from "./lib/ops-env.mjs";
 import {
   FUNNEL_EVENT_NAMES,
   dayString,
@@ -224,7 +224,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
       d28: latest.d28,
       gate_hits_28d: latest.d28.gate_hits,
       wrote: null,
-      telegram: null,
+      delivery: null,
     };
 
     if (!args.dryRun) {
@@ -235,7 +235,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     }
     if (args.weekly) {
       const text = formatWeeklySummary({ d7: latest.d7, prev7: latest.prev7, d28: latest.d28, generatedAt });
-      summary.telegram = await (deps.sendTelegram ?? sendTelegram)(text, { dryRun: args.dryRun });
+      summary.delivery = await (deps.sendOpsAlert ?? sendOpsAlert)(text, { dryRun: args.dryRun });
       if (args.dryRun) log(`--- weekly summary (not sent) ---\n${text}\n---`);
     }
 
@@ -254,7 +254,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
       const fi = Object.entries(latest.fi_events_28d).map(([f, n]) => `${f} ${n}`).join(" · ");
       log(`  institutional events 28 d: ${fi || "none"}`);
       if (summary.wrote) log(`  wrote ${summary.wrote.daily_rows} rows (${summary.wrote.file_rows} in file) + funnel-latest.json`);
-      if (summary.telegram) log(`  telegram: ${summary.telegram.sent ? `sent${summary.telegram.via ? ` via ${summary.telegram.via}` : ""}` : `not sent (${summary.telegram.reason})`}`);
+      if (summary.delivery) log(`  alert e-mail: ${summary.delivery.sent ? `sent${summary.delivery.via ? ` via ${summary.delivery.via}` : ""}` : `not sent (${summary.delivery.reason})`}`);
     }
     return summary;
   } finally {

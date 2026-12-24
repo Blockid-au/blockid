@@ -12,8 +12,7 @@
 #      (L0-4, 2026-10-20: /data hit 91% unseen because only / was sampled).
 #      scripts/cron/disk-pressure-alert.sh grades DISK_ALERT_MOUNTS
 #      (default "/ /data") warn >= 85% / critical >= 92%, flags a failing
-#      blockid-disk-guard.service, and sends one ops alert (Telegram ->
-#      e-mail fallback) per (mount, level, UTC day). Cleanup itself stays
+#      blockid-disk-guard.service, and sends one ops alert e-mail per (mount, level, UTC day). Cleanup itself stays
 #      with the dedicated 80% disk-guard timer.
 #   2. Memory pressure detection + smart offender identification.
 #   3. Shared report history is preserved; retention belongs to its writer.

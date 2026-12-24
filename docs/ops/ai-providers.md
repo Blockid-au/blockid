@@ -276,7 +276,7 @@ FROM analyses WHERE id = …`, or the `[ai-client]` log lines for
 - **Daily cap** — `AI_DAILY_SPEND_CAP_AUD`; ledger `content/reports/ai-spend-daily.json`
   (estimated from real Anthropic `usage`, list prices, cache reads at 10 %).
   At the cap every paid provider is skipped, free tiers + OAuth continue, the
-  founder gets ONE `ai_capacity` notification (feed + bell + Telegram) per day.
+  founder gets ONE `ai_capacity` notification (feed + bell + e-mail) per day.
 - **OpenRouter floor** — `OPENROUTER_MIN_CREDIT_USD`.
 - **Invalid key latch** — process lifetime (G24-B), logged once per provider,
   never retried on the hot path; cleared by a restart after the key is rotated
@@ -519,7 +519,7 @@ block ("Capacity — dead rungs (last 24 h)") with the founder item.
 from the same local `/api/status` read as the G24-B quality watch and raises
 ONE line when it has been **< 2 for > 1 h** (`AI_CAPACITY_MIN_HEALTHY`,
 `AI_CAPACITY_LOW_HOURS`), then at most one per 24 h while it holds; the
-episode clears the moment ≥ 2 are healthy again. Same Telegram → e-mail path:
+episode clears the moment ≥ 2 are healthy again. Same ops e-mail path:
 `[ai_capacity] 0 healthy AI providers for 1 h (need 2) — unfunded: cerebras,
 sambanova (founder item #9) — see /api/status ai.dead_rungs`. State lives in
 `error-digest-state.json` (`ai_capacity`).

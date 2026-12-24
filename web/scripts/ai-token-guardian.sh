@@ -13,7 +13,7 @@
 #     longer exists — the site runs from a release origin, see deploy-auto.sh);
 #     a failed health ping is logged and /api/cron/ai-health alerts by itself;
 #   - a failed CLI refresh alerts ops ONCE per UTC day (scripts/lib/ops-alert.sh
-#     → Telegram, ops e-mail fallback) instead of logging the same three lines
+#     → ops e-mail) instead of logging the same three lines
 #     every 30 min. The fix is a founder action: `claude auth login`.
 #
 # G40 (2026-12-24): renews at <= 95 min left through claude-token-refresh.sh, so

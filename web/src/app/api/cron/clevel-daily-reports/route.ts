@@ -18,7 +18,7 @@ import { NextResponse } from "next/server";
 import * as fs from "fs";
 import { exec } from "child_process";
 import { loadProjectState, type PlanTask } from "@/lib/project-state";
-import { sendTelegram, mdEscape } from "@/lib/telegram";
+import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { countRecentReviewEntries } from "@/lib/funding/review-queue";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
@@ -299,7 +299,7 @@ export async function POST(request: Request) {
     });
   }
 
-  // Telegram summary — one message, all 14 agents, status + load
+  // ops alert summary — one message, all 14 agents, status + load
   const summary = [
     `📋 *C\\-Level Daily Brief ${mdEscape(date)}*`,
     ``,
@@ -313,7 +313,7 @@ export async function POST(request: Request) {
     `📊 Total open: ${reports.reduce((s, r) => s + r.inProgressCount + r.pendingCount, 0)} tasks across ${reports.length} agents`,
   ].join("\n");
 
-  await sendTelegram(summary).catch(() => { /* best-effort */ });
+  await sendOpsAlert(summary).catch(() => { /* best-effort */ });
 
   return NextResponse.json({
     ok: true,

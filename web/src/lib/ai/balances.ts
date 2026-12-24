@@ -24,7 +24,7 @@
 // dispatcher through lib/ai/balance-flags.ts):
 //   DeepInfra critical  → report-scoped jobs queued; every other call free-tier only.
 //   OpenRouter critical → paid OpenRouter ids off (`:free` keeps serving).
-// Alerts: ops (Telegram → ops-alert e-mail fallback) + a founder_notifications
+// Alerts: ops (ops-alert e-mail) + a founder_notifications
 // row, deduped per (provider, level, UTC day).
 // G37: DeepInfra spend LIMIT early warning — `recent` ÷ `limit` (both read from
 // /v1/me?checklist=true on every run; the limit is never hard-coded) ≥ 80 % (20 % left, G39) →
@@ -394,7 +394,7 @@ export interface BalanceCheckDeps {
   readSpend: () => { history: SpendDay[]; today: SpendDay | null };
   readProbes: () => Partial<Record<string, ProbeStatusRow>>;
   readHealth: () => HealthRow[];
-  /** Ops alert (Telegram → e-mail fallback). */
+  /** Ops alert (e-mail). */
   send: (text: string) => Promise<boolean>;
   /** founder_notifications row; best effort. */
   notifyFounder?: (notice: FounderNotice) => Promise<boolean>;

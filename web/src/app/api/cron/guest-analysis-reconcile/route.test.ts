@@ -37,7 +37,7 @@ const mocks = vi.hoisted(() => {
     canSendEmailMock: vi.fn<(e: string, c: string) => Promise<boolean>>(),
     sendRecoveryMock:
       vi.fn<(a: Record<string, unknown>) => Promise<{ ok: boolean; reason?: string }>>(),
-    sendTelegramMock: vi.fn<(t: string) => Promise<void>>(),
+    sendOpsAlertMock: vi.fn<(t: string) => Promise<void>>(),
     runGuestAnalysisMock:
       vi.fn<(id: string) => Promise<{ success: boolean; error?: string }>>(),
   };
@@ -58,8 +58,8 @@ vi.mock("@/lib/email", () => ({
   sendGuestCheckoutRecovery: (a: Record<string, unknown>) =>
     mocks.sendRecoveryMock(a),
 }));
-vi.mock("@/lib/telegram", () => ({
-  sendTelegram: (t: string) => mocks.sendTelegramMock(t),
+vi.mock("@/lib/ops-alert", () => ({
+  sendOpsAlert: (t: string) => mocks.sendOpsAlertMock(t),
 }));
 vi.mock("@/lib/guest-analysis/runner", () => ({
   runGuestAnalysis: (id: string) => mocks.runGuestAnalysisMock(id),
@@ -184,7 +184,7 @@ beforeEach(() => {
   mocks.getStripeMock.mockReturnValue(fakeStripe);
   mocks.canSendEmailMock.mockResolvedValue(true);
   mocks.sendRecoveryMock.mockResolvedValue({ ok: true });
-  mocks.sendTelegramMock.mockResolvedValue(undefined);
+  mocks.sendOpsAlertMock.mockResolvedValue(undefined);
   mocks.runGuestAnalysisMock.mockResolvedValue({ success: true });
   mocks.retrieveMock.mockReset();
 });
@@ -268,7 +268,7 @@ describe("reconcile — Stripe is the only source of payment truth", () => {
     // The honest field, from Stripe's amount_total — not our intent column.
     expect(upd.patch.paid_amount_aud_cents).toBe(300);
     expect(mocks.runGuestAnalysisMock).toHaveBeenCalledWith("row-1");
-    expect(mocks.sendTelegramMock).toHaveBeenCalled();
+    expect(mocks.sendOpsAlertMock).toHaveBeenCalled();
   });
 
   it("does not deliver twice when the webhook wins the race", async () => {
@@ -404,7 +404,7 @@ describe("dry run", () => {
     expect(body.dry).toBe(true);
     expect(state.updates).toHaveLength(0);
     expect(mocks.sendRecoveryMock).not.toHaveBeenCalled();
-    expect(mocks.sendTelegramMock).not.toHaveBeenCalled();
+    expect(mocks.sendOpsAlertMock).not.toHaveBeenCalled();
   });
 });
 

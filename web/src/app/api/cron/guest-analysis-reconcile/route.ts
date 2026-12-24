@@ -50,7 +50,7 @@ import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { getStripe, isStripeConfigured } from "@/lib/stripe";
 import { canSendEmail } from "@/lib/email-preferences";
 import { sendGuestCheckoutRecovery } from "@/lib/email";
-import { sendTelegram } from "@/lib/telegram";
+import { sendOpsAlert } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 import { paidPatchFromSession, isSessionPaid } from "@/lib/guest-analysis/paid-sweep";
 import { startGuestAnalysisRunner } from "@/lib/guest-analysis/start-runner";
@@ -171,7 +171,7 @@ async function run(request: Request) {
   if (missedWebhooks.length > 0 && !dry) {
     // A missed webhook means someone paid and got nothing until this cron
     // noticed. That is worth waking a human for even though we self-healed.
-    await sendTelegram(
+    await sendOpsAlert(
       `⚠️ guest-analysis-reconcile recovered ${missedWebhooks.length} PAID guest ` +
         `analysis row(s) the Stripe webhook missed: ` +
         missedWebhooks.map((m) => m.id).join(", "),

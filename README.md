@@ -50,7 +50,7 @@ All payments run through the single BlockID Stripe account (resellers never get 
 | Billing | Stripe (one account) · webhooks · Billing Portal · GST-inclusive prices · `plans.csv` → `plans.generated.ts` |
 | AI | DeepInfra-first report chain → Anthropic / Gemini → Claude CLI fallback → Groq; daily free-model refresh (`content/reports/ai-free-models.json`); provider health on `/api/status.ai` |
 | Blockchain | Private EVM (Anvil chainId 420) + Otterscan explorer — optional, off-chain-first vesting; verifiable credentials from `/id/[slug]` |
-| Ops | Bare-metal `web/scripts/deploy-live.sh` (12 gates) · **never Docker for the app, never GitLab CI / GitHub Actions** · crontab `web/scripts/crontab.production` · Telegram alerts with e-mail fallback |
+| Ops | Bare-metal `web/scripts/deploy-live.sh` (12 gates) · **never Docker for the app, never GitLab CI / GitHub Actions** · crontab `web/scripts/crontab.production` · ops alerts by e-mail |
 
 **Surface (as-shipped 2026-09-19):** 369 pages · 653 route handlers · 412 numbered migrations · live QA 191 checks · link check 525 pages / 0 broken.
 

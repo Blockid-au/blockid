@@ -21,7 +21,7 @@ describe("activeCrontabEndpoints", () => {
   it("matches the committed crontab.production: paused and retired jobs are absent", () => {
     const text = readFileSync(resolve(__dirname, "../../../scripts/crontab.production"), "utf8");
     const active = activeCrontabEndpoints(text);
-    for (const ep of ["svi-snapshot", "agent-research", "daily-admin-report", "telegram-report"]) {
+    for (const ep of ["svi-snapshot", "agent-research", "daily-admin-report", "daily-ops-report"]) {
       expect(active.has(ep), ep).toBe(true);
     }
     for (const ep of ["svi-notify", "nurture", "svi-review", "weekly-insights", "lead-nurture"]) {

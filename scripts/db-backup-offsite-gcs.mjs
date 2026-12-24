@@ -24,7 +24,7 @@
 //      restore check below on the just-uploaded object.
 //   6. {job:"offsite", target:"gcs", …} → web/content/reports/backup-health.jsonl
 //      + cron-health.jsonl; on failure the existing ops-alert path
-//      (scripts/lib/ops-alert.sh: Telegram, e-mail fallback) fires at most once
+//      (scripts/lib/ops-alert.sh, e-mail) fires at most once
 //      per 20 h per error class (db-backup-offsite-alert.mjs debounce).
 //
 // --verify-only (weekly, Sun, appended to scripts/db/restore-drill.sh):
@@ -361,7 +361,7 @@ async function readState(file) {
 }
 
 function opsAlert(cfg, title, detail) {
-  // Same path as the shell jobs: Telegram, e-mail fallback; token never logged.
+  // Same path as the shell jobs: ops e-mail; secrets never logged.
   return run("bash", ["-c", '. "$1"; ops_alert "$2" "$3"', "ops-alert", cfg.alertScript, title, detail], {
     timeoutMs: 60_000,
     env: { ...process.env, OPS_REPO_ROOT: cfg.root },
