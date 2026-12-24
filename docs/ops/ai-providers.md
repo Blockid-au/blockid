@@ -169,13 +169,13 @@ daily ledger:
 
 | Provider | Model | Input | Output | Used for |
 | --- | --- | --- | --- | --- |
-| DeepInfra | deepseek-ai/DeepSeek-V4-Flash (1M ctx) | 0.09 | 0.18 | report + synthesis, first pick |
+| DeepInfra | deepseek-ai/DeepSeek-V4-Flash (1M ctx) | 0.09 | 0.18 | report + synthesis 3rd, classify 2nd |
 | DeepInfra | tencent/Hy4-flash (1M) | 0.07 | 0.281 | report + synthesis, 1st (G40, 2026-12-24) |
 | DeepInfra | deepseek-ai/DeepSeek-V3.2 (164k) | 0.26 | 0.38 | eval challenger only (G40) |
-| DeepInfra | Qwen/Qwen3-235B-A22B-Instruct-2507 | 0.09 | 0.55 | report, 3rd |
+| DeepInfra | Qwen/Qwen3-235B-A22B-Instruct-2507 | 0.09 | 0.55 | report, 2nd |
 | DeepInfra | openai/gpt-oss-120b | 0.037 | 0.17 | classify last rung (G40) |
-| DeepInfra | meta-llama/Llama-3.3-70B-Instruct-Turbo | 0.10 | 0.32 | classify 2nd |
-| DeepInfra | moonshotai/Kimi-K2.6 | 0.75 | 3.50 | synthesis, 3rd |
+| DeepInfra | meta-llama/Llama-3.3-70B-Instruct-Turbo | 0.10 | 0.32 | report reviewer |
+| DeepInfra | moonshotai/Kimi-K2.6 | 0.75 | 3.50 | not used |
 | Gemini | gemini-3-flash-preview (billed as 2.5 Flash) | 0.30 | 2.50 | report, 1st |
 | Gemini | gemini-2.5-flash | 0.30 | 2.50 | report, 2nd |
 | Gemini | gemini-3.1-pro-preview (billed as 2.5 Pro) | 1.25 | 10 | synthesis, 1st |
