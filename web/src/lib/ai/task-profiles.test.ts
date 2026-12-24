@@ -61,7 +61,7 @@ describe("evalCandidates", () => {
       expect(c.length).toBeGreaterThan(1);
       expect(c.every((x) => x.provider === "deepinfra")).toBe(true);
     }
-    expect(evalCandidates(TASK_PROFILES.report_chapter)[0]?.model).toBe("deepseek-ai/DeepSeek-V3.2");
+    expect(evalCandidates(TASK_PROFILES.report_chapter)[0]?.model).toBe("tencent/Hy4-flash");
   });
 
   it("every candidate of every task is eval-callable (no Gemini / Claude / paid OpenRouter)", () => {

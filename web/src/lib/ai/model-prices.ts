@@ -54,6 +54,7 @@ export const PAID_PRICING_USD_PER_1M: Record<string, PricePer1M> = {
   "deepinfra:deepseek-ai/DeepSeek-V4-Flash-0731": { in: 0.06, out: 0.18 },
   "deepinfra:deepseek-ai/DeepSeek-V4.1-Flash": { in: 0.20, out: 0.60 },
   "deepinfra:zai-org/GLM-5.3-Flash": { in: 0.15, out: 0.50 },
+  "deepinfra:tencent/Hy4-flash": { in: 0.07, out: 0.281 }, // G40, 2026-12-24
   "deepinfra:Qwen/Qwen3-VL-30B-A3B-Instruct": { in: 0.15, out: 0.60 },
   "deepinfra:google/gemma-4-31B-it": { in: 0.20, out: 0.40 },
   // Gemini — paid tier, standard, text, prompts ≤ 200k; output includes

@@ -71,8 +71,6 @@ if command -v flock >/dev/null 2>&1 && ! flock -n "$LOCK" -c true 2>/dev/null; t
   log "skip — deploy in progress (lock held)"; exit 0
 fi
 
-# Ensure the Claude OAuth subscription token is fresh (guardian also does this).
-bash "$WEB_DIR/scripts/refresh-claude-oauth.sh" >/dev/null 2>&1 || true
 
 # Sync to GitHub master so we build on the latest committed state.
 g30_writer_guard

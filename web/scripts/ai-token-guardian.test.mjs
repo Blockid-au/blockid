@@ -6,7 +6,7 @@
 // the real credentials, crontab or ops alert channels.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -26,15 +26,16 @@ beforeEach(() => {
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
 function claude(kind) {
-  const body = kind === 'refresh'
-    ? `#!/bin/sh\nprintf '{"claudeAiOauth":{"accessToken":"t","expiresAt":${NOW + 8 * 3_600_000}}}' > "${dir}/creds.json"\n`
+  const body = kind !== 'noop'
+    // Headless login: writes the new token into CLAUDE_CONFIG_DIR, never the live file.
+    ? `#!/bin/sh\n[ "$1 $2" = "auth login" ] && [ "$CLAUDE_CODE_OAUTH_REFRESH_TOKEN" = "r1" ] || exit 9\n${kind === 'race' ? `printf '{"claudeAiOauth":{"accessToken":"founder","refreshToken":"r-founder","expiresAt":${NOW + 9 * 3_600_000}}}' > "${dir}/creds.json"\n` : ''}printf '{"claudeAiOauth":{"accessToken":"t2","refreshToken":"r2","expiresAt":${NOW + 8 * 3_600_000}}}' > "$CLAUDE_CONFIG_DIR/.credentials.json"\n`
     : '#!/bin/sh\nexit 0\n';
   writeFileSync(join(dir, 'bin', 'claude'), body);
   chmodSync(join(dir, 'bin', 'claude'), 0o755);
 }
 
-function creds(expiresAt) {
-  writeFileSync(join(dir, 'creds.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't', ...(expiresAt === undefined ? {} : { expiresAt }) } }));
+function creds(expiresAt, extra = {}) {
+  writeFileSync(join(dir, 'creds.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't', refreshToken: 'r1', scopes: ['user:inference', 'user:profile'], ...extra, ...(expiresAt === undefined ? {} : { expiresAt }) } }));
 }
 
 function run() {
@@ -91,5 +92,42 @@ describe('ai-token-guardian.sh', () => {
     claude('refresh');
     expect(run()).toContain('Claude token refreshed (expires in 5min) — 480min remaining');
     expect(alerts()).toEqual([]);
+  });
+
+  const live = () => JSON.parse(readFileSync(join(dir, 'creds.json'), 'utf8')).claudeAiOauth;
+
+  it('renews ~90 min before expiry, keeps fields the CLI omits and leaves no token behind', () => {
+    const login = NOW + 20 * 86_400_000;
+    creds(NOW + 90 * 60_000, { refreshTokenExpiresAt: login });
+    claude('refresh');
+    expect(run()).toContain('Claude token refreshed (expires in 90min) — 480min remaining');
+    expect(live()).toMatchObject({ accessToken: 't2', refreshToken: 'r2', refreshTokenExpiresAt: login });
+    expect(statSync(join(dir, 'creds.json')).mode & 0o777).toBe(0o600);
+    expect(readdirSync(join(dir, 'state')).filter((f) => f.startsWith('claude-refresh.'))).toEqual([]);
+  });
+
+  it('a failed early attempt leaves the live token alone and does not alert until < 65 min', () => {
+    creds(NOW + 90 * 60_000);
+    expect(run()).toContain('retrying in 30 min');
+    expect(live()).toMatchObject({ accessToken: 't', refreshToken: 'r1' });
+    expect(alerts()).toEqual([]);
+    creds(NOW + 60 * 60_000);
+    run();
+    expect(alerts()).toEqual(['Claude CLI token refresh failed']);
+  });
+
+  it('never overwrites a login that happened during the refresh', () => {
+    creds(NOW + 90 * 60_000);
+    claude('race');
+    run();
+    expect(live()).toMatchObject({ accessToken: 'founder', refreshToken: 'r-founder' });
+    expect(alerts()).toEqual([]);
+  });
+
+  it('warns once a day when the browser login itself is about to end', () => {
+    creds(NOW + 300 * 60_000, { refreshTokenExpiresAt: NOW + 3 * 86_400_000 });
+    run();
+    run();
+    expect(alerts()).toEqual(['Claude CLI login ends in 3 day(s)']);
   });
 });

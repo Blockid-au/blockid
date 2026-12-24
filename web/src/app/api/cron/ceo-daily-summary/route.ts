@@ -57,7 +57,7 @@ function readAgentReport(agent: string, date: string): AgentReport {
     try {
       if (fs.existsSync(path)) {
         const content = fs.readFileSync(path, "utf8");
-        const statusMatch = content.match(/Status:\s*(GREEN|YELLOW|RED)/i);
+        const statusMatch = content.match(/Status:[\s*]*(GREEN|YELLOW|RED)/i);
         const status = (statusMatch?.[1]?.toUpperCase() ?? "YELLOW") as AgentReport["status"];
         const lines = content.split("\n").filter(l => l.trim() && !l.startsWith("#") && !l.startsWith("---"));
         const summary = lines.slice(0, 3).join(" ").slice(0, 200);

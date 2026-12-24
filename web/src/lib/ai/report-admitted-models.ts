@@ -20,9 +20,12 @@ export const REPORT_ADMITTED_MODELS: ReadonlySet<string> = new Set([
   "zai-org/GLM-5.3-Flash",
   "meta-llama/Llama-3.3-70B-Instruct-Turbo",
   "deepseek-ai/DeepSeek-V4-Flash-0731",
+  // G40 (founder 24/12/2026 "best-fit DeepInfra models, lowest cost, full
+  // quality"): chapter + synthesis primary, see DEEPINFRA_MODELS_BY_CLASS.
+  "tencent/Hy4-flash",
 ]);
 
 /** G37 D34: the one report-scoped job each new rung is admitted for. */
-export const REPORT_SYNTHESIS_PRIMARY = "zai-org/GLM-5.3-Flash";
+export const REPORT_SYNTHESIS_PRIMARY = "tencent/Hy4-flash";
 export const REPORT_REVIEWER_MODEL = "meta-llama/Llama-3.3-70B-Instruct-Turbo";
 export const REPORT_EXTRACTION_MODEL = "deepseek-ai/DeepSeek-V4-Flash-0731";

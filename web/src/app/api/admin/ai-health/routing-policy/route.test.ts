@@ -13,7 +13,7 @@ import { resetRuntimeWebDirCache } from "@/lib/runtime-paths";
 
 const ADMIN = { id: "admin-1", email: "admin@blockid.au", role: "admin" };
 const USER = { id: "user-2", email: "user@example.com", role: "user" };
-const V32 = "deepseek-ai/DeepSeek-V3.2";
+const HY4 = "tencent/Hy4-flash";
 const V4F = "deepseek-ai/DeepSeek-V4-Flash";
 
 let dir = "";
@@ -24,7 +24,7 @@ function seed() {
   mkdirSync(path.join(dir, "content", "reports"), { recursive: true });
   writeFileSync(file("ai-routing-policy.json"), JSON.stringify({
     version: 1, updated_at: "2026-10-25T06:00:00Z", free: null,
-    paid: { active: null, approved_at: null, approved_by: null, approved_proposal_id: null, previous: null, proposal: { id: "prop-1", proposed_at: "2026-10-25T06:00:00Z", ladders: { report: [V4F, V32] }, reasons: ["promote V4-Flash"], needs_admission: [], evidence_runs: ["full-1"] } },
+    paid: { active: null, approved_at: null, approved_by: null, approved_proposal_id: null, previous: null, proposal: { id: "prop-1", proposed_at: "2026-10-25T06:00:00Z", ladders: { report: [V4F, HY4] }, reasons: ["promote V4-Flash"], needs_admission: [], evidence_runs: ["full-1"] } },
   }));
   rmSync(file("ai-routing-policy-history.jsonl"), { force: true });
 }
@@ -67,7 +67,7 @@ describe("POST /api/admin/ai-health/routing-policy", () => {
   it("approve: proposal → active ladder, history line with the admin's id (no e-mail)", async () => {
     const res = await post({ action: "approve", proposal_id: "prop-1" });
     expect(res.status).toBe(200);
-    expect(policy().paid).toMatchObject({ active: { report: [V4F, V32] }, proposal: null, approved_by: "admin-1" });
+    expect(policy().paid).toMatchObject({ active: { report: [V4F, HY4] }, proposal: null, approved_by: "admin-1" });
     const h = history();
     expect(h).toHaveLength(1);
     expect(h[0]).toMatchObject({ action: "approve", actor: "admin-1", proposal_id: "prop-1" });
@@ -108,7 +108,7 @@ describe("POST /api/admin/ai-health/routing-policy", () => {
 
   it("P2-2: a proposal naming only models the dispatcher does not dial cannot be approved", async () => {
     const p = policy();
-    p.paid.proposal.ladders = { classify: ["deepseek-ai/DeepSeek-V4-Flash-0731"] };
+    p.paid.proposal.ladders = { classify: ["moonshotai/Kimi-K2.6"] };
     writeFileSync(file("ai-routing-policy.json"), JSON.stringify(p));
     const res = await post({ action: "approve", proposal_id: "prop-1" });
     expect(res.status).toBe(409);

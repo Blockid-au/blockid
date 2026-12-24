@@ -39,6 +39,8 @@ export const MODEL_SPEED_PRIORS: Readonly<Record<string, Omit<ModelSpeed, "sampl
   "deepseek-ai/DeepSeek-V4-Flash": { firstTokenMs: 400, tokensPerSecond: 60 },
   "deepseek-ai/DeepSeek-V4-Flash-0731": { firstTokenMs: 400, tokensPerSecond: 60 },
   "zai-org/GLM-5.3-Flash": { firstTokenMs: 700, tokensPerSecond: 90 },
+  // G40 probe 24/12/2026: 114–121 tok/s with 12 concurrent streams.
+  "tencent/Hy4-flash": { firstTokenMs: 500, tokensPerSecond: 90 },
   "meta-llama/Llama-3.3-70B-Instruct-Turbo": { firstTokenMs: 1_100, tokensPerSecond: 18 },
 });
 

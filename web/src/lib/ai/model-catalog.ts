@@ -80,11 +80,18 @@ const r = (role: TaskRole, tier: RoleTier): RoleAssignment => ({ role, tier });
 export const MODEL_CATALOG: readonly CatalogModel[] = [
   // ── DeepInfra — report scope (admitted) ───────────────────────────────
   {
+    id: "tencent/Hy4-flash", provider: "deepinfra", family: "hunyuan", paramsB: null, sizeClass: "large",
+    contextTokens: 1_048_576, capabilities: ["text", "json"],
+    roles: [r("report_chapter", "primary"), r("ceo_synthesis", "primary")],
+    billing: "paid", admitted: true, priceFeed: "deepinfra", source: DI("tencent/Hy4-flash"), verifiedAt: "2026-12-24",
+    notes: "G40: best measured chapter + synthesis model (60 cases each); thinking:false; ~116 tok/s.",
+  },
+  {
     id: "deepseek-ai/DeepSeek-V3.2", provider: "deepinfra", family: "deepseek", paramsB: 685, sizeClass: "xl",
     contextTokens: 163_840, capabilities: ["text", "json", "tools"],
-    roles: [r("report_chapter", "primary"), r("ceo_synthesis", "challenger")],
+    roles: [r("report_chapter", "challenger"), r("ceo_synthesis", "challenger")],
     billing: "paid", admitted: true, priceFeed: "deepinfra", source: DI("deepseek-ai/DeepSeek-V3.2"), verifiedAt: "2026-10-20",
-    notes: "Best measured citation grounding (G30 §2); thinking:false.",
+    notes: "Chapter primary until G40 (2026-12-24: grounded 0.50 on the golden set); eval challenger, thinking:false.",
   },
   {
     id: "Qwen/Qwen3-235B-A22B-Instruct-2507", provider: "deepinfra", family: "qwen", paramsB: 235, sizeClass: "xl",
@@ -116,7 +123,7 @@ export const MODEL_CATALOG: readonly CatalogModel[] = [
   {
     id: "zai-org/GLM-5.3-Flash", provider: "deepinfra", family: "glm", paramsB: null, sizeClass: "large",
     contextTokens: 1_048_576, capabilities: ["text", "vision", "json", "tools"],
-    roles: [r("ceo_synthesis", "primary")],
+    roles: [r("ceo_synthesis", "challenger")],
     billing: "paid", admitted: true, priceFeed: "deepinfra", source: DI("zai-org/GLM-5.3-Flash"), verifiedAt: "2026-12-12",
     notes: "G37 D34: synthesis / executive-summary primary (eval 12/12 quality 0.983, grounding 0.95, p95 3.1 s). Reasoning model — a short trace counts toward max_tokens.",
   },

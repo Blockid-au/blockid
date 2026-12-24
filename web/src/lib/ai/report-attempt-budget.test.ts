@@ -194,6 +194,7 @@ describe("report price policy expiry (W0, founder 2026-10-20)", () => {
     expect(REPORT_POLICY_PINNED_PRICES["zai-org/GLM-5.3-Flash"]).toEqual({ input: 150, output: 500, context: 1048576 });
     expect(REPORT_POLICY_PINNED_PRICES["meta-llama/Llama-3.3-70B-Instruct-Turbo"]).toEqual({ input: 100, output: 320, context: 131072 });
     expect(REPORT_POLICY_PINNED_PRICES["deepseek-ai/DeepSeek-V4-Flash-0731"]).toEqual({ input: 60, output: 180, context: 1048576 });
+    expect(REPORT_POLICY_PINNED_PRICES["tencent/Hy4-flash"]).toEqual({ input: 70, output: 281, context: 1048576 }); // G40, 24/12
     // The four original rows are untouched (an in-flight ledger written before G37 must still validate).
     expect(REPORT_POLICY_PINNED_PRICES["deepseek-ai/DeepSeek-V3.2"]).toEqual({ input: 260, output: 380, context: 163840 });
     expect(REPORT_POLICY_PINNED_PRICES["deepseek-ai/DeepSeek-V4-Flash"]).toEqual({ input: 90, output: 180, context: 1048576 });

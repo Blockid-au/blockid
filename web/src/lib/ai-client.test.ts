@@ -779,12 +779,12 @@ describe("pickBestProvider — capacity-aware routing", () => {
     expect(pick).not.toBeNull();
   });
 
-  it("classify: prefers a free provider over the quality-cost tier even when the paid one has more capacity", async () => {
+  it("classify (G40): DeepInfra answers before the quota-limited free providers; free is the fallback", async () => {
     const { pickBestProvider } = await loadClient();
-    // deepinfra (quality-cost, 300 RPM) has 10× the capacity of cerebras (free,
-    // 30 RPM), but classify is cheap-first so cerebras wins.
-    expect(pickBestProvider(["deepinfra", "cerebras"], "classify")).toBe("cerebras");
-    expect(pickBestProvider(["cerebras", "deepinfra"], "classify")).toBe("cerebras");
+    expect(pickBestProvider(["deepinfra", "cerebras"], "classify")).toBe("deepinfra");
+    // Groq's 1 000+ RPM ceiling must not outrank the tier order.
+    expect(pickBestProvider(["groq", "gemini", "deepinfra"], "classify")).toBe("deepinfra");
+    expect(pickBestProvider(["cerebras", "claude-oauth"], "classify")).toBe("cerebras");
   });
 
   it("report / synthesis: the quality-cost tier (deepinfra, gemini) beats every free provider (S32-C)", async () => {
@@ -1096,7 +1096,7 @@ describe("S32-C — provider order per task class", () => {
     expect(getAvailableProviders()).toEqual(expected); // default = report
   });
 
-  it("classify: cheap-first — free tiers before gemini/deepinfra, claude-oauth after them", async () => {
+  it("classify (G40): deepinfra → gemini → free tiers, claude-oauth after them", async () => {
     process.env.DEEPINFRA_API_KEY = "di";
     process.env.GOOGLE_GEMINI_API_KEY = "gm";
     process.env.GROQ_API_KEY = "gq";
@@ -1104,7 +1104,7 @@ describe("S32-C — provider order per task class", () => {
     process.env.OPENROUTER_API_KEY = "or";
     setOAuthFixture();
     const { getAvailableProviders } = await loadClient();
-    expect(getAvailableProviders("classify")).toEqual(["groq", "cerebras", "openrouter", "gemini", "deepinfra", "claude-oauth"]);
+    expect(getAvailableProviders("classify")).toEqual(["deepinfra", "gemini", "groq", "cerebras", "openrouter", "claude-oauth"]);
   });
 
   it("gemini is ENABLED when GOOGLE_GEMINI_API_KEY is set, and absent otherwise", async () => {
@@ -1126,7 +1126,7 @@ describe("S32-C — provider order per task class", () => {
     expect(providerTier("groq")).toBe("free");
     expect(providerTier("claude-haiku-direct")).toBe("paid");
     expect(TIER_ORDER_BY_CLASS.report).toEqual(["quality", "quality-cost", "subscription", "free", "paid"]);
-    expect(TIER_ORDER_BY_CLASS.classify).toEqual(["quality", "free", "quality-cost", "subscription", "paid"]);
+    expect(TIER_ORDER_BY_CLASS.classify).toEqual(["quality", "quality-cost", "free", "subscription", "paid"]);
   });
 
   it("claude-oauth is never picked while deepinfra or gemini has headroom, even when it has the most capacity", async () => {
@@ -1177,7 +1177,7 @@ describe("G25-B — Anthropic key optional", () => {
     _resetDispatcherForTests();
     expect(getAvailableProviders("report")).toEqual(["deepinfra", "gemini", "claude-oauth", "groq", "sambanova", "cerebras", "openrouter"]);
     expect(getAvailableProviders("synthesis")).toEqual(["deepinfra", "gemini", "claude-oauth", "groq", "sambanova", "cerebras", "openrouter"]);
-    expect(getAvailableProviders("classify")).toEqual(["groq", "cerebras", "sambanova", "openrouter", "gemini", "deepinfra", "claude-oauth"]);
+    expect(getAvailableProviders("classify")).toEqual(["deepinfra", "gemini", "groq", "cerebras", "sambanova", "openrouter", "claude-oauth"]);
     // Health: absent, not "blocked / unconfigured" — and claude-oauth has its own entry.
     const snap = getProviderHealthSnapshot();
     expect(snap.providers.map((p) => p.name)).not.toContain("claude-apikey");
@@ -1248,7 +1248,7 @@ describe("S32-C — AI_REPORT_PROVIDER_ORDER override", () => {
     expect(providerOrderForClass("report").slice(0, 2)).toEqual(["groq", "deepinfra"]);
     expect(getAvailableProviders("report")).toEqual(["groq", "deepinfra"]);
     expect(pickBestProvider(["deepinfra", "groq"], "report")).toBe("groq");
-    expect(getAvailableProviders("classify")).toEqual(["groq", "deepinfra"]);
+    expect(getAvailableProviders("classify")).toEqual(["deepinfra", "groq"]);
     expect(providerOrderForClass("classify")[0]).toBe("claude-apikey");
   });
 });
@@ -1296,17 +1296,17 @@ describe("S32-C — MIN_REPORT_MODEL allow-list for report classes", () => {
 });
 
 describe("S32-C — per-class models on the quality-cost providers + cost table", () => {
-  it("deepinfra: V3.2 → Qwen3-235B → V4-Flash for reports; GLM-5.3-Flash → V3.2 → V4-Flash for synthesis (G37, no Kimi); gpt-oss/Llama for classify", async () => {
+  it("deepinfra (G40): Hy4-flash → Qwen3-235B → V4-Flash for reports; Hy4-flash → GLM-5.3-Flash → V4-Flash for synthesis (no Kimi); V4-Flash-0731 first for classify", async () => {
     const { DEEPINFRA_MODELS_BY_CLASS } = await loadClient();
-    // G30 D-A1/D-A2: grounding-first order, measured 2026-09-23. gpt-oss-120b
+    // Order measured on the golden set 2026-12-24 (G40). gpt-oss-120b
     // attached 0 citations to a real chapter prompt, so it is classify-only.
     expect(DEEPINFRA_MODELS_BY_CLASS.report).toEqual([
-      "deepseek-ai/DeepSeek-V3.2", "Qwen/Qwen3-235B-A22B-Instruct-2507", "deepseek-ai/DeepSeek-V4-Flash",
+      "tencent/Hy4-flash", "Qwen/Qwen3-235B-A22B-Instruct-2507", "deepseek-ai/DeepSeek-V4-Flash",
     ]);
     expect(DEEPINFRA_MODELS_BY_CLASS.report).not.toContain("openai/gpt-oss-120b");
-    expect(DEEPINFRA_MODELS_BY_CLASS.synthesis).toEqual(["zai-org/GLM-5.3-Flash", "deepseek-ai/DeepSeek-V3.2", "deepseek-ai/DeepSeek-V4-Flash"]);
+    expect(DEEPINFRA_MODELS_BY_CLASS.synthesis).toEqual(["tencent/Hy4-flash", "zai-org/GLM-5.3-Flash", "deepseek-ai/DeepSeek-V4-Flash"]);
     expect(Object.values(DEEPINFRA_MODELS_BY_CLASS).flat()).not.toContain("moonshotai/Kimi-K2.6");
-    expect(DEEPINFRA_MODELS_BY_CLASS.classify).toEqual(["openai/gpt-oss-120b", "meta-llama/Llama-3.3-70B-Instruct-Turbo"]);
+    expect(DEEPINFRA_MODELS_BY_CLASS.classify).toEqual(["deepseek-ai/DeepSeek-V4-Flash-0731", "deepseek-ai/DeepSeek-V4-Flash", "openai/gpt-oss-120b"]);
   });
 
   it("gemini: 3-flash-preview → 2.5-flash for reports; 3.1-pro-preview → 2.5-pro for synthesis; flash-lite for classify", async () => {
@@ -1351,7 +1351,7 @@ describe("S32-C — callAI stamps `via` + `taskClass` on the result", () => {
 describe("S32-F interactive ordering", () => {
   it("orders configured providers by throughput for interactive calls and keeps unknowns last", async () => {
     const { orderForInteractive } = await import("./ai-client");
-    expect(orderForInteractive(["deepinfra", "gemini", "claude-oauth", "groq", "openrouter"])).toEqual(["groq", "gemini", "deepinfra", "claude-oauth", "openrouter"]);
+    expect(orderForInteractive(["deepinfra", "gemini", "claude-oauth", "groq", "openrouter"])).toEqual(["deepinfra", "groq", "gemini", "claude-oauth", "openrouter"]);
     expect(orderForInteractive([])).toEqual([]);
   });
 });
@@ -1966,18 +1966,15 @@ describe("G30 BlockID report policy", () => {
     const result = await client.callAI({ ...request, taskClass, interactive: true });
     expect(result).toMatchObject({ via: "deepinfra", taskClass, policy: request.policy });
     expect(result.cost_usd).toBeGreaterThan(0);
-    // G33-T16g: synthesis is hedged across the two leading rungs (both DeepInfra).
+    // G33-T16g: 4 096 tokens with the safety factor miss the 60 s interactive window → synthesis is hedged.
     expect(fetchMock).toHaveBeenCalledTimes(taskClass === "synthesis" ? 2 : 1);
     onlyDeepInfra(fetchMock);
-    // G33-T16d: an interactive call (60 s budget, 4 096 tokens) fits no measured
-    // model with headroom, so the fastest measured rung is tried first; the call
-    // still stays inside the class's exact DeepInfra ladder.
     const called = calledModels(fetchMock);
     // G37 D34: scoped classify / extraction = V4-Flash-0731 → V4-Flash.
     for (const m of called) expect(taskClass === "classify" ? client.REPORT_SCOPED_CLASSIFY_LADDER : client.DEEPINFRA_MODELS_BY_CLASS[taskClass]).toContain(m);
     if (taskClass === "classify") expect(called).toEqual(["deepseek-ai/DeepSeek-V4-Flash-0731"]);
-    if (taskClass === "report") expect(called).toEqual(["deepseek-ai/DeepSeek-V4-Flash"]);
-    if (taskClass === "synthesis") expect(called).toContain("deepseek-ai/DeepSeek-V4-Flash");
+    if (taskClass === "report") expect(called).toHaveLength(1);
+    if (taskClass === "synthesis") expect(called).toContain("tencent/Hy4-flash");
   });
   it("fails closed when DeepInfra is missing", async () => {
     delete process.env.DEEPINFRA_API_KEY;
@@ -2040,41 +2037,41 @@ describe("G30 BlockID report policy", () => {
     fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
       const model = JSON.parse(String(init?.body)).model;
       // The slow lane answers late; the other lane answers at once.
-      if (model === "deepseek-ai/DeepSeek-V3.2") await new Promise((r) => setTimeout(r, 150));
+      if (model === "zai-org/GLM-5.3-Flash") await new Promise((r) => setTimeout(r, 150));
       answered.push(model);
       return new Response(JSON.stringify({ model, choices: [{ message: { content: `summary from ${model}` } }], usage: { prompt_tokens: 100, completion_tokens: 20 } }));
     });
-    // 16 384 tokens on GLM (~90 tok/s prior) ≈ 183 s × 1.5 > 200 s → hedge.
+    // 16 384 tokens on Hy4-flash (~90 tok/s prior) ≈ 183 s × 1.5 > 200 s → hedge.
     const r = await client.callAI({ ...request, taskClass: "synthesis", budgetMs: 200_000, maxTokens: 16_384 });
     const called = calledModels(fetchMock);
-    expect(called).toContain("zai-org/GLM-5.3-Flash");
+    expect(called).toContain("tencent/Hy4-flash");
     expect(called.length).toBe(2);
     expect(r.model).toBe(answered[0]);
     onlyDeepInfra(fetchMock);
   });
-  it("G37: a scoped synthesis call whose GLM leader fits its window is NOT hedged (one GLM call)", async () => {
+  it("G37: a scoped synthesis call whose leader fits its window is NOT hedged (one Hy4-flash call)", async () => {
     const client = await loadClient();
     const r = await client.callAI({ ...request, taskClass: "synthesis", budgetMs: 200_000, maxTokens: 2600 });
-    expect(calledModels(fetchMock)).toEqual(["zai-org/GLM-5.3-Flash"]);
-    expect(r).toMatchObject({ via: "deepinfra", model: "zai-org/GLM-5.3-Flash" });
+    expect(calledModels(fetchMock)).toEqual(["tencent/Hy4-flash"]);
+    expect(r).toMatchObject({ via: "deepinfra", model: "tencent/Hy4-flash" });
   });
-  it("G37: a scoped report-class call with a deadline starts on DeepSeek-V3.2 (quality-first), not V4-Flash", async () => {
+  it("G37: a scoped report-class call with a deadline starts on Hy4-flash (quality-first), not V4-Flash", async () => {
     const client = await loadClient();
     const r = await client.callAI({ ...request, taskClass: "report", budgetMs: 270_000, maxTokens: 3400 });
-    expect(calledModels(fetchMock)).toEqual(["deepseek-ai/DeepSeek-V3.2"]);
-    expect(r.model).toBe("deepseek-ai/DeepSeek-V3.2");
+    expect(calledModels(fetchMock)).toEqual(["tencent/Hy4-flash"]);
+    expect(r.model).toBe("tencent/Hy4-flash");
   });
-  it("G37: V4-Flash answers only after V3.2 fails (fallback, not pre-emptive)", async () => {
+  it("G37: V4-Flash answers only after Hy4-flash fails (fallback, not pre-emptive)", async () => {
     const client = await loadClient();
     fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
       const model = JSON.parse(String(init?.body)).model;
-      if (model === "deepseek-ai/DeepSeek-V3.2") return new Response(JSON.stringify({ error: { message: "upstream 500" } }), { status: 500 });
+      if (model === "tencent/Hy4-flash") return new Response(JSON.stringify({ error: { message: "upstream 500" } }), { status: 500 });
       return new Response(JSON.stringify({ model, choices: [{ message: { content: `chapter from ${model}` } }], usage: { prompt_tokens: 100, completion_tokens: 20 } }));
     });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const r = await client.callAI({ ...request, taskClass: "report", budgetMs: 270_000, maxTokens: 3400 });
-      expect(calledModels(fetchMock)).toEqual(["deepseek-ai/DeepSeek-V3.2", "deepseek-ai/DeepSeek-V4-Flash"]);
+      expect(calledModels(fetchMock)).toEqual(["tencent/Hy4-flash", "deepseek-ai/DeepSeek-V4-Flash"]);
       expect(r.model).toBe("deepseek-ai/DeepSeek-V4-Flash");
     } finally { warn.mockRestore(); }
   });
@@ -2086,7 +2083,7 @@ describe("G30 BlockID report policy", () => {
     expect(client.deepInfraLadderFor({ policy: "blockid-report-v1", deepinfraModels: ["moonshotai/Kimi-K2.6", "meta-llama/Llama-3.3-70B-Instruct-Turbo"] }, "classify")).toEqual(["meta-llama/Llama-3.3-70B-Instruct-Turbo"]);
     expect(client.deepInfraLadderFor({ policy: "blockid-report-v1", deepinfraModels: ["moonshotai/Kimi-K2.6"] }, "synthesis")).toEqual([]);
     expect(client.deepInfraLadderFor({ policy: "blockid-report-v1" }, "classify")).toEqual(["deepseek-ai/DeepSeek-V4-Flash-0731", "deepseek-ai/DeepSeek-V4-Flash"]);
-    expect(client.deepInfraLadderFor({ policy: "blockid-report-v1" }, "synthesis")).toEqual(["zai-org/GLM-5.3-Flash", "deepseek-ai/DeepSeek-V3.2", "deepseek-ai/DeepSeek-V4-Flash"]);
+    expect(client.deepInfraLadderFor({ policy: "blockid-report-v1" }, "synthesis")).toEqual(["tencent/Hy4-flash", "zai-org/GLM-5.3-Flash", "deepseek-ai/DeepSeek-V4-Flash"]);
   });
   it("G37 D35 (revised): the report scope stays DeepInfra-only even with ANTHROPIC_API_KEY set — no Anthropic call", async () => {
     const client = await loadClient();

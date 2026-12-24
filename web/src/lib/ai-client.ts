@@ -7,9 +7,9 @@ import { trackOriginWork } from "@/lib/ops/origin-activity";
  *
  * CUSTOMER REPORTS (policy `blockid-report-v1`, G30 → G37 D34/D35) never use
  * the chain below: they are DeepInfra-only, on the admitted ladders in
- * REPORT_POLICY_MODELS — cited chapters DeepSeek-V3.2 → Qwen3-235B →
- * V4-Flash (V3.2 held first: planQualityFirst), synthesis GLM-5.3-Flash →
- * V3.2 → V4-Flash, extraction / classify V4-Flash-0731 → V4-Flash, reviewer
+ * REPORT_POLICY_MODELS — cited chapters Hy4-flash → Qwen3-235B →
+ * V4-Flash (Hy4 held first: planQualityFirst), synthesis Hy4-flash →
+ * GLM-5.3-Flash → V4-Flash, extraction / classify V4-Flash-0731 → V4-Flash, reviewer
  * Llama-3.3-70B-Turbo (report-pipeline/report-reviewer.ts). No exception:
  * no Anthropic key, no Claude CLI credential in the paid report path.
  *
@@ -27,9 +27,9 @@ import { trackOriginWork } from "@/lib/ops/origin-activity";
  *                        (G25-B, founder 2026-09-21): with no key on the box
  *                        the tier is absent — filtered out before any call,
  *                        no probe, no log line, no health warning.
- *     2. deepinfra       QUALITY-COST — report class DeepSeek-V3.2 ($0.26/$0.38
- *                        per 1M) → Qwen3-235B → V4-Flash; synthesis GLM-5.3-Flash
- *                        ($0.15/$0.50) → V3.2 → V4-Flash (DEEPINFRA_MODELS_BY_CLASS;
+ *     2. deepinfra       QUALITY-COST — report class Hy4-flash ($0.07/$0.281
+ *                        per 1M) → Qwen3-235B → V4-Flash; synthesis Hy4-flash
+ *                        → GLM-5.3-Flash ($0.15/$0.50) → V4-Flash (DEEPINFRA_MODELS_BY_CLASS;
  *                        speed-aware ordering may move a rung that cannot finish).
  *     3. gemini          QUALITY-COST — gemini-3-flash-preview → 2.5-flash
  *                        (3.1-pro-preview → 2.5-pro for synthesis).
@@ -44,10 +44,10 @@ import { trackOriginWork } from "@/lib/ops/origin-activity";
  *                        no tts / whisper / embed / allam / vision-only).
  *     6. claude-haiku-direct → claude-proxy → ollama   last resort.
  *
- *   classify — short JSON / labels / extraction: cheap-first.
- *     claude-apikey (Haiku 4.5, when valid) → free tiers (groq → cerebras →
- *     sambanova → openrouter → ollama) → gemini-2.5-flash-lite → deepinfra
- *     gpt-oss-120b → claude-oauth → haiku-direct.
+ *   classify — short JSON / labels / extraction: cheapest that answers (G40).
+ *     claude-apikey (Haiku 4.5, when valid) → deepinfra V4-Flash-0731 →
+ *     gemini-2.5-flash-lite → free tiers (groq → cerebras → sambanova →
+ *     openrouter → ollama) → claude-oauth → haiku-direct.
  *
  *   AI_REPORT_PROVIDER_ORDER (comma list, e.g. "deepinfra,gemini,groq") re-orders
  *   the report/synthesis chain without a deploy; a "-name" entry drops a provider.
@@ -986,7 +986,7 @@ export function budgetedTimeoutMs(opts: Pick<AICallOptions, "timeoutMs" | "deadl
 
 /** Throughput ranking for `interactive` calls (fastest usable first); any
  *  configured provider missing here is appended in its class order. */
-export const INTERACTIVE_PROVIDER_ORDER: Provider[] = ["groq", "cerebras", "gemini", "deepinfra", "claude-apikey", "sambanova", "claude-oauth", "openrouter", "ollama"];
+export const INTERACTIVE_PROVIDER_ORDER: Provider[] = ["deepinfra", "groq", "cerebras", "gemini", "claude-apikey", "sambanova", "claude-oauth", "openrouter", "ollama"];
 export const INTERACTIVE_TIMEOUT_MS = Number(process.env.AI_INTERACTIVE_TIMEOUT_MS ?? 30_000);
 
 /** First candidate (in the given order) that is not blocked and has headroom;
@@ -1091,9 +1091,9 @@ function providerConfigured(p: Provider): boolean {
 // report / synthesis — quality first, cheapest that is still report-grade:
 //   claude-apikey → deepinfra → gemini → claude-oauth (fallback only) →
 //   groq → sambanova → cerebras → openrouter → haiku-direct → proxy → ollama
-// classify — cheap first:
-//   claude-apikey (Haiku) → groq → cerebras → sambanova → openrouter → ollama
-//   → gemini (flash-lite) → deepinfra (gpt-oss-120b) → claude-oauth → haiku-direct → proxy
+// classify — cheapest that reliably answers (G40):
+//   claude-apikey (Haiku) → deepinfra (V4-Flash-0731) → gemini (flash-lite) →
+//   groq → cerebras → sambanova → openrouter → ollama → claude-oauth → haiku-direct → proxy
 // ──────────────────────────────────────────────────────────────────────
 const REPORT_PROVIDER_ORDER: readonly Provider[] = [
   "claude-apikey", "deepinfra", "gemini", "claude-oauth",
@@ -1101,8 +1101,8 @@ const REPORT_PROVIDER_ORDER: readonly Provider[] = [
   "claude-haiku-direct", "claude-proxy", "ollama",
 ];
 const CLASSIFY_PROVIDER_ORDER: readonly Provider[] = [
-  "claude-apikey", "groq", "cerebras", "sambanova", "openrouter", "ollama",
-  "gemini", "deepinfra", "claude-oauth", "claude-haiku-direct", "claude-proxy",
+  "claude-apikey", "deepinfra", "gemini", "groq", "cerebras", "sambanova", "openrouter", "ollama",
+  "claude-oauth", "claude-haiku-direct", "claude-proxy",
 ];
 
 /** Parse `AI_REPORT_PROVIDER_ORDER` ("deepinfra, gemini,-claude-oauth"):
@@ -1533,22 +1533,28 @@ async function callSambaNova(opts: AICallOptions, cls: AITaskClass = "classify")
 // Grounding first (the 0.85 KPI is unmet), then balance, then the fast/cheap
 // rung for load. Single-prompt projections are not a measured full-report cost ceiling.
 export const DEEPINFRA_MODELS_BY_CLASS: Record<AITaskClass, string[]> = {
+  // G40 (golden set, 60 cases per model, 2026-12-24): accepted / grounded / p95 / US$ per 60:
+  //   Hy4-flash 0.48–0.60 / 0.81–0.84 / 5.8 s / 0.011 · Qwen3-235B 0.35 / 0.76 / 29 s / 0.015
+  //   V3.2 0.10 / 0.50 / 25 s / 0.018 (dropped) · V4-Flash 0.08 / 0.59 / 2.4 s / 0.007 (speed rung)
   report: [
-    "deepseek-ai/DeepSeek-V3.2",
+    "tencent/Hy4-flash",
     "Qwen/Qwen3-235B-A22B-Instruct-2507",
     "deepseek-ai/DeepSeek-V4-Flash",
   ],
-  // G37 D34 (weekly eval 12/12): GLM-5.3-Flash quality 0.983 / grounding 0.95 /
-  // p95 3.1 s for the CEO synthesis — better and faster than V3.2 (0.828 /
-  // 0.926 / 15 s). Kimi-K2.6 (US$0.75/3.50) is rejected for every scope.
+  // G40 (same run): Hy4-flash accepted 0.98 / grounded 1.0 / US$0.008 per 60;
+  // GLM-5.3-Flash 0.90 / 0.94 / 0.014 stays as the other-family second rung.
+  // Kimi-K2.6 (US$0.75/3.50) is rejected for every scope.
   synthesis: [
+    "tencent/Hy4-flash",
     "zai-org/GLM-5.3-Flash",
-    "deepseek-ai/DeepSeek-V3.2",
     "deepseek-ai/DeepSeek-V4-Flash",
   ],
+  // G40: V4-Flash-0731 quality 1.0 at p95 0.7 s and ~US$0.00001 per call, vs
+  // 4–5 s and a higher price for gpt-oss-120b (kept as the last rung).
   classify: [
+    "deepseek-ai/DeepSeek-V4-Flash-0731",
+    "deepseek-ai/DeepSeek-V4-Flash",
     "openai/gpt-oss-120b",
-    "meta-llama/Llama-3.3-70B-Instruct-Turbo",
   ],
 };
 
@@ -1562,6 +1568,7 @@ export const DEEPINFRA_THINKING_OFF: ReadonlySet<string> = new Set([
   "deepseek-ai/DeepSeek-V4-Flash",
   "deepseek-ai/DeepSeek-V4.1-Flash",
   "deepseek-ai/DeepSeek-V4-Flash-0731",
+  "tencent/Hy4-flash",
 ]);
 
 // Initial scoped candidates preserve the existing deployed model IDs. These are
@@ -2244,7 +2251,10 @@ const PROVIDER_TIER_BASE: Record<Provider, ProviderTier> = {
 export const TIER_ORDER_BY_CLASS: Record<AITaskClass, ProviderTier[]> = {
   report:    ["quality", "quality-cost", "subscription", "free", "paid"],
   synthesis: ["quality", "quality-cost", "subscription", "free", "paid"],
-  classify:  ["quality", "free", "quality-cost", "subscription", "paid"],
+  // G40 (2026-12-24): DeepInfra first. The free tiers refused 70–100 % of the
+  // weekly eval's classify calls (Groq's 1 000/day quota) while a DeepInfra
+  // call costs ~US$0.00001; free stays as the fallback.
+  classify:  ["quality", "quality-cost", "free", "subscription", "paid"],
 };
 
 /** The tier a provider sits in (same for every class — the ORDER of tiers

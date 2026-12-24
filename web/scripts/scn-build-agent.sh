@@ -30,7 +30,6 @@ log(){ echo "$(date -u '+%m-%d %H:%M') scn-build: $1" >> "$LOG"; }
 tg(){ curl -s "https://api.telegram.org/bot$TG_BOT/sendMessage" -d "chat_id=$TG_CHAT" --data-urlencode "text=$1" -d parse_mode=Markdown -d disable_web_page_preview=true >/dev/null 2>&1; }
 
 cd "$REPO" || exit 0
-bash "$WEB_DIR/scripts/refresh-claude-oauth.sh" >/dev/null 2>&1 || true
 tg "🧭 *SCN auto-build started* — implementing up to $MAX features (gated deploy + push)."
 
 PROMPT='You are the BlockID.au autonomous engineer building the SCN "Startup Navigation System" goal. Read the specs at /home/dovanlong/blockid.au/.claude/goals/scn-startup-navigation-system.md and /home/dovanlong/blockid.au/.claude/goals/scn-report-firstprinciples-redesign.md, plus the C-level plan at /home/dovanlong/blockid.au/web/content/reports/ceo-current-plan.json.
