@@ -89,3 +89,10 @@ describe("cohort filter URL codec (shared with the table)", () => {
     expect(parseCohortFilters(qs)).toEqual({ stage: [3], risk: true });
   });
 });
+
+describe("CohortFilters — before hydration", () => {
+  it("server HTML ships the controls disabled, so an early click is never lost", () => {
+    const out = renderToStaticMarkup(<CohortFilters filters={{}} onChange={() => {}} sectors={SECTORS} stages={STAGES} shown={5} total={5} />);
+    expect(out.match(/<fieldset[^>]*\sdisabled=""/g)).toHaveLength(2);
+  });
+});

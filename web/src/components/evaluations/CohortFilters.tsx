@@ -16,6 +16,7 @@
 import * as React from "react";
 import { Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useHydrated } from "@/lib/use-hydrated";
 import { COHORT_DECISION_LABELS, COHORT_DECISIONS, STAGE_NAMES, type CohortDecision } from "@/lib/evaluations/batch-shared";
 import { REVIEW_STATUSES, REVIEW_STATUS_LABELS, activeFilterCount, type CohortFilters as Filters, type Range, type ReviewStatus } from "@/lib/evaluations/cohort-rows";
 
@@ -92,6 +93,7 @@ export function CohortFilters({ filters, onChange, sectors, stages, shown, total
   const count = activeFilterCount(filters);
   const [q, setQ] = React.useState(filters.q ?? "");
   // Derived state (React docs pattern): when the URL-driven value changes, adopt it during render.
+  const hydrated = useHydrated();
   const [prevQ, setPrevQ] = React.useState(filters.q);
   if (filters.q !== prevQ) {
     setPrevQ(filters.q);
@@ -107,7 +109,7 @@ export function CohortFilters({ filters, onChange, sectors, stages, shown, total
 
   return (
     <section aria-label="Filter the cohort" className={cn("rounded-2xl border border-line-subtle bg-surface p-3 text-sm text-primary", className)} data-testid="cohort-filters">
-      <div className="flex flex-wrap items-center gap-2">
+      <fieldset disabled={!hydrated} className="flex min-w-0 flex-wrap items-center gap-2">
         <label className="relative flex min-w-[10rem] flex-1 items-center sm:flex-none">
           <span className="sr-only">Search company or sector</span>
           <Search className="pointer-events-none absolute left-2.5 h-4 w-4 text-muted" aria-hidden="true" />
@@ -167,9 +169,9 @@ export function CohortFilters({ filters, onChange, sectors, stages, shown, total
             ))}
           </select>
         </label>
-      </div>
+      </fieldset>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <fieldset disabled={!hydrated} className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Review status">
           <span className="text-xs font-medium text-secondary">Review</span>
           {REVIEW_STATUSES.map((s: ReviewStatus) => (
@@ -203,7 +205,7 @@ export function CohortFilters({ filters, onChange, sectors, stages, shown, total
             <X className="h-3.5 w-3.5" aria-hidden="true" /> Clear ({count})
           </button>
         ) : null}
-      </div>
+      </fieldset>
     </section>
   );
 }

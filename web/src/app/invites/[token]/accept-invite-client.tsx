@@ -15,13 +15,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-
-const subscribeNever = () => () => {};
-
-/** False in the server HTML, true once React has attached the click handlers. */
-function useHydrated(): boolean {
-  return React.useSyncExternalStore(subscribeNever, () => true, () => false);
-}
+import { useHydrated } from "@/lib/use-hydrated";
 
 interface Props {
   token: string;
