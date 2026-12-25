@@ -2092,6 +2092,12 @@ Plan + số đo: [g40-ops-ai-recovery-2026-12-24.md](g40-ops-ai-recovery-2026-12
 - **Live:** `10474b7cb`, live QA 309/0 (15 bỏ qua). Lưu ý rollback và việc còn mở: plan §4.
 - **G41 (24/12/2026):** sửa đọc số tiền tiếng Việt, số tiền sai kiểu của Hy4-flash và lỗi rơi về bản dự phòng; dẫn chứng tiếng Việt 0,50 → 0,77, KPI 0,85 chưa đạt. Plan §5.
 
+### 12.20 G42 — Số liệu truy cập thật, rà soát toàn bộ, SEO/GA4 (mở 25/12/2026)
+
+Plan: [g42-real-traffic-full-review-2026-12-25.md](g42-real-traffic-full-review-2026-12-25.md).
+- Ghi nhận truy cập và lượt nhập liệu bên thứ nhất, không cookie, tách người thật / bot / nội bộ; dashboard và email chỉ dùng số thật.
+- Rà soát và sửa thanh toán, API/link, AI model, SEO, GA4, UI/UX.
+
 ## 13. Quality gates và định nghĩa ready for sale
 
 Các ngưỡng dưới đây là **đề xuất acceptance để founder review**, chưa phải kết quả đo hiện tại hoặc SLA công bố. Automated evaluator không được là bằng chứng duy nhất cho factual accuracy.
