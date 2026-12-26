@@ -1,5 +1,5 @@
-/** G30 U06: one reviewed homepage message. Historical experiment arms stay historical. */
-export const HOMEPAGE_COPY_VERSION = "g30-investor-v1";
+/** G42: price note added, so the version moved (GA4 `arm`). G30 U06: one reviewed homepage message. Historical experiment arms stay historical. */
+export const HOMEPAGE_COPY_VERSION = "g42-price-note-v1";
 export const HOMEPAGE_SAMPLE_HREF = "/tbr/demo";
 export const HOMEPAGE_HERO = {
   en: {
@@ -16,6 +16,7 @@ export const HOMEPAGE_HERO = {
     ready: { url: "Website ready", idea: "Business description ready", deck: "Document selected" },
     change: "Change input type",
     sample: "View a sample report",
+    price: "You see the price before you pay.",
     outcomes: "Business context · Key risks · Next questions",
     close: "Start with the business you want to understand.",
     closeSub: "Add a website, business documents or a description to begin.",
@@ -34,6 +35,7 @@ export const HOMEPAGE_HERO = {
     ready: { url: "Đã nhận website", idea: "Đã nhận mô tả doanh nghiệp", deck: "Đã chọn tài liệu" },
     change: "Đổi loại dữ liệu",
     sample: "Xem báo cáo mẫu",
+    price: "Bạn thấy giá trước khi thanh toán.",
     outcomes: "Tổng quan doanh nghiệp · Rủi ro chính · Câu hỏi cần làm rõ",
     close: "Bắt đầu với doanh nghiệp bạn muốn hiểu rõ.",
     closeSub: "Thêm website, tài liệu hoặc mô tả doanh nghiệp để bắt đầu.",

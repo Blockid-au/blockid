@@ -248,7 +248,7 @@ describe("homepage v7 — sections in order", () => {
 });
 
 describe("homepage v7 — chrome", () => {
-  it("the seven nav labels are present and the nav CTA is Start a cohort", () => {
+  it("the seven nav labels are present and no dropdown", () => {
     const labels = ["Product", "For Programs", "For Investors", "For Founders", "Methodology", "Startup Index", "Pricing"];
     for (const label of labels) expect(text).toContain(label);
     expect(MENU.map((e) => e.label)).toEqual(labels);

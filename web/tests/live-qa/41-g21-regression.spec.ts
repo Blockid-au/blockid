@@ -181,7 +181,7 @@ test.describe("G21 regression — anonymous", () => {
         // The nav CTA renders only after auth hydration (SSR shows a skeleton) — wait for it.
         await page.getByTestId("nav-v2-auth-skeleton").waitFor({ state: "detached", timeout: 15_000 }).catch(() => {});
         const hero = await page.locator(`main a[href="${START_COHORT_HREF}"]`).count();
-        const nav = await page.locator(`header a[href="${START_COHORT_HREF}"]`).count();
+        const nav = await page.locator(`header a[data-cta-id="nav_analyse"][href="/analyze"]`).count();
         const pilotCards = await page.getByTestId("pilot-offer-card").count();
         seen[path] = { hero, nav, pilotCards };
         if (path === "/") {

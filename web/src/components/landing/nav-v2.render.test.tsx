@@ -49,14 +49,12 @@ describe("NavV2 — one header, one light skin (G26)", () => {
     }
   });
 
-  it("signed out: Sign in + the Start a cohort CTA (G25); signed in: My workspace + the shared user-menu rows for the persona", () => {
+  it("signed out: Sign in + the Analyse a business CTA (G42); signed in: My workspace + the shared user-menu rows for the persona", () => {
     auth.user = null;
     const out = renderToStaticMarkup(<NavV2 />);
     expect(out).toContain('href="/auth/login"');
-    expect(out).toMatch(
-      /<a[^>]*data-cta-id="start_cohort"[^>]*href="\/signup\?segment=evaluator&amp;plan=accelerator_starter&amp;trial=1&amp;interval=annual"|<a[^>]*href="\/signup\?segment=evaluator&amp;plan=accelerator_starter&amp;trial=1&amp;interval=annual"[^>]*data-cta-id="start_cohort"/,
-    );
-    expect(out).toContain("Start a cohort");
+    expect(out).toMatch(/<a(?=[^>]*data-cta-id="nav_analyse")(?=[^>]*href="\/analyze")[^>]*>Analyse a business/);
+    expect(out).not.toContain("Start a cohort");
     expect(out).not.toMatch(/pilot/i);
     expect(out).not.toContain("Score a startup");
     expect(out).not.toContain("Do you need money?");

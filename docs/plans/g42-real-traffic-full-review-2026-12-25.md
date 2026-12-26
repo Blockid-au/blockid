@@ -68,3 +68,10 @@ Mục tiêu: biết ai vào, ai quay lại, đã làm gì, đã nhập gì.
 - **Đợt 4 LIVE `1b877397c`** 04:01 UTC, 10/10 gate, qa:live 309/0/15: banner cookie desktop 190 → 114 px và `scroll-padding-bottom` khi banner mở; test `/funding` bấm như người thật; `/sample-business-report` 308 → `/tbr/demo` (hai trang mẫu của cùng một báo cáo); hoàn tiền một phần được trừ khỏi doanh thu ở `/admin/traffic` và `/admin/customers` (hiện chưa có dòng hoàn tiền nào).
 - **`/tbr/demo` giữ nguyên độ dài:** đó là báo cáo thật mà khách nhận.
 - **Còn mở, cần thiết kế riêng: quyền cố vấn (mentor).** UI gọi `/api/mentor/grants*` (không tồn tại); route và loader đọc các cột không có trong `mentor_access_grants` (`status`, `mentor_user_id`, `subject_user_id`, `requested_tier`). Bảng có 0 dòng nên chưa ai bị ảnh hưởng; không mời reseller dùng tính năng này trước khi sửa.
+
+### Quyết định founder 26/12/2026
+
+- **Không gửi gì cho khách:** e-mail báo Privacy v2.7 KHÔNG gửi. Vì vậy `G42_IDENTITY_CAPTURE` giữ tắt, 0490 không áp dụng; mốc 17/01/2027 không còn hiệu lực cho tới khi có quyết định mới.
+- **Làm đề xuất 1 và 2:** nút đầu trang "Analyse a business" → `/analyze` (CTA id `nav_analyse`; "Start a cohort" chỉ còn ở trang programs); dòng "You see the price before you pay." cạnh ô nhập (EN + VI); `arm` GA4 = `g42-price-note-v1`.
+- **GA4:** Admin API đã bật, đọc được. Tạo dimension bị `permission_denied`: service account chỉ có Viewer; cần Editor trên property 538350801 (chỉ admin GA4 làm được).
+- **Không mua thử A$9.99.**

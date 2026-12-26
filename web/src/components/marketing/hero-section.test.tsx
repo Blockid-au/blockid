@@ -20,7 +20,7 @@ describe("homepage hero", () => {
     const copy = HOMEPAGE_HERO[locale];
     const html = renderToStaticMarkup(<HeroSection locale={locale} />);
     expect(html.match(/<h1\b/g)).toHaveLength(1);
-    for (const value of [copy.title, copy.sub, copy.label, copy.submit, copy.upload]) expect(html).toContain(value);
+    for (const value of [copy.title, copy.sub, copy.label, copy.submit, copy.upload, copy.price]) expect(html).toContain(value);
     expect(html).toContain(`data-hero-arm="${HOMEPAGE_COPY_VERSION}"`);
     expect(html).toContain(`placeholder="${copy.placeholder}"`);
     expect(html).toContain('type="file"');

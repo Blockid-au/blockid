@@ -42,9 +42,12 @@ export function HeroSection({ locale = "en" }: { locale?: "en" | "vi" }) {
       visual={
         <div data-testid="hero-search" id="score" className="space-y-4">
           <SmartIntake onSubmit={handleSmartSubmit} placeholder={copy.placeholder} copy={copy} />
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <p data-testid="hero-price-note" className="px-2 text-sm text-secondary">{copy.price}</p>
           <a href={HOMEPAGE_SAMPLE_HREF} data-cta-id="hero_sample_report" className="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-semibold text-action hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action">
             {copy.sample}<span aria-hidden>→</span>
           </a>
+          </div>
         </div>
       }
       footnote={<span data-testid="hero-trust-line">{copy.outcomes}</span>}

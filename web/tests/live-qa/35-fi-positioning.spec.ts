@@ -6,7 +6,7 @@
  *     messages → why-not-chatgpt → built-for → trust → cta, and no "A$"
  *     figure or agent count anywhere in <main> (G17 D3 + G21 § 0);
  *   • the top nav carries exactly the seven G21 items in order and the
- *     primary nav CTA is Start a cohort;
+ *     primary nav CTA is Analyse a business;
  *   • the TrustBand (operating entity · ACN/ABN · methodology version) is on
  *     `/`, `/product`, `/pricing`, `/methodology`, `/solutions/accelerator`,
  *     `/solutions/investor` and `/solutions/founder`, and names the
@@ -71,7 +71,7 @@ test.describe("G21 P0 — home positioning", () => {
     await expect(intake.locator('[data-cta-id="hero_sample_report"]')).toHaveAttribute("href", "/tbr/demo");
   });
 
-  test("top nav = the seven G21 items in order; primary nav CTA is Start a cohort (signed out)", async ({ browser, qa }) => {
+  test("top nav = the seven G21 items in order; primary nav CTA is Analyse a business (signed out)", async ({ browser, qa }) => {
     const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await ctx.newPage();
     await page.goto(`${qa.baseURL}/`, { waitUntil: "domcontentloaded" });
@@ -80,7 +80,7 @@ test.describe("G21 P0 — home positioning", () => {
     for (const item of NAV) expect(labels, `nav item ${item}`).toContain(item);
     const order = NAV.map((n) => labels.indexOf(n));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    await expect(header.locator(`a[href="${START_COHORT_HREF}"]`).first()).toContainText("Start a cohort");
+    await expect(header.locator('a[data-cta-id="nav_analyse"][href="/analyze"]').first()).toContainText("Analyse a business");
     expect(labels.join(" ")).not.toMatch(/pilot/i);
     await ctx.close();
   });
