@@ -7,6 +7,7 @@ import { ADMIN_EMAIL, getCurrentUser } from "@/lib/auth";
 import { isAdmin } from "@/lib/reseller/require-admin";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { loadSubmissionsReport, resolvePeriod, type SubmissionsClient } from "@/lib/admin/submissions-report";
+import { AUDIT_REFUSED, recordContentView } from "@/lib/admin/content-audit";
 import { submissionsCsv, submissionsCsvFilename } from "@/lib/admin/submissions-report-render";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +25,13 @@ export async function GET(req: Request) {
     includeInternal: url.searchParams.get("internal") === "1",
     adminEmail: ADMIN_EMAIL,
   });
+  const recorded = await recordContentView({
+    adminId: user.id,
+    resourceType: "submissions",
+    resourceId: `${period.from}/${period.to}`,
+    detail: { rows: report.rows.length, via: "csv" },
+  });
+  if (!recorded) return NextResponse.json({ error: AUDIT_REFUSED }, { status: 503, headers: { "Cache-Control": "no-store" } });
   return new NextResponse(submissionsCsv(report), {
     status: 200,
     headers: {

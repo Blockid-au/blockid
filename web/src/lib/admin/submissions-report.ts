@@ -29,7 +29,7 @@
 // Pure builder (`buildSubmissionsReport`) + one loader (`loadSubmissionsReport`)
 // that never throws: a table it cannot read becomes a warning.
 
-import { isExcludedAccountEmail } from "@/lib/traction/snapshot";
+import { flagForEmail, type IdentityFlag } from "@/lib/admin/identity";
 import { sydneyDateKey } from "@/lib/time/au-business-days";
 import { sydneyInstant } from "@/lib/verified-review/sla";
 import { PAYG_SKUS, isPaygSkuId } from "@/lib/pricing/v5-payg";
@@ -41,7 +41,7 @@ export type SubmissionBilling = "free" | "paid" | "account" | "unpaid";
 export type SubmissionStatus = "done" | "partial" | "failed" | "refunded" | "abandoned" | "in_progress" | "preview";
 export type SubmissionSource = "analysis" | "guest_order" | "report_order" | "assembled_report" | "funding_report";
 export type AiCostBasis = "pipeline" | "ai_runs" | "ai_runs_shared" | "unknown";
-export type SubmissionFlag = "qa" | "internal" | null;
+export type SubmissionFlag = IdentityFlag;
 
 export const SUBMISSION_KINDS: readonly SubmissionKind[] = ["valuation", "business_report", "funding_report"];
 export const SUBMISSION_STATUSES: readonly SubmissionStatus[] = ["done", "partial", "failed", "refunded", "abandoned", "in_progress", "preview"];
@@ -226,14 +226,8 @@ export function cleanTitle(raw: string | null | undefined, max = 90): string | n
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 }
 
-/** QA / erased accounts → "qa"; any @blockid.au (team, admin) → "internal". */
-export function flagForEmail(email: string | null | undefined, adminEmail?: string | null): SubmissionFlag {
-  if (typeof email !== "string" || !email.trim()) return null;
-  const e = email.trim().toLowerCase();
-  if (/^qa-/i.test(e) || isExcludedAccountEmail(e)) return "qa";
-  if (/@blockid\.au$/i.test(e) || (adminEmail && e === adminEmail.trim().toLowerCase())) return "internal";
-  return null;
-}
+// The identity rule lives in ./identity (G42-B) — re-exported for the callers here.
+export { flagForEmail };
 
 function num(v: unknown): number | null {
   if (typeof v === "number" && Number.isFinite(v)) return v;
@@ -918,8 +912,10 @@ export interface SubmissionsClient {
   from: (table: string) => SubmissionsQuery;
 }
 
-export const SOURCE_LIMIT = 2000;
-export const AI_RUNS_LIMIT = 20_000;
+// PostgREST answers at most 1000 rows (PGRST_DB_MAX_ROWS) whatever limit is
+// asked for, so a higher number here only hid the "read capped" warnings.
+export const SOURCE_LIMIT = 1000;
+export const AI_RUNS_LIMIT = 1000;
 
 export const ANALYSES_COLUMNS = [
   "id",
