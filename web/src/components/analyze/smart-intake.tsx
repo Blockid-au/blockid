@@ -10,6 +10,8 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { useEarlyInput } from "@/lib/use-early-input";
+import { useHydrated } from "@/lib/use-hydrated";
 import { AnimatedSearchFrame } from "@/components/ui/animated-search-frame";
 import {
   FileText,
@@ -214,7 +216,14 @@ export function SmartIntake({
     React.useState<IntakeVariant | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
   const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inputRef = React.useRef<HTMLTextAreaElement>(null);
+  const hydrated = useHydrated();
+  const inputRef = useEarlyInput<HTMLTextAreaElement>(text, setText);
+  const fileRef = React.useRef<HTMLInputElement>(null);
+  // A file picked before hydration: its change event had no listener yet.
+  React.useLayoutEffect(() => {
+    const picked = fileRef.current?.files?.[0];
+    if (picked) setFile(picked);
+  }, []);
   // The button was pressed with nothing usable in the box (G42-E).
   const [nudged, setNudged] = React.useState(false);
   // Multi-line once the description wraps — the pill becomes a rounded box.
@@ -229,7 +238,7 @@ export function SmartIntake({
     el.style.height = `${next}px`;
     // DOM measurement: the pill shape follows the measured height.
     setMultiline(next > 48);
-  }, [text]);
+  }, [text, inputRef]);
 
   // Back-to-edit: the description field takes focus, caret at the end.
   React.useEffect(() => {
@@ -417,6 +426,7 @@ export function SmartIntake({
               />
               <input
                 id="smart-intake-file"
+                ref={fileRef}
                 type="file"
                 accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.webp"
                 className="sr-only"
@@ -448,11 +458,11 @@ export function SmartIntake({
               // Empty is aria-disabled, not disabled: a grey, dead button was the
               // first thing a visitor met. A tap now focuses the box and points
               // at the line that says what to enter (G42-E).
-              disabled={busy}
+              disabled={!hydrated || busy}
               aria-disabled={empty || busy || undefined}
               className={cn(
                 "inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors sm:w-auto sm:max-w-[15rem]",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy focus-visible:ring-offset-2",
+                "disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy focus-visible:ring-offset-2",
                 busy
                   ? "cursor-not-allowed bg-surface-sunken text-tertiary"
                   : "bg-action text-on-action hover:bg-action-hover",

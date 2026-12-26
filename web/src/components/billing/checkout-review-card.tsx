@@ -13,6 +13,7 @@
 // `checkout_review_viewed` fires once on mount (anonymous allowed, with a
 // per-tab session id) so /admin/funnel can report review → pay.
 
+import { useHydrated } from "@/lib/use-hydrated";
 import * as React from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, Lock, ShieldCheck } from "lucide-react";
@@ -74,6 +75,7 @@ const ROW_LABEL = "text-xs font-semibold uppercase tracking-wide text-tertiary";
 
 export function CheckoutReviewCard({ order, strings, userId, signedOutHref, backHref, backLabel, contactHref, sellerLine }: CheckoutReviewCardProps) {
   const [busy, setBusy] = React.useState(false);
+  const hydrated = useHydrated();
   const [error, setError] = React.useState<string | null>(null);
   const [fallbackHref, setFallbackHref] = React.useState<string | null>(null);
   const postedRef = React.useRef(false);
@@ -249,7 +251,7 @@ export function CheckoutReviewCard({ order, strings, userId, signedOutHref, back
           <button
             type="button"
             onClick={() => void onPay()}
-            disabled={busy}
+            disabled={!hydrated || busy}
             data-testid="checkout-review-pay"
             data-post-path={order.postPath}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-action px-6 py-2.5 text-sm font-semibold text-on-action shadow-sm transition-colors hover:bg-action-hover disabled:cursor-wait disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2"

@@ -11,6 +11,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEarlyInput } from "@/lib/use-early-input";
 import {
   CardElement,
   Elements,
@@ -201,6 +202,16 @@ function InnerForm(props: SignupFormProps) {
   const [promoError, setPromoError] = React.useState<string | null>(null);
   const [promoValidating, setPromoValidating] = React.useState(false);
 
+  // This form is server-rendered: keep what was entered before it hydrated.
+  const emailRef = useEarlyInput<HTMLInputElement>(email, setEmail);
+  const passwordRef = useEarlyInput<HTMLInputElement>(password, setPassword);
+  const nameRef = useEarlyInput<HTMLInputElement>(displayName, setDisplayName);
+  const accountTypeRef = useEarlyInput<HTMLSelectElement>(accountType, setAccountType);
+  const planRef = useEarlyInput<HTMLSelectElement>(planId, setPlanId);
+  const promoRef = useEarlyInput<HTMLInputElement>(promoCode, setPromoCode);
+  const termsRef = useEarlyInput<HTMLInputElement, boolean>(terms, setTerms);
+  const marketingRef = useEarlyInput<HTMLInputElement, boolean>(marketingConsent, setMarketingConsent);
+
   // Release QA-1 #6: Stripe's Link button frame
   // (`elements-inner-link-button-for-card…`, name="cardButton…") is injected
   // without a `title`, which WCAG 2.4.1 / pa11y H64.1 flags on the
@@ -389,6 +400,7 @@ function InnerForm(props: SignupFormProps) {
         {fieldLabel("Email")}
         <input
           type="email"
+          ref={emailRef}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
@@ -400,6 +412,7 @@ function InnerForm(props: SignupFormProps) {
         {fieldLabel("Password (min 8 characters)")}
         <input
           type="password"
+          ref={passwordRef}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
@@ -412,6 +425,7 @@ function InnerForm(props: SignupFormProps) {
         {fieldLabel("Display name (optional)")}
         <input
           type="text"
+          ref={nameRef}
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
           autoComplete="name"
@@ -425,6 +439,7 @@ function InnerForm(props: SignupFormProps) {
         <label>
           {fieldLabel(isEvaluator ? EVALUATOR_TRIAL_COPY.account_type_label : "Account type")}
           <select
+            ref={accountTypeRef}
             value={accountType}
             onChange={(e) => setAccountType(e.target.value)}
             className={inputClass}
@@ -438,6 +453,7 @@ function InnerForm(props: SignupFormProps) {
         <label>
           {fieldLabel("Plan")}
           <select
+            ref={planRef}
             value={planId}
             onChange={(e) => setPlanId(e.target.value)}
             className={inputClass}
@@ -458,6 +474,7 @@ function InnerForm(props: SignupFormProps) {
         {fieldLabel("Promotion code (optional)")}
         <input
           type="text"
+          ref={promoRef}
           value={promoCode}
           onChange={(e) => {
             setPromoCode(e.target.value);
@@ -534,6 +551,7 @@ function InnerForm(props: SignupFormProps) {
       <label className="flex items-start gap-2.5 text-xs text-muted mb-4">
         <input
           type="checkbox"
+          ref={termsRef}
           checked={terms}
           onChange={(e) => setTerms(e.target.checked)}
           required
@@ -552,6 +570,7 @@ function InnerForm(props: SignupFormProps) {
       <label className="flex items-start gap-2.5 text-xs text-muted mb-4">
         <input
           type="checkbox"
+          ref={marketingRef}
           checked={marketingConsent}
           onChange={(e) => setMarketingConsent(e.target.checked)}
           className="mt-0.5 shrink-0"
@@ -573,7 +592,7 @@ function InnerForm(props: SignupFormProps) {
         type="submit"
         disabled={submitting || !stripe}
         className={[
-          "w-full font-semibold px-4 py-3 rounded-xl border-0 text-[15px] transition-colors",
+          "w-full font-semibold px-4 py-3 rounded-xl border-0 text-[15px] transition-colors disabled:opacity-60",
           submitting
             ? "bg-surface-hover text-muted cursor-wait"
             : "bg-action text-on-action hover:bg-action-hover cursor-pointer",

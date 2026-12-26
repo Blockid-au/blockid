@@ -22,6 +22,8 @@
  * Stripe session. Flag OFF keeps today's direct A$3 flow byte-for-byte.
  */
 
+import { useEarlyInput } from "@/lib/use-early-input";
+import { useHydrated } from "@/lib/use-hydrated";
 import * as React from "react";
 import { ArrowRight, Loader2, Upload, Link as LinkIcon, PenLine } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -139,7 +141,15 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
   const [description, setDescription] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const hydrated = useHydrated();
+  const emailRef = useEarlyInput<HTMLInputElement>(email, setEmail);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  // A deck picked before hydration had no listener: replay it through onFilePick.
+  React.useEffect(() => {
+    const el = fileInputRef.current;
+    if (el?.files?.length) el.dispatchEvent(new Event("change", { bubbles: true }));
+  }, []);
 
   const onFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0] ?? null;
@@ -279,13 +289,14 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
               type="button"
               role="tab"
               aria-selected={mode === m}
+              disabled={!hydrated}
               data-testid={`one-click-mode-${m}-${ns}`}
               onClick={() => {
                 setMode(m);
                 setErrorMsg(null);
               }}
               className={
-                "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 " +
+                "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-medium transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 " +
                 (mode === m
                   ? "bg-white text-ink-900 shadow-sm"
                   : "text-ink-600 hover:text-ink-800")
@@ -386,6 +397,7 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
           type="email"
           autoComplete="email"
           placeholder="founder@yourstartup.com.au"
+          ref={emailRef}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
@@ -405,7 +417,7 @@ export function OneClickForm({ variant = "hero", payg }: OneClickFormProps) {
         type="submit"
         variant="primary"
         size="lg"
-        disabled={submitting}
+        disabled={!hydrated || submitting}
         // Navy palette (G37 UI review): the site's action colour, not the legacy brand blue.
         className="w-full bg-action text-on-action hover:bg-action-hover"
       >

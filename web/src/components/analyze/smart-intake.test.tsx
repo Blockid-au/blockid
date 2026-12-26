@@ -5,6 +5,8 @@
 // fires. Interactive behaviour (drag/drop, debounced fetch) is exercised
 // via Playwright E2E in web/tests/e2e/analyze/ per the plan.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SMART_INTAKE_MAX_ROWS, autoGrowHeight, classifyInput, SmartIntake, smartIntakeSeed } from "./smart-intake";
@@ -181,13 +183,14 @@ describe("SmartIntake busy (AF10)", () => {
     const submitBusy = busy.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? "";
     expect(submitBusy).toContain("disabled");
     expect(submitBusy).toMatch(/ disabled=""/);
-    // G42-E: idle and empty is announced as disabled but stays pressable, so a
-    // tap can focus the box, and it looks like the page's primary action.
+    // G42-E: idle and empty is announced as disabled, looks like the page's
+    // primary action, and — once hydrated; server HTML is disabled — a press
+    // focuses the box (`disabled` must not include the empty state).
     expect(submitIdle).toContain('aria-disabled="true"');
-    expect(submitIdle).not.toMatch(/ disabled=""/);
+    expect(readFileSync(join(__dirname, "smart-intake.tsx"), "utf8")).toContain("disabled={!hydrated || busy}");
     expect(submitIdle).toContain("bg-action ");
     const filled = renderToStaticMarkup(<SmartIntake initialValue={{ text: "https://example.com.au", file: null }} />);
-    expect(filled.match(/<button[^>]*type="submit"[^>]*>/)?.[0]).not.toContain("disabled=");
+    expect(filled.match(/<button[^>]*type="submit"[^>]*>/)?.[0]).not.toContain("aria-disabled");
   });
 });
 

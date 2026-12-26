@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { trackEvent } from "@/lib/analytics";
+import { useEarlyInput } from "@/lib/use-early-input";
+import { useHydrated } from "@/lib/use-hydrated";
 import { HOMEPAGE_HERO } from "@/lib/marketing/homepage-hero";
 import { broadcastAuthEvent } from "@/components/auth/auth-sync-logic";
 import { withClaimedParam } from "@/lib/analyses/summary";
@@ -80,6 +82,7 @@ export async function fetchGoogleFollowUpNonce(): Promise<string | null> {
 }
 
 function FollowUpBox({ value, onChange }: { value: FollowUpState; onChange: (v: FollowUpState) => void }) {
+  const consentRef = useEarlyInput<HTMLInputElement, boolean>(value.consent, (consent) => onChange({ ...value, consent }));
   return (
     <div className="rounded-lg border border-surface-200 bg-surface-50 px-3 py-2.5 mb-4" data-testid="signin-follow-up">
       <label className="block">
@@ -87,6 +90,7 @@ function FollowUpBox({ value, onChange }: { value: FollowUpState; onChange: (v: 
         <span className="flex items-start gap-2">
           <input
             id="signin-follow-up"
+            ref={consentRef}
             type="checkbox"
             checked={value.consent}
             onChange={(e) => onChange({ ...value, consent: e.target.checked })}
@@ -689,6 +693,11 @@ function EmailPasswordForm({
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const hydrated = useHydrated();
+  const emailRef = useEarlyInput<HTMLInputElement>(email, setEmail);
+  const passwordRef = useEarlyInput<HTMLInputElement>(password, setPassword);
+  const nameRef = useEarlyInput<HTMLInputElement>(displayName, setDisplayName);
+  const marketingRef = useEarlyInput<HTMLInputElement, boolean>(marketingConsent, setMarketingConsent);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -761,8 +770,9 @@ function EmailPasswordForm({
       <div className="flex rounded-lg border border-surface-200 p-0.5 bg-surface-50">
         <button
           type="button"
+          disabled={!hydrated}
           onClick={() => setMode("login")}
-          className={`flex-1 min-h-11 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer ${
+          className={`flex-1 min-h-11 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer disabled:opacity-60 ${
             mode === "login" ? "bg-white text-ink-800 shadow-sm" : "text-ink-500 hover:text-ink-700"
           }`}
         >
@@ -770,8 +780,9 @@ function EmailPasswordForm({
         </button>
         <button
           type="button"
+          disabled={!hydrated}
           onClick={() => setMode("register")}
-          className={`flex-1 min-h-11 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer ${
+          className={`flex-1 min-h-11 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer disabled:opacity-60 ${
             mode === "register" ? "bg-white text-ink-800 shadow-sm" : "text-ink-500 hover:text-ink-700"
           }`}
         >
@@ -788,6 +799,7 @@ function EmailPasswordForm({
           <input
             type="text"
             name="displayName"
+            ref={nameRef}
             autoComplete="name"
             placeholder="e.g. Sam Founder"
             value={displayName}
@@ -802,6 +814,7 @@ function EmailPasswordForm({
         <input
           type="email"
           name="email"
+          ref={emailRef}
           autoComplete="email"
           required
           placeholder="founder@startup.au"
@@ -818,6 +831,7 @@ function EmailPasswordForm({
         <input
           type="password"
           name="password"
+          ref={passwordRef}
           autoComplete={mode === "register" ? "new-password" : "current-password"}
           required
           minLength={mode === "register" ? 8 : 1}
@@ -833,6 +847,7 @@ function EmailPasswordForm({
           <input
             type="checkbox"
             name="marketingConsent"
+            ref={marketingRef}
             checked={marketingConsent}
             onChange={(e) => setMarketingConsent(e.target.checked)}
             className="mt-0.5 shrink-0"
@@ -851,7 +866,8 @@ function EmailPasswordForm({
 
       <button
         type="submit"
-        disabled={state === "loading"}
+        // Not before hydration: a native submit would put the password in the URL.
+        disabled={!hydrated || state === "loading"}
         className="w-full rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
       >
         {state === "loading" ? (
@@ -889,6 +905,7 @@ export function LoginForm() {
   // `?google_error=` — the server-side Google redirect flow sends the browser
   // back here with a short code when Google (or our callback) refused.
   const googleError = sanitizeGoogleErrorCode(searchParams.get("google_error"));
+  const hydrated = useHydrated();
   const [authMethod, setAuthMethod] = useState<"password" | "magic">("password");
   // G37 D36 — unticked by default; `?interest=` only pre-selects the
   // interest (default "demo"), never the box.
@@ -945,8 +962,9 @@ export function LoginForm() {
       <div className="flex rounded-lg border border-surface-200 p-0.5 bg-surface-50 mb-4">
         <button
           type="button"
+          disabled={!hydrated}
           onClick={() => setAuthMethod("password")}
-          className={`flex-1 min-h-11 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer ${
+          className={`flex-1 min-h-11 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer disabled:opacity-60 ${
             authMethod === "password" ? "bg-white text-ink-800 shadow-sm" : "text-ink-500 hover:text-ink-700"
           }`}
         >
@@ -954,8 +972,9 @@ export function LoginForm() {
         </button>
         <button
           type="button"
+          disabled={!hydrated}
           onClick={() => setAuthMethod("magic")}
-          className={`flex-1 min-h-11 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer ${
+          className={`flex-1 min-h-11 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer disabled:opacity-60 ${
             authMethod === "magic" ? "bg-white text-ink-800 shadow-sm" : "text-ink-500 hover:text-ink-700"
           }`}
         >

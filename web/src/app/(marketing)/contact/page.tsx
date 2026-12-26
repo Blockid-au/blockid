@@ -35,7 +35,7 @@ export default function ContactPage() {
         <div className="grid gap-10 md:grid-cols-5">
           {/* Left: the form. useSearchParams() needs a Suspense boundary on the App Router. */}
           <div className="md:col-span-3">
-            <React.Suspense fallback={null}>
+            <React.Suspense fallback={<div aria-hidden className="h-[46rem] animate-pulse rounded-xl bg-surface-hover" />}>
               <ContactForm />
             </React.Suspense>
           </div>
