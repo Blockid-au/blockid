@@ -31,10 +31,15 @@ import { extendTimedGrant, invalidateTimedGrants } from "@/lib/entitlements/time
 import { STARTUP_PACKAGE_RADAR_DAYS } from "@/lib/plans-v2";
 import { onInvoicePaid } from "@/lib/analytics/fi-events";
 import { decideSubscriptionDeleted } from "@/lib/stripe/subscription-deleted";
+import { insertRevenueEvent, type RevenueEventInput } from "@/lib/stripe/revenue-events";
+import { recordGuestSale } from "@/lib/guest-analysis/guest-revenue";
 
 // POST /api/stripe/webhook
 // Stripe sends webhook events here. Verifies the signature, then processes
 // checkout, subscription, trial and invoice events into our DB.
+
+/** fulfilPaygReportCheckout outcomes where the buyer paid but no PAID order exists yet. */
+const RETRYABLE_PAYG_REASONS = new Set(["lookup_failed", "paid_flip_failed", "reconcile_insert_failed"]);
 
 export async function POST(request: Request) {
   if (!isStripeConfigured() || !isSupabaseConfigured()) {
@@ -72,7 +77,8 @@ export async function POST(request: Request) {
     try {
       const result = await fulfillCreditCheckout((event.data.object as Stripe.Checkout.Session).id);
       return NextResponse.json({ received: true, fulfillment: result.outcome });
-    } catch {
+    } catch (err) {
+      console.error("[blockid:stripe] credit fulfilment failed — asking Stripe to retry", { event_id: event.id, err: err instanceof Error ? err.message : String(err) });
       return NextResponse.json({ error: "credit_fulfillment_retry_required" }, { status: 503 });
     }
   }
@@ -94,13 +100,19 @@ export async function POST(request: Request) {
         return NextResponse.json({ received: true, fulfillment: receipt.outcome });
       }
       legacyPurchaseProof = preflight.proof;
-    } catch {
+    } catch (err) {
+      console.error("[blockid:stripe] credit purchase preflight failed — asking Stripe to retry", { event_id: event.id, err: err instanceof Error ? err.message : String(err) });
       return NextResponse.json({ error: "credit_purchase_verification_retry_required" }, { status: 503 });
     }
   }
 
   // Idempotency: insert into stripe_webhook_events. Duplicate delivery → 200.
   const claim = await claimWebhookEvent(event);
+  if (claim.inProgress) {
+    // Claimed but never marked processed: still running, or its process died.
+    // A 200 would end Stripe's retries, so ask for another one (G42).
+    return NextResponse.json({ error: "event_in_progress", retry: true }, { status: 503 });
+  }
   if (claim.duplicate) {
     console.info(`[blockid:stripe] Skipping duplicate event ${event.id}`);
     return NextResponse.json({ received: true, duplicate: true });
@@ -169,6 +181,7 @@ export async function POST(request: Request) {
         } catch (err) {
           console.warn("[blockid:stripe] report_order refund bookkeeping failed", err instanceof Error ? err.message : String(err));
         }
+        await closeRefundedGuestOrder(event.data.object as Stripe.Charge);
         break;
       }
       case "charge.dispute.created": {
@@ -225,6 +238,32 @@ export async function POST(request: Request) {
   // -------------------------------------------------------------------------
   // Handlers
   // -------------------------------------------------------------------------
+
+  /**
+   * G42: grantCredits has no idempotency key, and an event can now run again
+   * after its first process died. The ledger row says whether it got this far.
+   */
+  async function creditsAlreadyGranted(userId: string, key: "session_id" | "stripe_event_id", value: string): Promise<boolean> {
+    const { data, error } = await supabase.from("credit_transactions").select("id").eq("user_id", userId).eq(`metadata->>${key}`, value).limit(1);
+    if (error) throw new RetryableWebhookError(`credit ledger look-up failed: ${error.message}`);
+    return Array.isArray(data) && data.length > 0;
+  }
+
+  /**
+   * G42: a guest payment refunded by hand in Stripe. Close an order that has
+   * no report yet, so the sweeps neither re-run nor refund it again. A
+   * delivered order keeps its status: the report stays readable. Best-effort.
+   */
+  async function closeRefundedGuestOrder(charge: Stripe.Charge): Promise<void> {
+    const intent = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
+    if (!charge.refunded || !intent) return;
+    const { error } = await supabase
+      .from("guest_analyses")
+      .update({ status: "refunded" })
+      .eq("stripe_payment_intent", intent)
+      .in("status", ["paid", "analyzing", "failed"]);
+    if (error) console.warn("[blockid:stripe] guest order refund bookkeeping failed", error.message);
+  }
 
   /**
    * QA-3 P1-13 (2026-09-12). `change-plan` stamps `cancel_subscription_id`
@@ -385,7 +424,7 @@ export async function POST(request: Request) {
     if (session.metadata?.type === "credit_purchase") {
       const creditUserId = session.metadata.blockid_user_id;
       const creditAmount = parseInt(session.metadata.blockid_credits ?? "0", 10);
-      if (creditUserId && creditAmount > 0) {
+      if (creditUserId && creditAmount > 0 && !(await creditsAlreadyGranted(creditUserId, "session_id", session.id))) {
         const grantResult = await grantCredits(
           creditUserId,
           creditAmount,
@@ -425,6 +464,10 @@ export async function POST(request: Request) {
             kind: "credit_pack",
             detail: { credits: creditAmount, session_id: session.id },
           });
+        } else {
+          // Nothing was granted (the balance write is the first write) and the
+          // buyer has paid: have Stripe deliver this event again (G42).
+          throw new RetryableWebhookError("credit pack grant failed");
         }
       }
       return;
@@ -527,7 +570,7 @@ export async function POST(request: Request) {
       .eq("id", userId);
 
     if (updateErr) {
-      throw new Error(`user plan update failed: ${updateErr.message}`);
+      throw new RetryableWebhookError(`user plan update failed: ${updateErr.message}`);
     }
 
     console.info(
@@ -620,7 +663,7 @@ export async function POST(request: Request) {
 
     // Grant credits (legacy PLAN_CREDITS map — v2 will migrate to plans.usage_limits).
     const planCredits = PLAN_CREDITS[planId];
-    if (planCredits && userId) {
+    if (planCredits && userId && !(await creditsAlreadyGranted(userId, "stripe_event_id", e.id))) {
       const grantResult = await grantCredits(
         userId,
         planCredits.amount,
@@ -631,6 +674,13 @@ export async function POST(request: Request) {
         console.info(
           `[blockid:stripe] granted ${planCredits.amount} credits to user ${userId} for plan "${planId}"`,
         );
+      } else {
+        // The plan is already live, so re-running the event is not the fix.
+        console.error("[blockid:stripe] plan credit grant failed", { userId, planId, sessionId: session.id });
+        const { sendOpsAlert } = await import("@/lib/ops-alert");
+        await Promise.resolve(
+          sendOpsAlert(`🚨 [P1] Paid plan without its credits\nPlan ${planId}, ${planCredits.amount} credits, user ${userId}, Stripe session ${session.id}.\nAction: grant the credits by hand.`),
+        ).catch(() => undefined);
       }
     }
 
@@ -814,7 +864,7 @@ export async function POST(request: Request) {
       .update({ plan: "free", plan_started_at: null })
       .eq("stripe_customer_id", customerId);
 
-    if (error) throw new Error(`downgrade to free failed: ${error.message}`);
+    if (error) throw new RetryableWebhookError(`downgrade to free failed: ${error.message}`);
 
     // Snapshot final trial state.
     if (userRow?.id) {
@@ -935,7 +985,7 @@ export async function POST(request: Request) {
           .eq("stripe_customer_id", customerId);
 
         if (updateErr) {
-          throw new Error(`plan change update failed: ${updateErr.message}`);
+          throw new RetryableWebhookError(`plan change update failed: ${updateErr.message}`);
         }
 
         console.info(
@@ -1203,8 +1253,10 @@ export async function POST(request: Request) {
   //   - UNIQUE(order_id) on report_generation_queue makes a duplicate
   //     enqueue a silent no-op.
   //
-  // Never throws — a bookkeeping failure must not cause Stripe to retry
-  // and re-charge the user. Console-warns and returns.
+  // G42: a failed look-up / PAID write throws RetryableWebhookError. A webhook
+  // retry only re-delivers the event, it never re-charges; swallowing the
+  // failure left a charged buyer with no order. Steps after the PAID write
+  // stay best-effort.
   async function handleReportOrderCompleted(
     session: Stripe.Checkout.Session,
     event: Stripe.Event,
@@ -1239,11 +1291,12 @@ export async function POST(request: Request) {
     const nowIso = new Date().toISOString();
 
     // ── Locate the row ──────────────────────────────────────────────
-    const { data: existing } = await supabase
+    const { data: existing, error: lookupErr } = await supabase
       .from("report_orders")
       .select("id, status")
       .eq("stripe_session_id", session.id)
       .maybeSingle();
+    if (lookupErr) throw new RetryableWebhookError(`report_orders lookup failed: ${lookupErr.message}`);
 
     let orderId: string | null = existing?.id ?? null;
 
@@ -1265,6 +1318,7 @@ export async function POST(request: Request) {
           "[blockid:stripe] report_orders update failed",
           { code: updErr.code, message: updErr.message },
         );
+        throw new RetryableWebhookError(`report_orders paid update failed: ${updErr.message}`);
       }
     } else {
       // Reconciliation fallback: /api/reports/checkout INSERT failed
@@ -1301,7 +1355,7 @@ export async function POST(request: Request) {
           "[blockid:stripe] report_orders reconciliation insert failed",
           { code: insErr?.code, message: insErr?.message, session_id: session.id },
         );
-        return;
+        throw new RetryableWebhookError(`report_orders reconciliation insert failed: ${insErr?.message ?? "no row"}`);
       }
       orderId = inserted.id;
     }
@@ -1401,7 +1455,9 @@ export async function POST(request: Request) {
   // G35 Pricing v5 report_order (Snapshot / Full / Verified / upgrades)
   // -------------------------------------------------------------------------
   // Idempotent on the event id (outer claim) AND the session id (guarded
-  // PAID flip inside fulfilPaygReportCheckout). Never throws.
+  // PAID flip inside fulfilPaygReportCheckout). Throws RetryableWebhookError
+  // while the order could not be recorded as PAID (G42); a missed webhook is
+  // recovered by lib/stripe/paid-session-recovery.ts.
   async function handlePaygReportOrder(
     session: Stripe.Checkout.Session,
     event: Stripe.Event,
@@ -1426,6 +1482,9 @@ export async function POST(request: Request) {
         },
       });
       console.info("[blockid:stripe] payg report_order", { session_id: session.id, sku, outcome });
+      if (!outcome.ok && RETRYABLE_PAYG_REASONS.has(outcome.reason)) {
+        throw new RetryableWebhookError(`report_order not recorded: ${outcome.reason}`);
+      }
       const userId = session.metadata?.bid_user_id;
       const businessId = session.metadata?.bid_business_id;
       if (outcome.ok && !outcome.duplicate && userId && businessId) {
@@ -1436,6 +1495,9 @@ export async function POST(request: Request) {
         session_id: session.id,
         err: err instanceof Error ? err.message : String(err),
       });
+      // Safe to re-run: the PAID flip is guarded and a repeat only re-enqueues.
+      if (err instanceof RetryableWebhookError) throw err;
+      throw new RetryableWebhookError(`report_order fulfilment threw: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -1545,9 +1607,11 @@ export async function POST(request: Request) {
         paid_amount_aud_cents: session.amount_total ?? null,
       })
       .eq("id", guestAnalysisId)
-      .eq("status", "pending")
-      // G37 D36: the returned row says THIS delivery made the pending→paid
-      // transition (a replay returns none) — the consent below keys off it.
+      // G42: a reconcile pass may have closed the row (`abandoned`/`expired`)
+      // before this late event — the buyer paid, so it still has to run.
+      .in("status", ["pending", "abandoned", "expired"])
+      // G37 D36: the returned row says THIS delivery made the →paid
+      // transition (a replay returns none) — everything below keys off it.
       .select("id, email, user_id");
 
     if (updErr) {
@@ -1558,14 +1622,29 @@ export async function POST(request: Request) {
       throw new RetryableWebhookError(`guest_analyses paid update failed: ${updErr.message ?? updErr.code ?? "unknown"}`);
     }
 
-    console.info(
-      `[blockid:stripe] guest_analysis ${guestAnalysisId} → paid (session ${session.id})`,
-    );
+    const paidRow = Array.isArray(paidRows) ? (paidRows[0] as { id: string; email: string | null; user_id?: string | null } | undefined) : undefined;
+    let startRun = Boolean(paidRow);
+    if (paidRow) {
+      console.info(`[blockid:stripe] guest_analysis ${guestAnalysisId} → paid (session ${session.id})`);
+    } else {
+      // Nothing flipped: a second event for this session, or no such order.
+      const { data: current, error: readErr } = await supabase.from("guest_analyses").select("status").eq("id", guestAnalysisId).maybeSingle();
+      const status = (current as { status?: string } | null)?.status ?? null;
+      // `paid` = an earlier delivery flipped it but may have died before the
+      // runner started; the runner's own paid→analyzing claim keeps it single.
+      startRun = status === "paid";
+      console.info(`[blockid:stripe] guest_analysis ${guestAnalysisId} not flipped (status ${status ?? "none"}, session ${session.id})`);
+      if (!current && !readErr) {
+        const { sendOpsAlert } = await import("@/lib/ops-alert");
+        await Promise.resolve(
+          sendOpsAlert(`🚨 [P1] Paid guest checkout has no order row\nGuest order ${guestAnalysisId}, Stripe session ${session.id}.\nAction: check the payment in Stripe; refund or deliver by hand.`),
+        ).catch(() => undefined);
+      }
+    }
 
     // G37 D36: the optional "Keep me posted" box from the review dialog —
     // recorded only now that Stripe confirmed payment, for the buyer's
     // address on the order row, and only on the delivery that flipped it.
-    const paidRow = Array.isArray(paidRows) ? (paidRows[0] as { id: string; email: string | null; user_id?: string | null } | undefined) : undefined;
     if (paidRow && session.metadata?.follow_up_consent) {
       await import("@/lib/guest-analysis/checkout-consent")
         .then(({ recordCheckoutFollowUpConsent }) =>
@@ -1577,47 +1656,17 @@ export async function POST(request: Request) {
     // Not awaited (Stripe wants a fast 2xx), but TRACKED (G37 F1-1): deploy
     // retirement waits for the run; a run that never starts or dies leaves
     // the row `paid`/`analyzing` for the paid-order sweep (report-order-drain).
-    void import("@/lib/guest-analysis/start-runner")
-      .then(({ startGuestAnalysisRunner }) => startGuestAnalysisRunner(guestAnalysisId, "stripe_webhook"))
-      .catch((err) => {
-        console.error("[blockid:stripe] runner start import failed", String(err));
-      });
-
-    // Revenue analytics — same shape as trust_report_5aud so the CFO
-    // dashboard aggregates the guest funnel alongside other one-offs.
-    // G35 D26: a Pricing v5 guest session (Snapshot / Full) books its tier's kind.
-    const guestSku = session.metadata?.sku ?? "sku_one_click_report_3aud";
-    const guestV5Kind = guestSku === "report_snapshot" || guestSku === "report_full" ? guestSku : null;
-    await recordRevenueEvent({
-      userId: null,
-      planId: null,
-      stripeEventId: event.id,
-      grossCents: session.amount_total ?? 0,
-      currency: session.currency ?? "aud",
-      kind: guestV5Kind ?? "guest_analysis_3aud",
-      detail: {
-        session_id: session.id,
-        guest_analysis_id: guestAnalysisId,
-        sku: guestSku,
-        email: session.metadata?.email ?? session.customer_email ?? null,
-        ...(guestV5Kind ? { pricing_version: "v5", tier: session.metadata?.bid_tier ?? null } : {}),
-      },
-    });
-    if (guestV5Kind) {
-      emitEventSafe({
-        name: "payg_paid",
-        params: {
-          tier: guestV5Kind === "report_snapshot" ? "snapshot" : "full",
-          sku: guestV5Kind,
-          paid_via: "card",
-          gross_aud_cents: session.amount_total ?? 0,
-          order_id: guestAnalysisId,
-          session_id: session.id,
-        },
-        source: "webhook:stripe",
-        consentGranted: true,
-      });
+    if (startRun) {
+      void import("@/lib/guest-analysis/start-runner")
+        .then(({ startGuestAnalysisRunner }) => startGuestAnalysisRunner(guestAnalysisId, "stripe_webhook"))
+        .catch((err) => {
+          console.error("[blockid:stripe] runner start import failed", String(err));
+        });
     }
+
+    // Once per Checkout session, not per event (G42): a second event for the
+    // same session used to book the sale again.
+    await recordGuestSale(supabase, { session, guestAnalysisId, eventKey: event.id, source: "webhook:stripe" });
   }
 
   // -------------------------------------------------------------------------
@@ -1638,6 +1687,10 @@ export async function POST(request: Request) {
     console.info(
       `[blockid:stripe] funding_report ${result.reportId ?? "?"} → ${result.skipped ?? "generated"} (session ${session.id})`,
     );
+    if (!result.ok && result.skipped !== "missing_report_id") {
+      // The buyer paid and the row is still pending_payment (G42).
+      throw new RetryableWebhookError(`funding_report not recorded: ${result.skipped ?? "unknown"}`);
+    }
     if (result.skipped === "already_processed" || !result.ok) return;
 
     // G35 D25: a Pricing v5 Money Finder session books `report_funding`
@@ -1926,55 +1979,8 @@ export async function POST(request: Request) {
     await supabase.from("subscription_trial_state").upsert(row, { onConflict: "user_id" });
   }
 
-  async function recordRevenueEvent(args: {
-    userId: string | null;
-    planId: string | null;
-    stripeEventId: string;
-    grossCents: number;
-    currency: string;
-    kind: string;
-    detail: Record<string, unknown>;
-  }): Promise<void> {
-    // Compute GST via lib/gst.ts; fall back to zero split when helper absent.
-    let gross = args.grossCents;
-    let gst = 0;
-    let net = gross;
-    try {
-      const gstMod = (await import("@/lib/gst")) as {
-        splitGst?: (cents: number, currency?: string) => {
-          gross_aud_cents: number;
-          gst_aud_cents: number;
-          net_aud_cents: number;
-        };
-      };
-      if (typeof gstMod.splitGst === "function") {
-        const split = gstMod.splitGst(gross, args.currency);
-        gross = split.gross_aud_cents;
-        gst = split.gst_aud_cents;
-        net = split.net_aud_cents;
-      }
-    } catch {
-      // No GST helper yet — record gross only.
-    }
-
-    // stripe_event_id is UNIQUE on revenue_events → idempotent.
-    const { error } = await supabase.from("revenue_events").insert({
-      user_id: args.userId,
-      plan_id: args.planId,
-      stripe_event_id: args.stripeEventId,
-      gross_aud_cents: gross,
-      gst_aud_cents: gst,
-      net_aud_cents: net,
-      currency: (args.currency ?? "AUD").toUpperCase(),
-      kind: args.kind,
-      detail: args.detail,
-    });
-
-    if (error && error.code !== "23505") {
-      // 23514 = CHECK violation: a kind the 0420 constraint does not list — a
-      // code/migration drift that silently lost every one-off sale before 2026-09-20.
-      console.error("[blockid:stripe] revenue_events insert failed", { code: error.code, message: error.message, kind: args.kind });
-    }
+  async function recordRevenueEvent(args: RevenueEventInput): Promise<void> {
+    await insertRevenueEvent(supabase, args);
   }
 }
 

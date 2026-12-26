@@ -358,7 +358,6 @@ const REPORT_MODEL_DENY: RegExp[] = [
  *  JSON / 0 citations on the G30 chapter benchmark. */
 export const FREE_NON_REPORT_ONLY_MODELS: ReadonlySet<string> = new Set([
   "nvidia/nemotron-3-ultra-550b-a55b:free",
-  "nvidia/nemotron-3-super-120b-a12b:free",
   "google/gemma-4-31b-it:free",
 ]);
 
@@ -1458,11 +1457,11 @@ const SAMBANOVA_DEFAULT_MODELS: string[] = [
   // W1 (2026-10-20): the public catalogue (api.sambanova.ai/v1/models) —
   // DeepSeek-R1 / Llama-3.1-405B / Qwen3-235B / DeepSeek-V3-0324 are gone.
   // Every completion currently answers 401 (wrong key — founder item).
-  "DeepSeek-V3.2",                  // S-tier: latest DeepSeek V3 checkpoint (32K ctx)
-  "DeepSeek-V3.1",                  // S-tier: 131K ctx
+  // G42 (2026-12-25): DeepSeek-V3.2 / V3.1, MiniMax-M3 and Llama-3.3-70B left
+  // the catalogue too; these four are all it serves.
   "gpt-oss-120b",                   // A-tier: OpenAI 117B open-weight
-  "MiniMax-M3",                     // A-tier
-  "Meta-Llama-3.3-70B-Instruct",    // B-tier: Llama 3.3 70B, reliable general
+  "GLM-5.3",
+  "MiniMax-M3.1-Flash",
   "gemma-4-31B-it",                 // B-tier: Gemma 4 31B instruct
 ];
 
@@ -1845,9 +1844,7 @@ const OPENROUTER_DEFAULT_MODELS: string[] = [
   // the stronger W1 candidates: admitted for NON-report free paths only
   // (FREE_NON_REPORT_ONLY_MODELS — report-scoped calls stay DeepInfra-only).
   "nvidia/nemotron-3-ultra-550b-a55b:free",              // 550B MoE, 1M ctx
-  "nvidia/nemotron-3-super-120b-a12b:free",              // 120B MoE, 262K ctx
   "google/gemma-4-31b-it:free",                          // Gemma 4 31B, 262K ctx
-  "minimax/minimax-m3.1-flash:free",                     // MiniMax M3.1 Flash, 1M ctx (healthy on the probe)
   "nvidia/nemotron-3.5-super-vl:free",                   // Nemotron 3.5 Super, 1M ctx (healthy on the probe)
 ];
 
@@ -2882,6 +2879,13 @@ async function callAITracked(opts: AICallOptions): Promise<AICallResult> {
         // later report call).
         if (lastError instanceof AIBudgetExhaustedError) continue;
         noteRunStrike(opts, provider, lastError);
+        // G42: a caller that pinned its own DeepInfra model (the report reviewer)
+        // timing out or meeting a busy engine says nothing about the other
+        // models. It used to put DeepInfra, the primary, on a 2 min cooldown.
+        if (provider === "deepinfra" && opts.deepinfraModels?.length && (classifyRunStrike(lastError) === "timeout" || DEEPINFRA_MODEL_BUSY_RE.test(lastError.message))) {
+          console.warn(`[ai-client] deepinfra pinned model failed (no provider cooldown): ${lastError.message}`);
+          continue;
+        }
         const cooldownMs = cooldownForError(provider, lastError);
         providerCooldown.set(provider, Date.now() + cooldownMs);
         const cooldownLabel = cooldownMs >= 60 * 60_000

@@ -37,7 +37,6 @@ export const KNOWN_GOOD_FREE_MODELS: readonly KnownModel[] = [
   // catalogue 2026-10-20. NON-report free paths only (ai-client
   // FREE_NON_REPORT_ONLY_MODELS); exempt from the OpenRouter credit floor.
   { provider: "openrouter", model: "nvidia/nemotron-3-ultra-550b-a55b:free", family: "nemotron-3", contextWindow: 1_000_000 },
-  { provider: "openrouter", model: "nvidia/nemotron-3-super-120b-a12b:free", family: "nemotron-3", contextWindow: 262_144 },
   { provider: "openrouter", model: "google/gemma-4-31b-it:free", family: "gemma-4", contextWindow: 262_144 },
 
   // Chutes — awaits key wiring

@@ -29,6 +29,13 @@
 //     ask Stripe. Paid → the same flip the webhook makes, start the runner,
 //     alert (a missed webhook). Unpaid → stamp `reconciled_at` (throttle)
 //     and leave abandonment to the hourly reconcile cron.
+//   LINKED (G42) — status analyzing WITH an analysisId, untouched for
+//     STUCK_AFTER_MINUTES. The job settles the order itself, once and best
+//     effort; if that write failed, or the process died on the last attempt
+//     (nothing re-claims a `running` row whose attempts are spent), the buyer
+//     waited forever with no report and no refund. Read the job row: done →
+//     settle delivered; given up → settle failed (the auto-refund path);
+//     anything else still has attempts left and is left alone.
 //
 // THE LEASE. Every write is compare-and-set on id + status + `updated_at`
 // (a trigger bumps updated_at on every UPDATE). Two sweeps — or the sweep and
@@ -42,6 +49,7 @@
 import "server-only";
 import type Stripe from "stripe";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { FULL_REPORT_MAX_ATTEMPTS } from "@/lib/analyses/first-analysis/types";
 
 type Row = Record<string, unknown>;
 
@@ -49,6 +57,9 @@ export const STUCK_AFTER_MINUTES = Number(process.env.GUEST_PAID_SWEEP_STUCK_MIN
 export const MAX_ATTEMPTS = 3;
 export const MAX_AGE_HOURS = Number(process.env.GUEST_PAID_SWEEP_MAX_AGE_HOURS ?? 72);
 const MAX_ROWS = 10;
+const MAX_LINKED_ROWS = 50;
+/** A last attempt still `running` after this is dead (the job budget is far below it). */
+export const LINKED_DEAD_AFTER_MINUTES = 30;
 
 export interface StuckRow {
   id: string;
@@ -67,7 +78,16 @@ export interface PendingRow {
   stripe_session_id: string | null;
 }
 
+export interface LinkedJob {
+  status: string | null;
+  attempts: number;
+  startedAt: string | null;
+}
+
 export interface GuestSweepStore {
+  listLinked(args: { updatedBefore: string; createdAfter: string; limit: number }): Promise<Array<{ id: string; analysisId: string }>>;
+  /** The ReportV2 job behind an order; null = the analysis row is gone. Throws when it cannot be read. */
+  readJob(analysisId: string): Promise<LinkedJob | null>;
   listStuck(args: { updatedBefore: string; createdAfter: string; limit: number }): Promise<StuckRow[]>;
   listPending(args: { createdBefore: string; createdAfter: string; checkedBefore: string; limit: number }): Promise<PendingRow[]>;
   /** Compare-and-set on id + status + updated_at. true = this caller won. */
@@ -82,13 +102,16 @@ export interface GuestSweepDeps {
   stripe?: SessionRetriever | null;
   startRunner?: (guestAnalysisId: string, source: string) => unknown;
   refund?: (guestAnalysisId: string, args: { analysisId: string | null; error: string }) => Promise<string>;
+  settle?: (analysisId: string, outcome: { status: "done" } | { status: "failed"; error: string }) => Promise<string>;
+  /** Books a sale the webhook never saw. */
+  recordSale?: (guestAnalysisId: string, session: Stripe.Checkout.Session) => Promise<unknown>;
   alert?: (text: string) => Promise<unknown>;
   now?: () => Date;
 }
 
 export interface SweepEntry {
   id: string;
-  action: "rerun" | "refunded" | "refund_error" | "paid_recovered" | "still_unpaid" | "lookup_failed" | "lease_lost";
+  action: "rerun" | "settled" | "settle_error" | "refunded" | "refund_error" | "paid_recovered" | "still_unpaid" | "lookup_failed" | "lease_lost";
   attempts?: number;
   detail?: string;
 }
@@ -157,6 +180,31 @@ async function defaultStripe(): Promise<SessionRetriever | null> {
   return isStripeConfigured() ? ((getStripe() as unknown) as SessionRetriever | null) : null;
 }
 
+async function defaultSettle(analysisId: string, outcome: { status: "done" } | { status: "failed"; error: string }): Promise<string> {
+  const { settleGuestFullOrder } = await import("./full-settle");
+  return settleGuestFullOrder(analysisId, outcome);
+}
+
+async function defaultRecordSale(guestAnalysisId: string, session: Stripe.Checkout.Session): Promise<unknown> {
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return false;
+  const { recordGuestSale } = await import("./guest-revenue");
+  return recordGuestSale(supabase, { session, guestAnalysisId, eventKey: `guest_sweep_${session.id}`, source: "sweep:guest_paid" });
+}
+
+/** What a linked order's job says about the order; null = still in play. */
+export function linkedOutcome(job: LinkedJob | null, maxAttempts: number, nowMs: number): { status: "done" } | { status: "failed"; error: string } | null {
+  if (!job) return { status: "failed", error: "analysis row missing" };
+  if (job.status === "done") return { status: "done" };
+  if (job.attempts < maxAttempts) return null;
+  if (job.status === "failed") return { status: "failed", error: `report job failed after ${job.attempts} attempts` };
+  const started = job.startedAt ? Date.parse(job.startedAt) : 0;
+  if (job.status === "running" && nowMs - started > LINKED_DEAD_AFTER_MINUTES * 60_000) {
+    return { status: "failed", error: `report job died on attempt ${job.attempts}` };
+  }
+  return null;
+}
+
 async function safeAlert(alert: (t: string) => Promise<unknown>, text: string): Promise<void> {
   try {
     await alert(text);
@@ -215,6 +263,20 @@ export async function sweepPaidGuestOrders(deps: GuestSweepDeps = {}): Promise<S
       entries.push({ id: row.id, action: "rerun", attempts: attempts + 1 });
     }
 
+    // ── LINKED: handed off, but the job's settlement never landed ─────────
+    const linked = await store.listLinked({ updatedBefore: stuckBefore, createdAfter, limit: MAX_LINKED_ROWS });
+    for (const row of linked) {
+      try {
+        const outcome = linkedOutcome(await store.readJob(row.analysisId), FULL_REPORT_MAX_ATTEMPTS, now.getTime());
+        if (!outcome) continue;
+        // settle/refund claim the row themselves (analyzing → …), so two sweeps never both act.
+        const result = await (deps.settle ?? defaultSettle)(row.analysisId, outcome);
+        entries.push({ id: row.id, action: result === "error" ? "settle_error" : "settled", detail: result });
+      } catch (err) {
+        entries.push({ id: row.id, action: "settle_error", detail: (err instanceof Error ? err.message : String(err)).slice(0, 160) });
+      }
+    }
+
     // ── PENDING: Stripe has the money, we never heard ─────────────────────
     const stripe = deps.stripe !== undefined ? deps.stripe : await defaultStripe().catch(() => null);
     if (stripe) {
@@ -243,6 +305,9 @@ export async function sweepPaidGuestOrders(deps: GuestSweepDeps = {}): Promise<S
           entries.push({ id: row.id, action: "lease_lost" });
           continue;
         }
+        await Promise.resolve()
+          .then(() => (deps.recordSale ?? defaultRecordSale)(row.id, session))
+          .catch((err) => console.error("[blockid:guest-sweep] sale booking failed", { id: row.id, err: String(err) }));
         void Promise.resolve()
           .then(() => startRunner(row.id, "paid_sweep_missed_webhook"))
           .catch((err) => console.error("[blockid:guest-sweep] runner start failed", { id: row.id, err: String(err) }));
@@ -258,7 +323,7 @@ export async function sweepPaidGuestOrders(deps: GuestSweepDeps = {}): Promise<S
           rerun.map((e) => `${e.id} (${e.action}${e.attempts ? ` #${e.attempts}` : ""})`).join(", "),
       );
     }
-    return { checked: stuck.length, entries };
+    return { checked: stuck.length + linked.length, entries };
   } catch (err) {
     console.error("[blockid:guest-sweep] sweep threw", err instanceof Error ? err.message : String(err));
     return { checked: 0, entries, skipped: "error" };
@@ -290,6 +355,40 @@ export function supabaseGuestSweepStore(): GuestSweepStore | null {
         return [];
       }
       return (data ?? []) as StuckRow[];
+    },
+    async listLinked({ updatedBefore, createdAfter, limit }) {
+      const { data, error } = await supabase
+        .from("guest_analyses")
+        .select("id, report_data")
+        .eq("status", "analyzing")
+        .not("report_data->fullReport->>analysisId", "is", null)
+        .lt("updated_at", updatedBefore)
+        .gt("created_at", createdAfter)
+        .order("updated_at", { ascending: true })
+        .limit(limit);
+      if (error) {
+        console.error("[blockid:guest-sweep] linked scan failed", error.message);
+        return [];
+      }
+      return ((data ?? []) as Row[]).flatMap((r) => {
+        const analysisId = obj(obj(r.report_data).fullReport).analysisId;
+        return typeof analysisId === "string" && analysisId ? [{ id: String(r.id), analysisId }] : [];
+      });
+    },
+    async readJob(analysisId) {
+      const { data, error } = await supabase
+        .from("analyses")
+        .select("full_report_status, full_report_attempts, full_report_started_at")
+        .eq("id", analysisId)
+        .maybeSingle();
+      if (error) throw new Error(`job look-up failed: ${error.message}`);
+      if (!data) return null;
+      const r = data as Row;
+      return {
+        status: typeof r.full_report_status === "string" ? r.full_report_status : null,
+        attempts: Number(r.full_report_attempts ?? 0),
+        startedAt: typeof r.full_report_started_at === "string" ? r.full_report_started_at : null,
+      };
     },
     async listPending({ createdBefore, createdAfter, checkedBefore, limit }) {
       const { data, error } = await supabase

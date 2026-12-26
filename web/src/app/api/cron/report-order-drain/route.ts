@@ -31,6 +31,10 @@
  * lib/guest-analysis/paid-sweep.ts. Not gated by the balance pause: a
  * re-driven hand-off queues its own ReportV2 job.
  *
+ * Paid-session recovery (G42): signed-in report orders and Money Finder
+ * reports Stripe says are paid but we never recorded, plus PAID orders with
+ * no queue row. See lib/stripe/paid-session-recovery.ts.
+ *
  * Response:
  *   { ok: true, processed, remaining, results[], reclaimed[], paused?, guestSweep? }
  *   { ok: false, error }
@@ -57,6 +61,7 @@ import { mdEscape, sendOpsAlert } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 import type { SettledOrder } from "@/lib/paywall/report-order-worker";
 import { readBalanceFlags } from "@/lib/ai/balance-flags";
+import { recoverPaidSessions, type PaidRecoveryResult } from "@/lib/stripe/paid-session-recovery";
 import { sweepPaidGuestOrders, type SweepResult } from "@/lib/guest-analysis/paid-sweep";
 
 /** G35 Pricing v5 (D29): Verified SLA days from platform_config (default 2). */
@@ -161,6 +166,15 @@ async function handle(request: Request): Promise<Response> {
     );
   }
 
+  // ── G42: paid report_order / funding_report sessions the webhook missed,
+  // and PAID orders whose queue insert failed.
+  let paidRecovery: PaidRecoveryResult | null = null;
+  try {
+    paidRecovery = await recoverPaidSessions();
+  } catch (err) {
+    console.error("[blockid:report-order-drain] paid-session recovery threw", err instanceof Error ? err.message : String(err));
+  }
+
   const results: Array<{
     orderId?: string;
     status?: string;
@@ -258,6 +272,7 @@ async function handle(request: Request): Promise<Response> {
   };
   if (reclaim.skipped) body.reclaimSkipped = reclaim.skipped;
   if (guestSweep && guestSweep.entries.length > 0) body.guestSweep = guestSweep.entries;
+  if (paidRecovery && paidRecovery.entries.length > 0) body.paidRecovery = paidRecovery.entries;
   if (paused) body.paused = paused;
   const refundWork = refundReconcile ? refundReconcile.checked + refundReconcile.operator.length : 0;
   if (refundWork > 0 && refundReconcile) {
@@ -281,7 +296,8 @@ async function handle(request: Request): Promise<Response> {
     refundWork === 0 &&
     !body.refundRetry &&
     !body.unrefundedFailed &&
-    !body.guestSweep
+    !body.guestSweep &&
+    !body.paidRecovery
   ) {
     body.noop = true;
   }

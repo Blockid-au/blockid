@@ -228,6 +228,32 @@ describe("fulfilPaygReportCheckout — report tiers", () => {
     expect(db.rows("report_orders")).toHaveLength(1);
   });
 
+  // G42: "paid but not recorded" must be reported, never read as "no such order".
+  it("an unreadable order table → lookup_failed, no second order inserted", async () => {
+    const down = new PaygFakeDb({ report_orders: [], app_users: [] }, { failing: ["report_orders"] });
+    const h = harness(down);
+    expect(await fulfilPaygReportCheckout(down as never, session(), { id: "evt_down" }, "report_full", h.deps)).toEqual({ ok: false, reason: "lookup_failed" });
+    expect(h.recordRevenue).not.toHaveBeenCalled();
+  });
+
+  it("this session's own EXPIRED row is paid in place (stripe_session_id is unique)", async () => {
+    db.row("report_orders", "order-1")!.status = "EXPIRED";
+    const h = harness(db);
+    const out = await fulfilPaygReportCheckout(db as never, session(), { id: "evt_late" }, "report_full", h.deps);
+    expect(out).toMatchObject({ ok: true, orderId: "order-1", status: "PAID", duplicate: false });
+    expect(db.rows("report_orders")).toHaveLength(1);
+  });
+
+  it.each(["FAILED", "REFUNDED"])("a replay for a %s order is a duplicate — never re-opened, re-queued or re-booked", async (status) => {
+    db.row("report_orders", "order-1")!.status = status;
+    const h = harness(db);
+    const out = await fulfilPaygReportCheckout(db as never, session(), { id: "evt_again" }, "report_full", h.deps);
+    expect(out).toMatchObject({ ok: true, duplicate: true, status });
+    expect(db.rows("report_orders")).toHaveLength(1);
+    expect(db.rows("report_generation_queue")).toHaveLength(0);
+    expect(h.recordRevenue).not.toHaveBeenCalled();
+  });
+
   it("refuses a session without identity metadata", async () => {
     const h = harness(db);
     const s = session();

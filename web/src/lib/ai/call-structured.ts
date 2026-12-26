@@ -604,7 +604,8 @@ async function insertRun(args: InsertRunArgs): Promise<string> {
     cost_usd: args.costUsd,
     latency_ms: args.latencyMs,
     status: args.status,
-    evidence_ids: args.evidenceIds,
+    // uuid[] column: one readable evidence id ("ev-12") used to reject the whole row (G42).
+    evidence_ids: args.evidenceIds.filter((id) => UUID_RE.test(id)),
     purpose: args.purpose,
   };
   let { data, error } = await sb.from("ai_runs").insert(row).select("id").single();

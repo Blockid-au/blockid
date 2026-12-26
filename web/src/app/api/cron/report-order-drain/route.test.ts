@@ -51,6 +51,8 @@ vi.mock("@/lib/ops/origin-activity", () => ({
 }));
 // G37 F1-1: the guest paid-order sweep (its own suite covers the logic).
 const guestSweep = vi.hoisted(() => vi.fn());
+const paidRecovery = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/stripe/paid-session-recovery", () => ({ recoverPaidSessions: (...a: unknown[]) => paidRecovery(...a) }));
 vi.mock("@/lib/guest-analysis/paid-sweep", () => ({ sweepPaidGuestOrders: (...a: unknown[]) => guestSweep(...a) }));
 const balance = vi.hoisted(() => ({ deepinfraCritical: false }));
 vi.mock("@/lib/ai/balance-flags", () => ({

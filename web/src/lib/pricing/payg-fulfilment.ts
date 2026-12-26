@@ -30,8 +30,10 @@
 //     queue makes that a no-op);
 //   - revenue_events is UNIQUE on stripe_event_id.
 //
-// Never throws: a bookkeeping failure must not make Stripe retry and the
-// buyer see a double charge. Every outcome is returned for logging/tests.
+// Never throws: every outcome is returned. `lookup_failed`, `paid_flip_failed`
+// and `reconcile_insert_failed` mean "paid but not recorded" — the webhook asks
+// Stripe to deliver the event again (which never charges again), and
+// lib/stripe/paid-session-recovery.ts is the backstop (G42).
 
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -150,35 +152,42 @@ export async function fulfilPaygReportCheckout(
   // ── 1. Locate the order: session id → metadata.order_id → reconcile ──
   let order: Row | null = null;
   try {
-    const { data } = await db.from("report_orders").select(ORDER_COLS).eq("stripe_session_id", session.id).maybeSingle();
+    const { data, error } = await db.from("report_orders").select(ORDER_COLS).eq("stripe_session_id", session.id).maybeSingle();
+    if (error) return { ok: false, reason: "lookup_failed" };
     order = (data as Row | null) ?? null;
   } catch {
-    order = null;
+    return { ok: false, reason: "lookup_failed" };
   }
   const metaOrderId = str(meta.order_id);
   if (!order && metaOrderId) {
     try {
-      const { data } = await db.from("report_orders").select(ORDER_COLS).eq("id", metaOrderId).maybeSingle();
+      const { data, error } = await db.from("report_orders").select(ORDER_COLS).eq("id", metaOrderId).maybeSingle();
+      if (error) return { ok: false, reason: "lookup_failed" };
       const row = (data as Row | null) ?? null;
       // Never trust metadata to point at someone else's order.
       if (row && row.user_id === userId && row.business_id === businessId && row.product_sku === sku) order = row;
     } catch {
-      order = null;
+      return { ok: false, reason: "lookup_failed" };
     }
   }
 
   let flipped = false;
   let reconciled = false;
-  const payable = order && (order.status === "CHECKOUT_INITIATED" || order.status === "PAYMENT_PENDING");
+  // EXPIRED counts when it is this very session's row: stripe_session_id is
+  // UNIQUE, so a second row for the session can never be inserted (G42).
+  const sameSession = order?.stripe_session_id === session.id;
+  const payable = order && (order.status === "CHECKOUT_INITIATED" || order.status === "PAYMENT_PENDING" || (sameSession && order.status === "EXPIRED"));
   const alreadyOurs = order && !payable && (order.stripe_session_id === session.id || order.stripe_session_id == null) &&
-    ["PAID", "GENERATING", "IN_REVIEW", "READY", "SHARED"].includes(String(order.status));
+    (["PAID", "GENERATING", "IN_REVIEW", "READY", "SHARED"].includes(String(order.status)) ||
+      // Already failed / refunded for this session: closed, never re-opened by a replay.
+      (sameSession && ["FAILED", "REFUNDED"].includes(String(order.status))));
 
   if (order && payable) {
     const { data: won, error } = await db
       .from("report_orders")
       .update({ status: "PAID", paid_at: nowIso, stripe_payment_intent_id: paymentIntentId, stripe_session_id: session.id })
       .eq("id", String(order.id))
-      .in("status", ["CHECKOUT_INITIATED", "PAYMENT_PENDING"])
+      .in("status", ["CHECKOUT_INITIATED", "PAYMENT_PENDING", ...(sameSession ? ["EXPIRED"] : [])])
       .select("id");
     if (error) {
       console.warn("[blockid:payg] report_orders PAID flip failed", { code: error.code, message: error.message });

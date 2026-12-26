@@ -133,7 +133,7 @@ vi.mock("@/lib/stripe/credit-fulfillment", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/stripe/credit-fulfillment")>(),
   fulfillCreditCheckout: receiptFulfill, preflightLegacyCreditPurchase: purchasePreflight,
 }));
-const claimWebhookEvent = vi.fn<(event: unknown) => Promise<{ duplicate: boolean }>>();
+const claimWebhookEvent = vi.fn<(event: unknown) => Promise<{ duplicate: boolean; inProgress?: boolean }>>();
 const markWebhookEventProcessed = vi.fn<(id: string, err?: string) => Promise<undefined>>();
 const releaseWebhookEvent = vi.hoisted(() => vi.fn<(id: string) => Promise<boolean>>(async () => true));
 vi.mock("@/lib/stripe/verify", async (importOriginal) => ({
@@ -1466,5 +1466,130 @@ describe("POST /api/stripe/webhook — G37 F1-1 guest order paid flip", () => {
     expect(res.status).toBe(500);
     expect(releaseWebhookEvent).not.toHaveBeenCalled();
     expect(markWebhookEventProcessed).toHaveBeenCalledWith("evt_fund_boom", "boom");
+  });
+});
+
+// G42 lane D: a paid event is acked only once the purchase is recorded.
+describe("POST /api/stripe/webhook — G42 paid but not recorded → Stripe retries", () => {
+  const guest = (id: string) =>
+    buildCheckoutEvent({ id, amountTotal: 999, metadata: { scope: "guest_analysis", guest_analysis_id: "g-42", sku: "report_full", email: "buyer@example.com", bid_tier: "full" } });
+  const v5 = (id: string) =>
+    buildCheckoutEvent({ id, metadata: { bid_scope: "report_order", bid_business_id: "biz-1", bid_user_id: "user-1", bid_sku: "report_full" } });
+
+  beforeEach(() => {
+    releaseWebhookEvent.mockReset().mockResolvedValue(true);
+    startGuestRunnerMock.mockClear();
+    paygFulfilMock.mockReset();
+  });
+
+  async function expectRetry(id: string) {
+    const res = await invoke();
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ retry: true });
+    expect(releaseWebhookEvent).toHaveBeenCalledWith(id);
+    expect(markWebhookEventProcessed).not.toHaveBeenCalled();
+  }
+
+  it.each(["lookup_failed", "paid_flip_failed", "reconcile_insert_failed"])("report order %s", async (reason) => {
+    paygFulfilMock.mockResolvedValue({ ok: false, reason });
+    verifyWebhookSignature.mockReturnValue(v5("evt_v5_fail"));
+    await expectRetry("evt_v5_fail");
+  });
+
+  it("report order fulfilment throws", async () => {
+    paygFulfilMock.mockRejectedValue(new Error("socket closed"));
+    verifyWebhookSignature.mockReturnValue(v5("evt_v5_throw"));
+    await expectRetry("evt_v5_throw");
+  });
+
+  it("a session that can never be fulfilled (missing identity) is acked, not retried for 3 days", async () => {
+    paygFulfilMock.mockResolvedValue({ ok: false, reason: "missing_identity" });
+    verifyWebhookSignature.mockReturnValue(v5("evt_v5_noid"));
+    expect((await invoke()).status).toBe(200);
+    expect(releaseWebhookEvent).not.toHaveBeenCalled();
+  });
+
+  it("legacy A$3 order insert fails", async () => {
+    selectResponses.set("report_orders:insert", { data: null, error: { message: "timeout" } });
+    verifyWebhookSignature.mockReturnValue(
+      buildCheckoutEvent({ id: "evt_legacy_fail", metadata: { bid_scope: "report_order", bid_business_id: "biz-1", bid_user_id: "user-1", bid_sku: "sku_trust_report_5aud" } }),
+    );
+    await expectRetry("evt_legacy_fail");
+  });
+
+  it.each(["no_db", "row_missing", "update_failed"])("Money Finder %s", async (skipped) => {
+    handleFundingReportCompletedMock.mockResolvedValueOnce({ ok: false, reportId: "fr-1", skipped });
+    verifyWebhookSignature.mockReturnValue(buildCheckoutEvent({ id: "evt_fund_fail", metadata: { scope: "funding_report", funding_report_id: "fr-1" } }));
+    await expectRetry("evt_fund_fail");
+  });
+
+  it("plan update fails", async () => {
+    selectResponses.set("app_users:update", { data: null, error: { message: "timeout" } });
+    verifyWebhookSignature.mockReturnValue(buildCheckoutEvent({ id: "evt_plan_fail", metadata: { blockid_user_id: "user-1", blockid_plan: "investor_angel" }, amountTotal: 7900 }));
+    await expectRetry("evt_plan_fail");
+  });
+
+  it("credit pack balance write fails", async () => {
+    purchasePreflight.mockResolvedValue({ kind: "legacy", proof: {} });
+    grantCreditsMock.mockResolvedValue({ ok: false });
+    verifyWebhookSignature.mockReturnValue(buildCheckoutEvent({ id: "evt_pack_fail", metadata: { type: "credit_purchase", blockid_user_id: "user-1", blockid_credits: "25" } }));
+    await expectRetry("evt_pack_fail");
+    expect(insertCalls.filter((c) => c.table === "revenue_events")).toHaveLength(0);
+  });
+
+  it.each([
+    ["credit pack", { type: "credit_purchase", blockid_user_id: "user-1", blockid_credits: "25" }],
+    ["plan", { blockid_user_id: "user-1", blockid_plan: "founding50" }],
+  ])("a re-run after the first process died never grants %s credits twice", async (_name, metadata) => {
+    purchasePreflight.mockResolvedValue({ kind: "legacy", proof: {} });
+    selectResponses.set("credit_transactions:select", { data: [{ id: "tx-1" }], error: null });
+    verifyWebhookSignature.mockReturnValue(buildCheckoutEvent({ id: "evt_rerun", metadata: metadata as Record<string, string> }));
+    expect((await invoke()).status).toBe(200);
+    expect(grantCreditsMock).not.toHaveBeenCalled();
+  });
+
+  it("an event still in progress elsewhere answers 503 and runs nothing", async () => {
+    claimWebhookEvent.mockResolvedValue({ duplicate: false, inProgress: true });
+    verifyWebhookSignature.mockReturnValue(guest("evt_busy"));
+    expect((await invoke()).status).toBe(503);
+    expect(updateCalls).toHaveLength(0);
+    expect(startGuestRunnerMock).not.toHaveBeenCalled();
+  });
+
+  it("a second event for a guest session already running: no second run, no second sale", async () => {
+    selectResponses.set("guest_analyses:update", { data: [], error: null });
+    selectResponses.set("guest_analyses:select", { data: { status: "analyzing" }, error: null });
+    selectResponses.set("revenue_events:select", { data: [{ id: "rev-1" }], error: null });
+    verifyWebhookSignature.mockReturnValue(guest("evt_guest_second"));
+    expect((await invoke()).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(startGuestRunnerMock).not.toHaveBeenCalled();
+    expect(insertCalls.filter((c) => c.table === "revenue_events")).toHaveLength(0);
+    expect(emitCalls.find((e) => e.name === "payg_paid")).toBeUndefined();
+  });
+
+  it("an order an earlier delivery left at `paid` is started", async () => {
+    selectResponses.set("guest_analyses:update", { data: [], error: null });
+    selectResponses.set("guest_analyses:select", { data: { status: "paid" }, error: null });
+    verifyWebhookSignature.mockReturnValue(guest("evt_guest_left_paid"));
+    await invoke();
+    await vi.waitFor(() => expect(startGuestRunnerMock).toHaveBeenCalledWith("g-42", "stripe_webhook"));
+  });
+
+  it("a paid guest session with no order row alerts ops", async () => {
+    selectResponses.set("guest_analyses:update", { data: [], error: null });
+    verifyWebhookSignature.mockReturnValue(guest("evt_guest_norow"));
+    expect((await invoke()).status).toBe(200);
+    expect(sendOpsAlertMock).toHaveBeenCalledWith(expect.stringContaining("no order row"));
+  });
+
+  it("a full refund made in Stripe closes the guest order; a partial one does not", async () => {
+    const refund = (refunded: boolean) => ({ id: `evt_ref_${refunded}`, type: "charge.refunded", data: { object: { id: "ch_g", payment_intent: "pi_g", refunded } } });
+    verifyWebhookSignature.mockReturnValue(refund(false));
+    await invoke();
+    expect(updateCalls.filter((c) => c.table === "guest_analyses")).toHaveLength(0);
+    verifyWebhookSignature.mockReturnValue(refund(true));
+    await invoke();
+    expect(updateCalls.filter((c) => c.table === "guest_analyses")).toEqual([{ table: "guest_analyses", row: { status: "refunded" } }]);
   });
 });

@@ -243,7 +243,7 @@ export async function handleFundingReportCompleted(
   }
 
   const paymentIntent = typeof session.payment_intent === "string" ? session.payment_intent : null;
-  const { error: updErr } = await supabase
+  const { data: won, error: updErr } = await supabase
     .from("funding_reports")
     .update({
       status: "paid",
@@ -257,10 +257,15 @@ export async function handleFundingReportCompleted(
       },
     })
     .eq("id", reportId)
-    .eq("status", "pending_payment");
+    .eq("status", "pending_payment")
+    .select("id");
   if (updErr) {
     console.warn("[funding/reports] paid update failed", { reportId, message: updErr.message });
     return { ok: false, reportId, skipped: "update_failed" };
+  }
+  if (Array.isArray(won) && won.length === 0) {
+    // The webhook and the recovery sweep raced; the other one delivers.
+    return { ok: true, reportId, skipped: "already_processed" };
   }
 
   const report = await generateAndStoreFundingReport(reportId, { withNarrative: true });
