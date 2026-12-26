@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  sumGrossLedgerGst,
   POSITIVE_GST_KINDS,
   REVERSAL_GST_KINDS,
   computeGstReconciliationDelta,
@@ -324,5 +325,16 @@ describe("formatWeeklyDigestGstReconciliationDeltaSection", () => {
     expect(positiveIdx).toBeGreaterThan(0);
     expect(reversalIdx).toBeGreaterThan(positiveIdx);
     expect(netIdx).toBeGreaterThan(reversalIdx);
+  });
+});
+
+describe("sumGrossLedgerGst (G42)", () => {
+  it("leaves refund / chargeback rows out, so a refund is not reported as GST drift", () => {
+    expect(sumGrossLedgerGst([
+      { kind: "renewal", gst_aud_cents: 720 },
+      { kind: "report_full", gst_aud_cents: null },
+      { kind: "refund", gst_aud_cents: -720 },
+      { kind: "chargeback", gst_aud_cents: -90 },
+    ])).toBe(720);
   });
 });

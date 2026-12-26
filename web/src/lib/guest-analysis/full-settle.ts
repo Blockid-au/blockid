@@ -73,6 +73,8 @@ export interface GuestFullSettleDeps {
   stripe?: RefundCapableStripe | null;
   /** G37: the customer refund e-mail; omit for sendGuestFullReportRefunded(). */
   refundEmail?: (args: GuestRefundEmailArgs) => Promise<unknown>;
+  /** G42: the negative revenue row; omit for bookAutomaticRefund(). Must not throw. */
+  bookRefund?: (args: { paymentIntentId: string; amountCents: number }) => Promise<unknown>;
 }
 
 /** Stripe idempotency key of a guest Full auto-refund — one per order, ever. */
@@ -82,6 +84,11 @@ export function guestRefundIdempotencyKey(guestOrderId: string): string {
 
 /** JSON path of the link the runner writes (report_data.fullReport.analysisId). */
 export const GUEST_FULL_ANALYSIS_PATH = "report_data->fullReport->>analysisId";
+
+async function defaultBookRefund(args: { paymentIntentId: string; amountCents: number }): Promise<unknown> {
+  const { bookAutomaticRefund } = await import("@/lib/stripe/refund-revenue");
+  return bookAutomaticRefund(args);
+}
 
 async function defaultAlert(text: string): Promise<unknown> {
   const { sendOpsAlert } = await import("@/lib/ops-alert");
@@ -314,6 +321,7 @@ async function refundClaimedRow(
       .eq("status", "refunded")
       .select("id");
     console.info(`[blockid:guest-analysis] guest Full id=${guestOrderId} auto-refunded (${step.id})`);
+    await (deps.bookRefund ?? defaultBookRefund)({ paymentIntentId, amountCents });
     const to = typeof order.email === "string" ? order.email : "";
     if (to) {
       try {

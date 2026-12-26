@@ -1593,3 +1593,45 @@ describe("POST /api/stripe/webhook — G42 paid but not recorded → Stripe retr
     expect(updateCalls.filter((c) => c.table === "guest_analyses")).toEqual([{ table: "guest_analyses", row: { status: "refunded" } }]);
   });
 });
+
+describe("POST /api/stripe/webhook — G42 refunds are booked", () => {
+  const charge = (over: Row = {}) => ({ id: "evt_refund_rev", type: "charge.refunded", data: { object: { id: "ch_r", payment_intent: "pi_r", refunded: false, amount: 999, amount_refunded: 300, currency: "aud", ...over } } });
+  beforeEach(() => {
+    releaseWebhookEvent.mockReset().mockResolvedValue(true);
+    paygRefundMock.mockReset().mockResolvedValue({ handled: false, reason: "partial_refund" });
+  });
+
+  it("a partial refund of a guest order writes one negative row for the refunded part", async () => {
+    selectResponses.set("guest_analyses:select", { data: [{ id: "g-1", user_id: null, stripe_session_id: "cs_g" }], error: null });
+    verifyWebhookSignature.mockReturnValue(charge());
+    expect((await invoke()).status).toBe(200);
+    const rows = insertCalls.filter((c) => c.table === "revenue_events").map((c) => c.row as Row);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "refund", gross_aud_cents: -300, stripe_event_id: "refund_pi_r_300" });
+  });
+
+  it("a refund of another site's payment on the shared Stripe account writes nothing", async () => {
+    verifyWebhookSignature.mockReturnValue(charge());
+    expect((await invoke()).status).toBe(200);
+    expect(insertCalls.filter((c) => c.table === "revenue_events")).toHaveLength(0);
+  });
+
+  it("a failed write asks Stripe to retry", async () => {
+    selectResponses.set("guest_analyses:select", { data: [{ id: "g-1" }], error: null });
+    selectResponses.set("revenue_events:insert", { data: null, error: { message: "timeout" } });
+    verifyWebhookSignature.mockReturnValue(charge());
+    expect((await invoke()).status).toBe(503);
+    expect(releaseWebhookEvent).toHaveBeenCalledWith("evt_refund_rev");
+  });
+
+  it("only a LOST dispute is booked, as a chargeback", async () => {
+    selectResponses.set("guest_analyses:select", { data: [{ id: "g-1" }], error: null });
+    const dispute = (status: string) => ({ id: `evt_dp_${status}`, type: "charge.dispute.closed", data: { object: { id: "dp_1", charge: "ch_r", payment_intent: "pi_r", amount: 999, currency: "aud", status } } });
+    verifyWebhookSignature.mockReturnValue(dispute("won"));
+    await invoke();
+    expect(insertCalls.filter((c) => c.table === "revenue_events")).toHaveLength(0);
+    verifyWebhookSignature.mockReturnValue(dispute("lost"));
+    await invoke();
+    expect(insertCalls.find((c) => c.table === "revenue_events")?.row).toMatchObject({ kind: "chargeback", gross_aud_cents: -999, stripe_event_id: "chargeback_dp_1" });
+  });
+});

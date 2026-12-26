@@ -14,7 +14,8 @@
 import "server-only";
 import type Stripe from "stripe";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { prorateClawback, refundGstReversal } from "./webhook-helpers";
+import { bookCreditNote } from "@/lib/stripe/refund-revenue";
+import { prorateClawback } from "./webhook-helpers";
 
 async function findCommissionByCharge(chargeId: string) {
   const supabase = getSupabaseAdmin();
@@ -22,7 +23,7 @@ async function findCommissionByCharge(chargeId: string) {
   try {
     const { data } = await supabase
       .from("reseller_commissions")
-      .select("id, reseller_id, commission_aud_cents, amount_paid_aud_cents, stripe_invoice_id")
+      .select("id, commission_aud_cents, amount_paid_aud_cents")
       .eq("stripe_charge_id", chargeId)
       .maybeSingle();
     return data ?? null;
@@ -54,32 +55,10 @@ async function insertEvent(
   }
 }
 
-async function writeNegativeRevenue(
-  chargeAmountCents: number,
-  stripeInvoiceId: string,
-  resellerId: string | null,
-): Promise<void> {
-  const supabase = getSupabaseAdmin();
-  if (!supabase) return;
-  try {
-    const rev = refundGstReversal(chargeAmountCents);
-    await supabase.from("revenue_events").insert({
-      kind: "refund",
-      gross_aud_cents: rev.gross_aud_cents,
-      gst_aud_cents: rev.gst_aud_cents,
-      net_aud_cents: rev.net_aud_cents,
-      stripe_invoice_id: stripeInvoiceId,
-      reseller_id: resellerId,
-      metadata: { refund_amount_cents: chargeAmountCents },
-    });
-  } catch (err) {
-    console.error(`[reseller] refund revenue_events insert failed`, err);
-  }
-}
-
 // ── charge.refunded ────────────────────────────────────────────────────────
 // Full-charge refund. Insert a `refund_full` event (delta = −commission).
-// Also writes a negative revenue_events row per U.15.6.
+// The negative revenue_events row (U.15.6) is booked by the webhook route for
+// every BlockID payment, reseller or not: lib/stripe/refund-revenue.ts.
 // Partial refund → prorated `refund_partial`.
 
 export async function handleChargeRefunded(event: Stripe.Event): Promise<void> {
@@ -102,8 +81,6 @@ export async function handleChargeRefunded(event: Stripe.Event): Promise<void> {
       refund_amount_cents: refundAmt,
     });
   }
-
-  await writeNegativeRevenue(refundAmt, commission.stripe_invoice_id, commission.reseller_id);
 }
 
 // ── charge.dispute.created ─────────────────────────────────────────────────
@@ -138,7 +115,6 @@ export async function handleChargeDisputeClosed(event: Stripe.Event): Promise<vo
     await insertEvent(commission.id, "dispute_lost", -commission.commission_aud_cents, event.id, {
       dispute_id: dispute.id,
     });
-    await writeNegativeRevenue(dispute.amount ?? 0, commission.stripe_invoice_id, commission.reseller_id);
   } else if (status === "won") {
     await insertEvent(commission.id, "dispute_won", 0, event.id, {
       dispute_id: dispute.id,
@@ -161,7 +137,7 @@ export async function handleCreditNoteCreated(event: Stripe.Event): Promise<void
   try {
     const { data: commission } = await supabase
       .from("reseller_commissions")
-      .select("id, reseller_id, commission_aud_cents, amount_paid_aud_cents, stripe_invoice_id")
+      .select("id, reseller_id, commission_aud_cents, amount_paid_aud_cents, stripe_event_id")
       .eq("stripe_invoice_id", invoiceId)
       .maybeSingle();
     if (!commission) return;
@@ -175,7 +151,13 @@ export async function handleCreditNoteCreated(event: Stripe.Event): Promise<void
       credit_note_id: note.id,
       credit_note_amount: note.amount,
     });
-    await writeNegativeRevenue(note.amount ?? 0, invoiceId, commission.reseller_id);
+    const refunded = (note.refunds ?? []).reduce((n, r) => n + (r.amount_refunded ?? 0), 0);
+    await bookCreditNote(supabase, {
+      creditNoteId: note.id,
+      commission,
+      cents: (note.post_payment_amount ?? 0) - refunded,
+      currency: note.currency,
+    });
   } catch (err) {
     console.error("[reseller] credit_note handler failed", err);
   }

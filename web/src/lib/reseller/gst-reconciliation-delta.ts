@@ -259,3 +259,8 @@ export function formatWeeklyDigestGstReconciliationDeltaSection(
       </tfoot>
     </table>`;
 }
+
+/** GST on sales only: refund / chargeback rows are negative and are left out. */
+export function sumGrossLedgerGst(rows: ReadonlyArray<{ kind: string | null; gst_aud_cents: number | null }>): number {
+  return rows.reduce((n, r) => (isReversalGstKind(r.kind) ? n : n + (r.gst_aud_cents ?? 0)), 0);
+}

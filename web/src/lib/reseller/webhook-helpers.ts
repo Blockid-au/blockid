@@ -80,39 +80,6 @@ export function prorateClawback(
 }
 
 /**
- * Compute the 3-part GST reversal for a refund's revenue_events row.
- * Per D2-CFO-03 + U.15.6: gross, gst, net are ALL negatives, prorated to
- * (credit_note.amount / invoice.amount_paid) for partials.
- */
-export interface GstReversal {
-  gross_aud_cents: number;
-  gst_aud_cents: number;
-  net_aud_cents: number;
-}
-
-export function refundGstReversal(refundAmountAudCents: number): GstReversal {
-  if (refundAmountAudCents <= 0) {
-    return { gross_aud_cents: 0, gst_aud_cents: 0, net_aud_cents: 0 };
-  }
-  // Round the GST portion using Postgres-compatible half-to-even so the
-  // ledger stays reconciled across app + DB rounding.
-  const gst = halfEven(refundAmountAudCents / 11);
-  return {
-    gross_aud_cents: -refundAmountAudCents,
-    gst_aud_cents: -gst,
-    net_aud_cents: -(refundAmountAudCents - gst),
-  };
-}
-
-function halfEven(n: number): number {
-  const rounded = Math.round(n);
-  const diff = Math.abs(n - Math.trunc(n));
-  if (diff !== 0.5) return rounded;
-  const floor = Math.floor(n);
-  return floor % 2 === 0 ? floor : floor + 1;
-}
-
-/**
  * Resolve attribution priority order per D.3 diagram.
  * Returns the first non-null candidate.
  */

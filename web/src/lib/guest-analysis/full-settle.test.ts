@@ -182,7 +182,9 @@ describe("G37 auto-refund of a failed guest Full order", () => {
     const f = fakeDb(rows);
     const { stripe, calls } = fakeStripe("ok");
     const refundEmail = vi.fn(async () => ({ ok: true }));
-    expect(await settleGuestFullOrder(ANALYSIS, { status: "failed", error: "engine_overloaded" }, { db: f.db, alert, stripe, refundEmail, now: () => NOW })).toBe("refunded");
+    const bookRefund = vi.fn(async () => undefined);
+    expect(await settleGuestFullOrder(ANALYSIS, { status: "failed", error: "engine_overloaded" }, { db: f.db, alert, stripe, refundEmail, bookRefund, now: () => NOW })).toBe("refunded");
+    expect(bookRefund).toHaveBeenCalledWith({ paymentIntentId: "pi_guest_1", amountCents: 999 });
     expect(calls).toHaveLength(1);
     expect(calls[0].params).toMatchObject({ payment_intent: "pi_guest_1", metadata: { bid_scope: "guest_full_report", bid_order_id: GUEST } });
     expect(calls[0].opts?.idempotencyKey).toBe(guestRefundIdempotencyKey(GUEST));

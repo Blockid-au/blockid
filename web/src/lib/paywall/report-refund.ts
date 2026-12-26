@@ -434,6 +434,9 @@ export async function completeClaimedRefund(
       refund.stripe_refund_id = step.id;
       refund.stripe_refund_status = step.status;
       path = "stripe";
+      // G42: the negative revenue row (never throws; the webhook books the same key).
+      const { bookAutomaticRefund } = await import("@/lib/stripe/refund-revenue");
+      await bookAutomaticRefund({ paymentIntentId: order.paymentIntentId, amountCents: order.amountCents });
     }
   }
 
