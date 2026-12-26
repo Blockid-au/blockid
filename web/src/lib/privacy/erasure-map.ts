@@ -236,7 +236,10 @@ export const ERASURE_MAP: readonly ErasureEntry[] = Object.freeze([
 
   // ── 50 · ledgers and legal records: kept on the tombstone (or with the ref nulled when telemetry)
   A("ai_runs", "user_id", "AI cost ledger (tokens, cost_usd) — pseudonymised.", { nullRef: true }),
-  A("analytics_events", "user_id", "Product analytics — pseudonymised.", { nullRef: true }),
+  A("analytics_events", "user_id", "Product analytics — pseudonymised: account pointer and the browser id of visit rows (G42) removed.", {
+    nullRef: true,
+    scrub: "params = CASE WHEN jsonb_typeof(params) = 'object' THEN params - 'visitor_id' ELSE params END",
+  }),
   A("churn_events", "user_id", "Churn telemetry (exit survey is product data) — pseudonymised.", { nullRef: true }),
   A("conversion_events", "user_id", "Conversion telemetry — pseudonymised.", { nullRef: true }),
   A("pricing_experiment_events", "user_id", "Pricing experiment telemetry — pseudonymised.", { nullRef: true }),
@@ -412,6 +415,13 @@ export const NON_FK_EXTRAS: readonly ExtraEntry[] = Object.freeze([
   { table: "email_preferences", column: "email", by: "email", mode: "delete", note: "Email preferences + unsubscribe token written before sign-up / from an unsubscribe link (user_id NULL) — the FK entry only reaches rows carrying the user id." },
   { table: "email_sends", column: "recipient_hash", by: "email_sha256", mode: "delete", note: "G34 BT2 send log — rows keyed by sha256(lower(trim(address))); the address itself is never stored." },
   { table: "svi_notifications", column: "email", by: "email", mode: "delete", note: "Sent-email / nurture log keyed by the recipient address (daily cap + dedupe reads). The RPC skips it where the live table has no `email` column (0008 created none)." },
+  // G42 § 5. No FK on purpose: a write must never fail because the account
+  // went away. The RPC also clears rows known only by the person's own
+  // browser id (section 1b of the migration) before these links go.
+  { table: "intake_records", column: "user_id", by: "user_id", mode: "delete", note: "What the person submitted at each entry point while signed in." },
+  { table: "intake_records", column: "email", by: "email", mode: "delete", note: "What the person submitted with their address before they had an account." },
+  { table: "customer_identities", column: "user_id", by: "user_id", mode: "delete", note: "Browser ids linked to the account." },
+  { table: "customer_identities", column: "email", by: "email", mode: "delete", note: "Browser ids linked to the address." },
 ]);
 
 /**

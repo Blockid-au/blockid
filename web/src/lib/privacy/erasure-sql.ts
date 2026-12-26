@@ -10,7 +10,7 @@
 import { ERASURE_MAP, NON_FK_EXTRAS, PROJECT_DETACHES, orderedEntries, type ErasureEntry } from "./erasure-map";
 
 /** Latest migration that (re)creates `erase_account()` from this map — tests read it. */
-export const ERASURE_MIGRATION_FILE = "0484_g37_erasure_guest_analyses.sql";
+export const ERASURE_MIGRATION_FILE = "0489_g42_customer_identities_intake_records.sql";
 /**
  * Directory under `web/supabase/` that holds it. G34 DC09: `pending-authority`
  * — additive SQL after 0447 lives there until the schema-authority
