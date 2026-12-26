@@ -10,11 +10,12 @@
 // a row may hold is decided in lib/analytics/traffic-class.ts.
 //
 // This is also the one place that sets or removes `blockid_vid`
-// (lib/analytics/visitor-id.ts): set on consent, removed on refusal or GPC.
+// (lib/analytics/visitor-id.ts): set on consent once Privacy v2.7 is in
+// effect (identityCaptureOn), removed on refusal or GPC at any time.
 
 import { z } from "zod";
 import { SESSION_COOKIE } from "@/lib/auth-cookie";
-import { hasVisitorConsent, linkIdentity, visitorIdFromHeaders } from "@/lib/analytics/identity";
+import { hasVisitorConsent, identityCaptureOn, linkIdentity, visitorIdFromHeaders } from "@/lib/analytics/identity";
 import { CLIENT_INTAKE_KINDS, CLIENT_INTAKE_OUTCOMES, CLIENT_INTAKE_REASONS, CLIENT_INTAKE_SURFACES } from "@/lib/analytics/intake-surfaces";
 import {
   classifyTraffic,
@@ -112,7 +113,7 @@ export async function POST(request: Request): Promise<Response> {
   let setCookie: string | null = null;
   if (hasVisitorConsent(headers)) {
     // Only browsers of people get an id; a bot has nothing to come back to.
-    if (!visitorId && traffic === "human") {
+    if (identityCaptureOn() && !visitorId && traffic === "human") {
       visitorId = crypto.randomUUID();
       setCookie = visitorCookie(visitorId, { secure: hostname !== "localhost" && hostname !== "127.0.0.1" });
     }

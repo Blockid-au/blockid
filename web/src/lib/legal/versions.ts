@@ -12,6 +12,8 @@
 //
 // Format: `v<major>.<minor>-<YYYY-MM-DD>`.
 
+import { isPrivacyV27Effective } from "./privacy-effective";
+
 export type DisclaimerKind =
   | "tos"
   | "privacy"
@@ -21,7 +23,7 @@ export type DisclaimerKind =
   | "not_financial_advice"
   | "marketing";
 
-export const DISCLAIMER_VERSIONS: Record<DisclaimerKind, string> = {
+export const DISCLAIMER_VERSIONS: Readonly<Record<DisclaimerKind, string>> = {
   // v2.1 (QA-3 commercial audit, 2026-09-12): one canonical Terms at
   // /legal/terms (legacy /terms 301s there); new clause 3A {#refunds} —
   // 7-day money-back on the first monthly payment, annual pro-rata within
@@ -93,11 +95,16 @@ export const DISCLAIMER_VERSIONS: Record<DisclaimerKind, string> = {
   // (Wikimedia Foundation, United States). Removes a recipient and narrows
   // the search terms to public identifiers, so it takes effect on
   // publication. Registry row: supabase/pending-authority/0486_g39_privacy_v2_6_registry.sql.
-  // v2.7 (G42, 2026-12-26): clauses 1–4 and 8 — first-party visit counts, the
+  // v2.7 (G42): clauses 1–4 and 8 — first-party visit counts, the
   // consent-gated `blockid_vid` cookie, records of what a visitor submits
-  // (24 months), export + deletion coverage. Registry row:
+  // (24 months), export + deletion coverage. Material, so published
+  // 2026-12-26 and effective 2027-01-10 (clause 10: 14 days' notice). A
+  // getter, because an acknowledgement given before that day is of v2.6: read
+  // it when needed, never copy it at module load. Registry row:
   // supabase/pending-authority/0490_g42_privacy_v2_7_registry.sql.
-  privacy: "v2.7-2026-12-26",
+  get privacy() {
+    return isPrivacyV27Effective() ? "v2.7-2027-01-10" : "v2.6-2026-12-14";
+  },
   general_advice_warning: "v1.0-2026-07-16",
   wholesale_certification: "v1.0-2026-07-16",
   equity_offer_disclaimer: "v1.0-2026-07-16",

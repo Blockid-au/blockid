@@ -2,7 +2,7 @@
 // it comes back (G42 § 5, level `visitor`). Isomorphic, no imports.
 //
 // It is an optional analytics cookie, so it exists only after the visitor
-// pressed Accept: POST /api/visit sets it (server-set, because Safari caps a
+// pressed Accept and Privacy v2.7 is in effect: POST /api/visit sets it (server-set, because Safari caps a
 // script-written cookie at 7 days) and only while `blockid_consent=granted`
 // and the browser sends no Global Privacy Control / Do Not Track. Reject,
 // withdrawal and those signals remove it. It is not HttpOnly so that the

@@ -40,6 +40,8 @@ export interface EmitEventInput {
 
 interface QueuedEvent {
   event_id: string;
+  /** When it happened: a batch is one INSERT, so the column default would give every row the flush time. */
+  ts: string;
   event_name: string;
   user_id: string | null;
   session_id: string | null;
@@ -71,6 +73,7 @@ function scheduleFlush(): void {
 export async function emitEvent(input: EmitEventInput): Promise<void> {
   const event: QueuedEvent = {
     event_id: input.eventId ?? randomUUID(),
+    ts: new Date().toISOString(),
     event_name: input.name,
     user_id: input.userId ?? null,
     session_id: input.sessionId ?? null,
@@ -141,6 +144,7 @@ async function upsertRows(admin: AdminClient, rows: QueuedEvent[]): Promise<Writ
     .upsert(
       rows.map((e) => ({
         event_id: normaliseEventId(e.event_id),
+        ts: e.ts,
         event_name: e.event_name,
         user_id: normaliseUserId(e.user_id),
         session_id: e.session_id,

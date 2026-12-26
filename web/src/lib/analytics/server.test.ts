@@ -613,4 +613,19 @@ describe("G42-A — non-uuid ids and bad rows", () => {
     expect(state.upserts).toHaveLength(1);
     expect(state.fetchCalls).toHaveLength(0);
   });
+
+  it("ts is when each event was queued, not when the batch was written", async () => {
+    const mod = await loadModule();
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T01:00:00.000Z") });
+    try {
+      await mod.emitEvent({ name: "a", params: {} });
+      vi.setSystemTime(new Date("2026-12-26T01:00:02.500Z"));
+      await mod.emitEvent({ name: "b", params: {} });
+      vi.setSystemTime(new Date("2026-12-26T01:00:05.000Z"));
+      await mod.flush();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(state.upserts[0].rows.map((r) => r.ts)).toEqual(["2026-12-26T01:00:00.000Z", "2026-12-26T01:00:02.500Z"]);
+  });
 });

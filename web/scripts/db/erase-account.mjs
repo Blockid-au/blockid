@@ -58,9 +58,38 @@ export function migrationApplied(psql = runPsql) {
   return psql("select to_regprocedure('public.erase_account(uuid, boolean)') is not null;").trim() === "t";
 }
 
+/**
+ * Submissions, linked browsers and visit rows (G42) — the SQL twin of
+ * src/lib/privacy/erase-visitor-records.ts, because the live function does not
+ * know these tables until pending-authority/0491 is applied. No-op while the
+ * tables do not exist. Runs before erase_account(), in the same transaction.
+ */
+export function visitorRecordsSql(userId) {
+  return `do $g42$
+declare
+  v_user uuid := ${q(userId)};
+  v_email text;
+  v_own uuid[];
+begin
+  if to_regclass('public.customer_identities') is null or to_regclass('public.intake_records') is null then return; end if;
+  select lower(btrim(email)) into v_email from public.app_users where id = v_user;
+  select coalesce(array_agg(distinct c.visitor_id), '{}') into v_own from public.customer_identities c
+   where (c.user_id = v_user or c.email = v_email)
+     and not exists (select 1 from public.customer_identities o where o.visitor_id = c.visitor_id
+       and o.user_id is distinct from v_user and (o.user_id is not null or o.email <> v_email));
+  delete from public.intake_records where user_id = v_user or email = v_email
+     or (visitor_id = any (v_own) and user_id is null and email is null);
+  delete from public.analytics_events where source = 'web'
+     and (user_id = v_user or params->>'visitor_id' = any (v_own::text[]));
+  delete from public.customer_identities where user_id = v_user or email = v_email or visitor_id = any (v_own);
+end $g42$;`;
+}
+
 export function runErase(userId, dryRun, psql = runPsql) {
-  const out = psql(`select public.erase_account(${q(userId)}::uuid, ${dryRun ? "true" : "false"});`).trim();
-  return JSON.parse(out);
+  const call = `select public.erase_account(${q(userId)}::uuid, ${dryRun ? "true" : "false"});`;
+  const out = psql(dryRun ? call : `begin;\n${visitorRecordsSql(userId)}\n${call}\ncommit;`);
+  // The wet run also prints psql's command tags; the report is the JSON line.
+  return JSON.parse(out.split("\n").find((l) => l.startsWith("{")));
 }
 
 /** Human summary of the RPC report — counts only. */

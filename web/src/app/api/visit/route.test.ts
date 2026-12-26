@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const emit = vi.fn();
 const link = vi.fn();
@@ -26,7 +26,10 @@ const post = (body: unknown, extra: Record<string, string> = {}) =>
   POST(new Request("https://blockid.au/api/visit", { method: "POST", headers: headers(extra), body: typeof body === "string" ? body : JSON.stringify(body) }));
 const row = () => emit.mock.calls[0]![0] as { name: string; params: Record<string, unknown>; userId: string | null; sessionId: string | null; source: string; consentGranted: boolean };
 
+afterEach(() => void vi.useRealTimers());
 beforeEach(() => {
+  // After Privacy v2.7 took effect, unless a test says otherwise.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-02-01T00:00:00Z") });
   ip += 1;
   emit.mockReset();
   link.mockReset();
@@ -106,6 +109,26 @@ describe("POST /api/visit — blockid_vid", () => {
   it("a bot that copies the consent cookie gets no id", async () => {
     const res = await post({ k: "view", p: "/", w: 1 }, { cookie: "blockid_consent=granted" });
     expect(res.headers.get("set-cookie")).toBeNull();
+  });
+});
+
+describe("POST /api/visit — before Privacy v2.7 takes effect", () => {
+  beforeEach(() => void vi.setSystemTime(new Date("2027-01-09T12:59:59Z")));
+
+  it("counts the visit, but sets no cookie and names nobody", async () => {
+    user.mockResolvedValue({ id: USER, email: "a@example.com", role: "user" });
+    const res = await post({ k: "view", p: "/dashboard" }, { cookie: `blockid_session=t; blockid_consent=granted; blockid_vid=${VID}` });
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(row()).toMatchObject({ userId: null, sessionId: expect.stringMatching(/^[0-9a-f]{32}$/), params: { signed_in: true, identity: "day" } });
+    expect(row().params.visitor_id).toBeUndefined();
+    expect(link).toHaveBeenCalledWith(expect.objectContaining({ visitorId: null }));
+  });
+
+  it("Accept sets nothing yet; the next visit after the date does", async () => {
+    const c = { cookie: "blockid_consent=granted" };
+    expect((await post({ k: "consent" }, c)).headers.get("set-cookie")).toBeNull();
+    vi.setSystemTime(new Date("2027-01-09T13:00:00Z"));
+    expect((await post({ k: "view", p: "/" }, c)).headers.get("set-cookie")).toMatch(/^blockid_vid=/);
   });
 });
 

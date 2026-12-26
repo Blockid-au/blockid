@@ -10,7 +10,7 @@
 
 import "server-only";
 import { normaliseUserId } from "./event-id";
-import { cleanEmail, writeOptional } from "./identity";
+import { cleanEmail, identityCaptureOn, writeOptional } from "./identity";
 import type { IntakeAttemptParams } from "./web-events";
 
 /** The column CHECK is 65,536 bytes of `content::text`, which adds spaces our count does not see. */
@@ -146,8 +146,9 @@ export function intakeRecordRow(input: IntakeRecordInput): Record<string, unknow
   };
 }
 
-/** Never throws; a missing table is silent. */
+/** Never throws; a missing table is silent. Nothing is stored before Privacy v2.7 takes effect. */
 export async function writeIntakeRecord(input: IntakeRecordInput): Promise<void> {
+  if (!identityCaptureOn()) return;
   const row = intakeRecordRow(input);
   await writeOptional("intake_records", (admin) => admin.from("intake_records").insert(row));
 }

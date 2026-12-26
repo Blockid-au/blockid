@@ -15,6 +15,8 @@
 //      financial record the Privacy Policy keeps for 7 years (clause 4). A
 //      Stripe failure aborts before the database is touched so a deleted
 //      account can never keep billing; the daily cron simply retries;
+//      Then submissions, linked browsers and visit rows
+//      (./erase-visitor-records.ts); a failure there also stops the erase;
 //   3. `erase_account(p_user_id, false)` — migration 0348 — walks
 //      src/lib/privacy/erasure-map.ts inside one transaction: sessions, API
 //      keys, webhook endpoints and OAuth tokens are deleted (revoked), user
@@ -37,6 +39,7 @@ import type Stripe from "stripe";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { getStripe } from "@/lib/stripe";
 import { appendAudit as appendAuditReal, type AppendAuditParams } from "@/lib/audit";
+import { eraseVisitorRecords } from "./erase-visitor-records";
 import { TOMBSTONE_NAME } from "./erasure-map";
 
 export const ERASE_AUDIT_ACTION = "account.erased";
@@ -214,6 +217,7 @@ export function auditDetail(args: {
   report: EraseRpcReport;
   stripe: EraseStripeSummary;
   storageRemoved: number;
+  visitorRecords?: Record<string, number>;
 }): Record<string, unknown> {
   const { report, stripe } = args;
   return {
@@ -231,6 +235,7 @@ export function auditDetail(args: {
       errors: stripe.errors.length,
     },
     storage_objects_removed: args.storageRemoved,
+    ...(args.visitorRecords ? { visitor_records: args.visitorRecords } : {}),
   };
 }
 
@@ -258,9 +263,9 @@ export async function eraseAccount(userId: string, opts: EraseAccountOptions): P
   // 1 · pre-read (stripe id is nulled by the tombstone, so read it now)
   const { data: row, error: readErr } = (await db
     .from("app_users")
-    .select("id, stripe_customer_id, erased_at")
+    .select("id, email, stripe_customer_id, erased_at")
     .eq("id", userId)
-    .maybeSingle()) as { data: { id: string; stripe_customer_id: string | null; erased_at: string | null } | null; error: unknown };
+    .maybeSingle()) as { data: { id: string; email?: string | null; stripe_customer_id: string | null; erased_at: string | null } | null; error: unknown };
   if (readErr) return done({ error: `read_failed: ${msg(readErr)}` });
   if (!row) return done({ error: "not_found" });
   if (row.erased_at) return done({ ok: true, alreadyErased: true });
@@ -275,6 +280,16 @@ export async function eraseAccount(userId: string, opts: EraseAccountOptions): P
   if (dryRun) return done({ ok: true, report: preReport, stripe: stripeSummary });
   if (stripeSummary.errors.length > 0) {
     return done({ error: "stripe_failed", report: preReport, stripe: stripeSummary });
+  }
+
+  // 3b · submissions, linked browsers and visits (G42). Before the RPC, which
+  // replaces the e-mail these rows are found by; a failure stops the erase so
+  // that the next run finishes it.
+  let visitorRecords: Record<string, number>;
+  try {
+    visitorRecords = await eraseVisitorRecords(db, { userId, email: row.email ?? null });
+  } catch (e) {
+    return done({ error: `visitor_records_failed: ${msg(e)}`, report: preReport, stripe: stripeSummary });
   }
 
   // 4 · the atomic erase
@@ -310,7 +325,7 @@ export async function eraseAccount(userId: string, opts: EraseAccountOptions): P
       action: ERASE_AUDIT_ACTION,
       resource_type: "app_users",
       resource_id: userId,
-      detail: auditDetail({ reason: opts.reason, actor: opts.actor, report, stripe: stripeSummary, storageRemoved: storage.removed }),
+      detail: auditDetail({ reason: opts.reason, actor: opts.actor, report, stripe: stripeSummary, storageRemoved: storage.removed, visitorRecords }),
     })) as { id?: bigint | number | string } | null | undefined;
     audit_id = res?.id != null ? String(res.id) : null;
   } catch (e) {

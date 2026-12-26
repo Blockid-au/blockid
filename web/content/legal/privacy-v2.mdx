@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
 version: 2.7
-effective_from: 2026-12-26
+effective_from: 2027-01-10
 last_updated: 2026-12-26
 ---
 
@@ -17,8 +17,10 @@ hold, use, disclose, and protect personal information in accordance with
 the *Privacy Act 1988* (Cth) (the "Privacy Act") and the **Australian
 Privacy Principles (APPs 1–13)** in Schedule 1 of that Act.
 
-This version 2.7 takes effect on **26 December 2026** and replaces all
-prior versions, including the separate notice that was previously
+This version 2.7 takes effect on **10 January 2027**. We published it on
+26 December 2026 to give notice of the change (clause 10); **until 10 January
+2027, version 2.6 applies**, and the table below says what is and is not done
+before that day. Version 2.7 then replaces all prior versions, including the separate notice that was previously
 published at `/privacy`. This page, `/legal/privacy`, is the single
 canonical Privacy Policy for BlockID. Version 2.7 describes how we count
 visits ourselves, recognise a returning browser once you accept analytics
@@ -40,6 +42,20 @@ investor data-room confidentiality (NDA) acceptance record and engagement
 telemetry; version 2.2 added the Money Finder, Founder Radar, evaluator,
 and investor-matching features (see the changelog at the end of this
 page).
+
+### What starts on 10 January 2027 {#v2-7}
+
+| Practice | Before 10 January 2027 | From 10 January 2027 |
+|---|---|---|
+| Counting visits to our site ourselves: page, time on page, referring website or campaign, country, browser language, device type, and whether the visitor was signed in | Yes, with a code that changes every day; no account, email address, or lasting browser number is attached | Yes |
+| Counting how often a form is used and whether it was accepted, refused, or failed, without what was sent | Yes | Yes |
+| Recording visits against your account while you are signed in | **No** | Yes |
+| The `blockid_vid` cookie that recognises a returning browser | **No**, even if you accept analytics cookies | Only if you accept analytics cookies |
+| Keeping a separate record of what you submit, including a submission that was refused or failed | **No** | Yes |
+
+What you submit has always been used to produce the analysis, report, or
+order you ask for, and stays part of it; the last row is about an additional
+record.
 
 ## 1. What we collect (APP 3, APP 5)
 
@@ -66,8 +82,9 @@ Services. The categories we collect are:
   features used, country derived from your network address, browser
   language, browser and device type, and log data (timestamps, request
   paths, response codes). Clause 3 explains how visits are counted.
-- **What you submit** — when you press the button on a form that sends us a
-  startup, an order, a message, or a sign-up, we keep a record of it: which
+- **What you submit** — from 10 January 2027, when you press the button on a
+  form that sends us a startup, an order, a message, or a sign-up, we keep a
+  record of it: which
   form, whether it was accepted, refused, or failed and why, and the fields
   you sent — for example a description, a website address, a file name, the
   text read from a document you uploaded, and your email address. We do not
@@ -112,7 +129,7 @@ We use personal information to:
 2. **Understand, support, and improve** — see which pages and forms are
    used and where they fail, look at a submission that did not go through
    so we can help you or fix the fault, recognise returning customers
-   (clause 3), and run experiments under your consent preferences.
+   (clause 3) — both of these from 10 January 2027 — and run experiments under your consent preferences.
 3. **Communicate with you** — service announcements, security notices,
    billing correspondence, and — only where you have opted in —
    marketing.
@@ -445,7 +462,10 @@ processing before withdrawal.
 
 **How we count visits.** We count visits to our own site ourselves, in our
 own database (clause 5); these rows are not sent to Google or any other
-analytics company. How much a visit row can be linked to you depends on you:
+analytics company. **Before 10 January 2027** every visit is counted the
+first way below, whatever your cookie choice and whether or not you are signed
+in. **From 10 January 2027** how much a visit can be linked to you depends on
+you:
 
 - **You have not accepted analytics cookies.** We set no analytics cookie.
   A visit is counted with a code computed from your network address,
@@ -493,8 +513,8 @@ maximums:
 | Investor data-room NDA acceptances (`data_room_nda_acceptances`) — version, clause hash, optional viewer email, hashed network address, browser family | Life of the data room + **7 years** — a consent record, kept with the room it protects; never swept while the room exists |
 | Investor data-room engagement telemetry (`data_room_engagement`) — section, dwell, document name, hashed network address, truncated browser string | **12 months** from the event, then deleted |
 | Visit statistics (`analytics_events`, page views and time on page) | **180 days** from the visit, then deleted |
-| Records of what you submit (`intake_records` and the matching event) | **24 months** from the submission, then deleted, or on request |
-| Returning-visitor id linked to an account or email address (`customer_identities`) | **24 months** after that browser was last seen, then deleted, or on request |
+| Records of what you submit (`intake_records`, kept from 10 January 2027) and the count of form use | **24 months** from the submission, then deleted, or on request |
+| Returning-visitor id linked to an account or email address (`customer_identities`, kept from 10 January 2027) | **24 months** after that browser was last seen, then deleted, or on request |
 
 When retention expires, we delete, de-identify, or securely archive the
 records in accordance with APP 11.2. An automated retention sweep runs
@@ -668,8 +688,11 @@ Privacy Officer: `privacy@blockid.au`
 
 ## Changelog {#changelog}
 
-**v2.7 — effective 26 December 2026**
+**v2.7 — published 26 December 2026, effective 10 January 2027**
 
+- Published early because clause 10 promises 14 days' notice. The table
+  [What starts on 10 January 2027](/legal/privacy#v2-7) near the top of this page shows what
+  is done before and after that day.
 - Clause 1 and clause 2: we keep a record of what you submit through our
   forms, including submissions that were refused or failed, to provide the
   service, support you, and improve the product. What you type but do not

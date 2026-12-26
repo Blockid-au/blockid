@@ -29,6 +29,8 @@ export const FLOATING_STACK_ID = "floating-stack";
 
 /** Stack order (top → bottom). Keep the primary action (feedback) closest to the thumb. */
 export const FLOATING_SLOT = Object.freeze({
+  /** Dated Privacy Policy notice for signed-in people — dismissible, above every pill. */
+  privacyNotice: 5,
   /** Report Q&A FAB on the paid report page — page-specific, sits on top. */
   reportChat: 10,
   /** OAIC APP 6 revocable-consent pill — secondary, above the FAB. */

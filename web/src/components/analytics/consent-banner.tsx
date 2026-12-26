@@ -83,7 +83,7 @@ export function ConsentBanner() {
           <div className="flex-1 text-sm leading-6 text-brand-900/90 dark:text-ink-100">
             <p className="font-semibold">We use analytics to improve BlockID.</p>
             <p className="mt-1 text-brand-900/75 dark:text-ink-200">
-              Optional analytics cookies stay off until you agree. We count visits ourselves without them; Google may receive measurement signals without cookies. If you accept, a cookie lets us recognise this browser when you return and link it to your account or email.{" "}
+              Optional analytics cookies stay off until you agree. We count visits ourselves without them; Google may receive measurement signals without cookies. From 10 January 2027, accepting also lets a cookie recognise this browser when you return and link it to your account or email.{" "}
               <Link href="/legal/privacy#cookies" className="underline underline-offset-2 hover:text-action">
                 Learn more
               </Link>
@@ -91,7 +91,7 @@ export function ConsentBanner() {
             </p>
             {showPrefs && (
               <ul className="mt-3 space-y-1 text-xs text-brand-900/70 dark:text-ink-300">
-                <li>Analytics storage — page views, feature usage, conversion funnels, and a 13-month cookie that recognises this browser</li>
+                <li>Analytics storage — page views, feature usage, conversion funnels and, from 10 January 2027, a 13-month cookie that recognises this browser</li>
                 <li>Ad storage — off by default; only used for paid-campaign attribution</li>
                 <li>You can change this at any time with the Cookie prefs button</li>
               </ul>

@@ -9,7 +9,7 @@
 // against GA4, and these never leave our database (server.ts WEB_SOURCE).
 
 import "server-only";
-import { identityLevel } from "./identity";
+import { identityCaptureOn, identityLevel } from "./identity";
 import { WEB_SOURCE, emitEventSafe } from "./server";
 import type { Traffic } from "./traffic-class";
 import { visitSessionId } from "./visit-session";
@@ -61,13 +61,18 @@ export interface WebIdentity {
   visitorId: string | null;
 }
 
-/** Queue one row. Fire-and-forget; empty params are left out. */
+/**
+ * Queue one row. Fire-and-forget; empty params are left out. Every web row
+ * passes here, so this is where identity is dropped until Privacy v2.7 takes
+ * effect — whatever the caller knows.
+ */
 export function emitWebEvent(event: WebEvent, headers: Headers, who: WebIdentity): void {
-  const params = { ...event.params, identity: identityLevel(who.userId, who.visitorId), visitor_id: who.visitorId };
+  const { userId, visitorId } = identityCaptureOn() ? who : { userId: null, visitorId: null };
+  const params = { ...event.params, identity: identityLevel(userId, visitorId), visitor_id: visitorId };
   emitEventSafe({
     name: event.name,
     params: Object.fromEntries(Object.entries(params).filter(([, v]) => v !== null && v !== undefined)),
-    userId: who.userId,
+    userId,
     sessionId: visitSessionId(headers),
     consentGranted: false,
     source: WEB_SOURCE,

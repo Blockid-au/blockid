@@ -50,14 +50,6 @@ export function ShareButtons({ slug, startupName, sviScore, className }: Props) 
         target="_blank"
         rel="noopener noreferrer"
         className={cn(baseBtn, "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100")}
-        onClick={() => {
-          // Fire-and-forget analytics ping; no PII
-          void fetch("/api/track/event", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ event: "share_clicked", channel: "linkedin", slug }),
-          }).catch(() => {});
-        }}
       >
         <ExternalLink className="h-3.5 w-3.5" />
         Share on LinkedIn

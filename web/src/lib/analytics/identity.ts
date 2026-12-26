@@ -7,8 +7,11 @@
 // belongs to. It is written here and only when there is a visitor id: with no
 // consent there is nothing to link. The table ships in a migration the
 // founder approves separately, so every write tolerates it missing.
+//
+// None of this runs before Privacy v2.7 takes effect: see identityCaptureOn().
 
 import "server-only";
+import { isPrivacyV27Effective } from "@/lib/legal/privacy-effective";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { normaliseUserId } from "./event-id";
 import { cookieValue, hasOptOutSignal } from "./traffic-class";
@@ -21,14 +24,28 @@ export function identityLevel(userId: string | null, visitorId: string | null): 
   return userId ? "account" : visitorId ? "visitor" : "day";
 }
 
+/**
+ * May we recognise anybody at all? Off until Privacy v2.7 takes effect, then
+ * on — decided per request, so nothing is deployed on the day. While off: no
+ * `blockid_vid`, no customer_identities / intake_records rows, and every visit
+ * row is `day` with neither user_id nor visitor_id.
+ *
+ * `G42_IDENTITY_CAPTURE` is a kill switch: `off` (or any value other than
+ * on / true / 1) stops capture. No value starts it before the date.
+ */
+export function identityCaptureOn(now: Date = new Date()): boolean {
+  const flag = (process.env.G42_IDENTITY_CAPTURE ?? "").trim().toLowerCase();
+  return isPrivacyV27Effective(now) && ["", "on", "true", "1"].includes(flag);
+}
+
 /** Analytics consent on file, and no browser signal that overrides it. */
 export function hasVisitorConsent(headers: Headers): boolean {
   return cookieValue(headers, CONSENT_COOKIE) === "granted" && !hasOptOutSignal(headers);
 }
 
-/** The visitor id we may use for this request; null without consent, whatever cookie was sent. */
+/** The visitor id we may use for this request; null without consent or before v2.7, whatever cookie was sent. */
 export function visitorIdFromHeaders(headers: Headers): string | null {
-  if (!hasVisitorConsent(headers)) return null;
+  if (!identityCaptureOn() || !hasVisitorConsent(headers)) return null;
   const v = cookieValue(headers, VISITOR_COOKIE);
   return isVisitorId(v) ? v : null;
 }
@@ -92,7 +109,7 @@ export function resetIdentityState(): void {
  * `last_seen_at`, at most once a day per server process.
  */
 export async function linkIdentity(link: IdentityLink, now: Date = new Date()): Promise<void> {
-  if (!link.visitorId) return;
+  if (!link.visitorId || !identityCaptureOn(now)) return;
   const row = { visitor_id: link.visitorId, user_id: normaliseUserId(link.userId ?? null), email: cleanEmail(link.email) };
   const day = sydneyDay(now);
   if (day !== touchedDay || touched.size > 20_000) {

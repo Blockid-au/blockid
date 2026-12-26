@@ -22,6 +22,7 @@ import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { getServerAnonClient } from "@/lib/supabase/server-anon";
 import { getCurrentUser } from "@/lib/auth";
+import { PrivacyUpdateNotice } from "@/components/legal/privacy-update-notice";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { robots: PRIVATE_PAGE_ROBOTS };
@@ -84,5 +85,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     redirect(`/auth/login?next=${encodeURIComponent(next)}`);
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <PrivacyUpdateNotice />
+    </>
+  );
 }

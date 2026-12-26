@@ -6,6 +6,10 @@ import {
   type DisclaimerKind,
 } from "./versions";
 
+import { isPrivacyV27Effective } from "./privacy-effective";
+
+const PRIVACY_NOW = isPrivacyV27Effective() ? "v2.7-2027-01-10" : "v2.6-2026-12-14";
+
 // Canonical list mirrors the DisclaimerKind union in versions.ts. If a new
 // kind is added or an existing one is renamed this list is the single point
 // of drift — CI catches a stale registry before a consent-flow ships that
@@ -58,9 +62,9 @@ describe("DISCLAIMER_VERSIONS registry integrity", () => {
   });
 
   it("every version's date is not in the future (would imply a typo)", () => {
-    // Freeze against 2027-01-01 so this stays green as time progresses; the
+    // Freeze against 2027-02-01 so this stays green as time progresses; the
     // intent is to catch obvious 2999-xx-xx typos, not to gate on real time.
-    const upperBound = Date.parse("2027-01-01T00:00:00Z");
+    const upperBound = Date.parse("2027-02-01T00:00:00Z");
     for (const [kind, version] of Object.entries(DISCLAIMER_VERSIONS)) {
       const iso = version.slice(-10);
       const ts = Date.parse(`${iso}T00:00:00Z`);
@@ -68,9 +72,9 @@ describe("DISCLAIMER_VERSIONS registry integrity", () => {
     }
   });
 
-  it("G38 (2026-12-13) tos v2.6 (subscription key terms + renewal reminders); G42 (2026-12-26) privacy v2.7 — distinct version strings", () => {
+  it("G38 (2026-12-13) tos v2.6 (subscription key terms + renewal reminders); privacy v2.6 until v2.7 takes effect (G42) — distinct version strings", () => {
     expect(DISCLAIMER_VERSIONS.tos).toBe("v2.6-2026-12-13");
-    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.7-2026-12-26");
+    expect(DISCLAIMER_VERSIONS.privacy).toBe(PRIVACY_NOW);
     expect(DISCLAIMER_VERSIONS.tos).not.toBe(DISCLAIMER_VERSIONS.privacy);
   });
 
@@ -134,11 +138,11 @@ describe("DISCLAIMER_VERSIONS registry integrity", () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const sql = readFileSync(join(process.cwd(), "supabase", "pending-authority", "0490_g42_privacy_v2_7_registry.sql"), "utf8");
-    expect(sql).toContain("('privacy_au_v2_7', '2.7', 'AU', 'privacy', timestamptz '2026-12-26 00:00:00+00'");
+    expect(sql).toContain("('privacy_au_v2_7', '2.7', 'AU', 'privacy', timestamptz '2027-01-10 00:00:00+11'");
     expect((sql.match(/on conflict \(id\) do nothing/g) ?? []).length).toBe(1);
     expect(sql).toMatch(/Privacy Policy v2\.7/);
     const mdx = readFileSync(join(process.cwd(), "content", "legal", "privacy-v2.mdx"), "utf8");
-    expect(mdx).toMatch(/^version: 2\.7\neffective_from: 2026-12-26$/m);
+    expect(mdx).toMatch(/^version: 2\.7\neffective_from: 2027-01-10$/m);
   });
 
   it("history: tos v2.3 (G37 D31, 2026-12-12) was newer than privacy v2.4 (2026-09-26)", () => {
@@ -264,7 +268,7 @@ describe("registry / guard cross-invariants", () => {
     }
   });
 
-  it("shipped release train: tos v2.6 (0488) + privacy v2.7 (0490), the other 5 kinds on v1.0", () => {
+  it("shipped release train: tos v2.6 (0488) + privacy v2.6 (0486) then v2.7 (0490), the other 5 kinds on v1.0", () => {
     // The 2026-07-16 bulk release stamped tos/privacy at v2.0 and the five
     // AFSL/consent kinds at v1.0; T0275 moved privacy alone to v2.1, S14-A
     // to v2.2 (registry row 0328), the S21-A review to v2.3 (0342); the
@@ -278,10 +282,10 @@ describe("registry / guard cross-invariants", () => {
     const unique = new Set(versions);
     expect(unique.size).toBe(3);
     expect(unique.has("v2.6-2026-12-13")).toBe(true);
-    expect(unique.has("v2.7-2026-12-26")).toBe(true);
+    expect(unique.has(PRIVACY_NOW)).toBe(true);
     expect(unique.has("v1.0-2026-07-16")).toBe(true);
     expect(DISCLAIMER_VERSIONS.tos).toBe("v2.6-2026-12-13");
-    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.7-2026-12-26");
+    expect(DISCLAIMER_VERSIONS.privacy).toBe(PRIVACY_NOW);
     for (const kind of [
       "general_advice_warning",
       "wholesale_certification",

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-vi.mock("@/lib/supabase", () => ({ getSupabaseAdmin: () => null }));
-import { MAX_CONTENT_BYTES, buildContent, intakeRecordRow, scrubSubmittedText } from "./intake-records";
+const insert = vi.fn(async (..._a: unknown[]) => ({ error: null }));
+vi.mock("@/lib/supabase", () => ({ getSupabaseAdmin: () => ({ from: () => ({ insert }) }) }));
+import { MAX_CONTENT_BYTES, buildContent, intakeRecordRow, scrubSubmittedText, writeIntakeRecord } from "./intake-records";
 
 const ID = "3f1c1c1e-1111-4111-8111-111111111111";
 const base = { visitorId: null, userId: null, email: null, sessionId: "s" };
@@ -60,4 +61,18 @@ describe("intakeRecordRow", () => {
     expect(intakeRecordRow({ ...base, row: { ...row("rejected"), reason: "email_invalid" }, content })).toMatchObject({ reason: "email_invalid", content });
     expect(intakeRecordRow({ ...base, row: row("failed"), content, guestAnalysisId: ID })).toMatchObject({ guest_analysis_id: ID, content });
   });
+});
+
+it("writeIntakeRecord stores nothing before Privacy v2.7 takes effect", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-09T12:59:59Z") });
+  try {
+    const input = { ...base, row: row("rejected"), content: { description: "robots" } };
+    await writeIntakeRecord(input);
+    expect(insert).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date("2027-01-09T13:00:00Z"));
+    await writeIntakeRecord(input);
+    expect(insert).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

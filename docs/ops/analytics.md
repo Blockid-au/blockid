@@ -185,6 +185,15 @@ GA4 or BigQuery (the Privacy Policy, clause 3, says so).
 | `page_engaged` | browser → `POST /api/visit` | one per **visible stretch**: SUM `seconds`, MAX `scroll_pct` (0 = never measured) |
 | `intake_attempt` | `withIntakeAttempt()` around each submit route; `home_hero` / `analyze` `started` and `file_too_large` come from the browser | no content, ever. `reason` is a code |
 
+- **Identity starts on 10 January 2027, 00:00 Sydney** (Privacy v2.7;
+  `PRIVACY_V2_7_EFFECTIVE_AT`), decided per request — no deploy on the day.
+  Before it every row is `identity = 'day'` with neither `user_id` nor
+  `visitor_id` (`signed_in` still says whether there was a session), there is
+  no `blockid_vid` cookie, and `customer_identities` / `intake_records` stay
+  empty. Kill switch: `G42_IDENTITY_CAPTURE=off` in `web/.env` + restart. It
+  can only stop capture; no value starts it early.
+- `ts` is when the event was queued, not when its batch was written, so rows of
+  one `session_id` sort into the path a visitor took.
 - `params.traffic`: `human` / `bot` / `internal`; reports count `human`.
   Internal = staff accounts, tools whose user agent contains `BlockID-`, a
   browser with the cookie `blockid_qa=1`, or a request that did not come
@@ -195,6 +204,9 @@ GA4 or BigQuery (the Privacy Policy, clause 3, says so).
 - `customer_identities` links a browser id to an account / submitted address;
   `intake_records` keeps what was submitted (scrubbed, ≤ 64 KB). Both come with
   `pending-authority/0489`; until it is applied the writers skip silently.
+  Account erasure removes both, and the account's visit rows, in the app
+  (`lib/privacy/erase-visitor-records.ts`); 0491 later moves it into
+  `erase_account()`.
   An address there is **as typed, not verified**.
 - `completed` is emitted only where the visitor has the result in hand (Money
   Finder, sign-up). For `/analyze` and guest checkout read `analyses`,

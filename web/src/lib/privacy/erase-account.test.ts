@@ -11,6 +11,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase", () => ({ getSupabaseAdmin: () => null }));
 vi.mock("@/lib/stripe", () => ({ getStripe: () => null }));
 vi.mock("@/lib/audit", () => ({ appendAudit: vi.fn() }));
+const visitorRecords = vi.hoisted(() => vi.fn(async (..._a: unknown[]): Promise<Record<string, number>> => ({ intake_records: 2 })));
+vi.mock("./erase-visitor-records", () => ({ eraseVisitorRecords: visitorRecords }));
 
 import { ERASE_AUDIT_ACTION, LIVE_SUBSCRIPTION_STATUSES, auditDetail, eraseAccount, eraseStripeCustomer, type EraseRpcReport } from "./erase-account";
 
@@ -164,6 +166,28 @@ describe("eraseAccount", () => {
     expect(row.detail).toMatchObject({ reason: "admin: QA cleanup", actor_kind: "admin", tables_touched: 3, storage_objects_removed: 2 });
     expect((row.detail as { steps: unknown[] }).steps).toHaveLength(3); // zero-row steps dropped
     expect(r.audit_id).toBe("42");
+  });
+
+  it("submissions and linked browsers go before the wet RPC; a failure there stops the erase (retryable)", async () => {
+    const { db, calls } = makeDb({ stripeId: null });
+    visitorRecords.mockClear();
+    visitorRecords.mockImplementationOnce(async () => {
+      expect(calls.map((c) => c.args.p_dry_run)).toEqual([true]);
+      return { intake_records: 2 };
+    });
+    const audit = vi.fn(async (..._a: unknown[]) => ({ id: 1 }));
+    expect((await eraseAccount(UID, { reason: "t", actor: "cron", db, stripe: null, appendAudit: audit })).ok).toBe(true);
+    expect(audit.mock.calls[0]![0]).toMatchObject({ detail: { visitor_records: { intake_records: 2 } } });
+
+    const bad = makeDb({ stripeId: null });
+    visitorRecords.mockRejectedValueOnce(new Error("intake_records: 57014"));
+    const r = await eraseAccount(UID, { reason: "t", actor: "cron", db: bad.db, stripe: null, appendAudit: vi.fn() });
+    expect(r).toMatchObject({ ok: false, error: "visitor_records_failed: intake_records: 57014" });
+    expect(bad.calls).toHaveLength(1);
+
+    visitorRecords.mockClear();
+    await eraseAccount(UID, { dryRun: true, reason: "t", actor: "admin", db: makeDb().db, stripe: makeStripe().stripe });
+    expect(visitorRecords).not.toHaveBeenCalled();
   });
 
   it("a Stripe failure aborts BEFORE the wet RPC (retryable)", async () => {

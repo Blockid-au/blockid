@@ -95,7 +95,10 @@ export const DISCLAIMER_SURFACES: Record<string, DisclaimerSurface> = {
     kind: "not_financial_advice",
     jurisdictions: ["*"],
     label: "General Site Footer",
-    body_md: `BlockID.au is operated by ${legalLine()}, ${LEGAL_ENTITY.city}. Content on this site is for general information only and does not constitute financial, legal, or tax advice. BlockID.au does not hold an Australian Financial Services Licence (AFSL) and does not provide personal financial product advice. Seek professional advice before acting on any information. See our Terms (${DISCLAIMER_VERSIONS.tos}) and Privacy Policy (${DISCLAIMER_VERSIONS.privacy}).`,
+    // A getter: the privacy version changes on its effective date.
+    get body_md() {
+      return `BlockID.au is operated by ${legalLine()}, ${LEGAL_ENTITY.city}. Content on this site is for general information only and does not constitute financial, legal, or tax advice. BlockID.au does not hold an Australian Financial Services Licence (AFSL) and does not provide personal financial product advice. Seek professional advice before acting on any information. See our Terms (${DISCLAIMER_VERSIONS.tos}) and Privacy Policy (${DISCLAIMER_VERSIONS.privacy}).`;
+    },
     body_md_vi: `[TODO-VI] BlockID.au do ${LEGAL_ENTITY.operator} vận hành. Nội dung chỉ mang tính thông tin chung, không phải tư vấn tài chính, pháp lý hay thuế.`,
   },
 };
