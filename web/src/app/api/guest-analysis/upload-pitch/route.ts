@@ -28,6 +28,7 @@ import { writeFile, mkdir } from "fs/promises";
 import { existsSync } from "fs";
 import { join } from "path";
 import { randomBytes } from "crypto";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 import { guestUploadDir } from "@/lib/guest-analysis/upload-path";
 
@@ -84,7 +85,9 @@ async function POST_handler(request: Request) {
     );
   }
 
+  noteIntake(request, { content: { file_name: file.name, file_type: file.type, file_bytes: file.size } });
   if (file.size === 0) {
+    noteIntake(request, { reason: "empty_file" });
     return NextResponse.json({ error: "Empty file" }, { status: 400 });
   }
 
@@ -150,4 +153,4 @@ async function POST_handler(request: Request) {
 }
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/guest-analysis/upload-pitch/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/guest-analysis/upload-pitch/route.ts", method: "POST" }, withIntakeAttempt({ surface: "deck_upload", kind: "deck", success: "started" }, POST_handler));

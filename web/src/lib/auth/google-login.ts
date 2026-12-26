@@ -23,6 +23,7 @@ import {
   type GoogleProfile,
 } from "@/lib/auth";
 import { hashIp, clientIpFromHeaders } from "@/lib/iphash";
+import { recordIntake } from "@/lib/analytics/intake-attempt";
 import { claimForCurrentBrowser } from "@/lib/analyses/claim";
 import { postLoginHref } from "./post-login";
 import { classifyGoogleExchangeError } from "./google-oauth";
@@ -114,6 +115,14 @@ export async function completeGoogleLogin(
     email: result.user.email,
     emailVerified: normaliseEmail(result.user.email) === normaliseEmail(profile.email),
   });
+
+  // G42: a first sign-in is a signup. The row was created moments ago.
+  if (Date.now() - new Date(result.user.createdAt).getTime() < 2 * 60_000) {
+    recordIntake({ surface: "signup", input_kind: "google", outcome: "completed" }, request.headers, {
+      userId: result.user.id,
+      email: result.user.email,
+    });
+  }
 
   const email = normaliseEmail(result.user.email);
   const isAdmin = email === "admin@blockid.au";

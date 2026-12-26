@@ -64,6 +64,7 @@ import { emitEventSafe } from "@/lib/analytics/server";
 import { emitSignUp } from "@/lib/analytics/funnel";
 import { initializeCredits } from "@/lib/credits";
 import { sendPaymentConfirmation } from "@/lib/email";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 import { recordMarketingConsent } from "@/lib/consent";
 import { resolvePostLoginHref } from "@/lib/auth/post-login";
@@ -139,6 +140,14 @@ async function POST_handler(request: Request) {
     return NextResponse.json({ ok: false, error: "invalid_body" }, { status: 400 });
   }
   const raw: unknown = read.body;
+  if (raw && typeof raw === "object") {
+    // The fields that are not a password or a payment method, one by one.
+    const { email, display_name, account_type, plan_id, interval, promo_code } = raw as Record<string, unknown>;
+    noteIntake(request, {
+      email: typeof email === "string" ? email : null,
+      content: { display_name, account_type, plan_id, interval, promo_code },
+    });
+  }
 
   const parsed = BodySchema.safeParse(raw);
   if (!parsed.success) {
@@ -351,6 +360,7 @@ async function POST_handler(request: Request) {
   // 5b. G16-A: the funnel's `sign_up` step — this route creates app_users
   //     itself (not via lib/auth), so it emits its own, once, after Stripe
   //     succeeded (a rolled-back row must not count as a sign-up).
+  noteIntake(request, { userId });
   emitSignUp({
     userId,
     email,
@@ -447,4 +457,4 @@ async function POST_handler(request: Request) {
 }
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/auth/register-with-card/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/auth/register-with-card/route.ts", method: "POST" }, withIntakeAttempt({ surface: "signup", kind: "card", success: "completed" }, POST_handler));

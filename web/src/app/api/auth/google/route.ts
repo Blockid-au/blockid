@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 import {
   completeGoogleLogin,
@@ -60,6 +61,9 @@ async function POST_handler(request: Request) {
     );
   }
 
+  // A new account is recorded as a signup in completeGoogleLogin; a returning one is not an intake.
+  noteIntake(request, { skip: true });
+
   // G37 D36 / F2-2 — the optional "Keep me posted" box, read only after the
   // token verified and the session exists, and only when `followUp.nonce`
   // equals the HttpOnly SameSite=Strict cookie /api/auth/google/follow-up set
@@ -84,4 +88,4 @@ async function POST_handler(request: Request) {
 export const dynamic = "force-dynamic";
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/auth/google/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/auth/google/route.ts", method: "POST" }, withIntakeAttempt({ surface: "google_auth", kind: "google" }, POST_handler));

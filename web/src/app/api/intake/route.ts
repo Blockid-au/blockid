@@ -65,6 +65,7 @@ import {
 import { deriveCompactSvi, type CompactSvi } from "@/lib/analyses/payload";
 import { emitFreeReportSubmitted, emitScoreComputed, emitSviAnalyze } from "@/lib/analytics/funnel";
 import { emitDeckUploaded, emitWebsiteImported } from "@/lib/analytics/fi-events";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 import { startAnalysisReportJob } from "@/lib/analyses/first-analysis/dispatch";
 import { cancelQueuedFullReport } from "@/lib/analyses/first-analysis/store";
@@ -356,6 +357,18 @@ async function POST_handler(request: Request) {
     );
   }
 
+  const { [FREE_REPORT_HONEYPOT_FIELD]: trap, email: typedEmail, text: typedText, url: typedUrl } = body;
+  noteIntake(request, {
+    kind: file ? "deck" : typedUrl ? "website" : typedText ? "text" : "unknown",
+    email: typedEmail,
+    honeypot: typeof trap === "string" && trap.trim() !== "",
+    content: {
+      description: typedText,
+      url: typedUrl,
+      ...(file ? { file_name: file.filename, file_type: file.mimeType, file_bytes: file.buffer.length } : {}),
+    },
+  });
+
   // ── The gate. Nothing above this line costs money; nothing below it runs
   // until the gate says so. ────────────────────────────────────────────────
   const { anonKey, userId, userEmail, userPlan, userRole } = await resolveCaller();
@@ -443,6 +456,7 @@ async function POST_handler(request: Request) {
       file,
     }));
     result.aiBudgetScope = aiBudgetScope;
+    if (file) noteIntake(request, { content: { file_text: result.scoringSourceText || result.rawText } });
     const svi = deriveCompactSvi(result);
     const { analysisId, projectId: linkedProjectId } = await persist(request, anonKey, userId, result, svi, {
       url: body.url,
@@ -450,6 +464,7 @@ async function POST_handler(request: Request) {
       mimeType: file?.mimeType,
       bytes: file?.buffer.length,
     }, guestEmail);
+    noteIntake(request, { analysisId });
     if (creditQuote && userId) {
       // Charge only for a run that exists: no saved row → no report job →
       // nothing to pay for (the founder keeps the instant result).
@@ -612,4 +627,4 @@ async function POST_handler(request: Request) {
 }
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/intake/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/intake/route.ts", method: "POST" }, withIntakeAttempt({ surface: "analyze" }, POST_handler));

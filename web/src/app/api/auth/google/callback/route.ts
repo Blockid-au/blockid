@@ -37,6 +37,7 @@ import {
   logGoogleAuthFailure,
   verifyGoogleIdToken,
 } from "@/lib/auth/google-login";
+import { recordIntake } from "@/lib/analytics/intake-attempt";
 import { parseFollowUp, recordSignInFollowUp } from "@/lib/auth/follow-up-consent";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +50,8 @@ async function clearStateCookie(): Promise<void> {
   store.set({ ...opts, value: "", maxAge: 0 });
 }
 
-function backToLogin(code: string, next: string | null): NextResponse {
+function backToLogin(request: Request, code: string, next: string | null): NextResponse {
+  recordIntake({ surface: "google_auth", input_kind: "google", outcome: "rejected", reason: code }, request.headers);
   const url = new URL(absoluteSiteUrl("/auth/login"));
   url.searchParams.set("google_error", code);
   if (next) url.searchParams.set("next", next);
@@ -67,12 +69,12 @@ export async function GET(request: Request) {
   if (googleError) {
     logGoogleAuthFailure("google", googleError, { flow: "redirect" });
     await clearStateCookie();
-    return backToLogin(googleError, next);
+    return backToLogin(request, googleError, next);
   }
 
   if (!isGoogleRedirectFlowConfigured()) {
     logGoogleAuthFailure("callback", "not_configured", { flow: "redirect" });
-    return backToLogin("not_configured", next);
+    return backToLogin(request, "not_configured", next);
   }
 
   // 2. CSRF / replay guard: sealed cookie must open AND match ?state.
@@ -85,14 +87,14 @@ export async function GET(request: Request) {
     // raw-JSON dead end mid sign-in (state cookie older than 10 min, a second
     // tab, the back button). Same guard, no exchange, no session: just land on
     // the login page with the "link expired, start again" copy.
-    return backToLogin("state_mismatch", next);
+    return backToLogin(request, "state_mismatch", next);
   }
 
   const code = searchParams.get("code");
   if (!code) {
     logGoogleAuthFailure("callback", "missing_code", { flow: "redirect" });
     await clearStateCookie();
-    return backToLogin("missing_code", next);
+    return backToLogin(request, "missing_code", next);
   }
 
   // 3. Exchange the one-shot code (+ PKCE verifier) for tokens; we only need id_token.
@@ -118,23 +120,23 @@ export async function GET(request: Request) {
       ...(codeOut === "redirect_uri_mismatch" ? { redirect_uri: redirectUri } : {}),
     });
     await clearStateCookie();
-    return backToLogin(codeOut, next);
+    return backToLogin(request, codeOut, next);
   }
   if (!idToken) {
     logGoogleAuthFailure("exchange", "no_id_token", { flow: "redirect" });
     await clearStateCookie();
-    return backToLogin("exchange_failed", next);
+    return backToLogin(request, "exchange_failed", next);
   }
 
   // 4. Same verification + back half as the GIS POST route.
   const verified = await verifyGoogleIdToken(idToken, { client });
   await clearStateCookie();
   if (!verified.ok) {
-    return backToLogin(verified.code === "token_incomplete" ? "token_invalid" : verified.code, next);
+    return backToLogin(request, verified.code === "token_incomplete" ? "token_invalid" : verified.code, next);
   }
 
   const done = await completeGoogleLogin(verified.profile, request, "redirect");
-  if (!done.ok) return backToLogin(done.code, next);
+  if (!done.ok) return backToLogin(request, done.code, next);
 
   // G37 D36 — the sealed "Keep me posted" choice, recorded now that the
   // sign-in succeeded (never before, never for anything else).

@@ -11,6 +11,7 @@ import {
 import { sendMagicLink } from "@/lib/email";
 import { hashIp, clientIpFromHeaders } from "@/lib/iphash";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 import {
   followUpCookieOptions,
@@ -52,7 +53,10 @@ async function POST_handler(request: Request) {
       followUp?: unknown;
     }) ?? {};
 
+  // A sign-in link for an existing account is not a try at signing up.
+  noteIntake(request, { email: typeof email === "string" ? email : null, skip: intent === "login" });
   if (!isValidEmail(email)) {
+    noteIntake(request, { reason: "email_invalid" });
     return NextResponse.json(
       { ok: false, error: "Valid email is required" },
       { status: 400 },
@@ -122,4 +126,4 @@ async function POST_handler(request: Request) {
 export const dynamic = "force-dynamic";
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/auth/request/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/auth/request/route.ts", method: "POST" }, withIntakeAttempt({ surface: "signup", kind: "magic_link" }, POST_handler));

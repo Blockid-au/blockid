@@ -5,6 +5,7 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { sendEmail } from "@/lib/email";
 import { sendOpsAlert } from "@/lib/ops-alert";
 import { isFoundingPromoActive } from "@/lib/founding-promo";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 import { sendContactConfirmation } from "@/lib/email/contact-confirmation";
 import { FOLLOW_UP_CONSENT_VERSION, normaliseInterest } from "@/lib/email/marketing-consent-copy";
@@ -165,6 +166,13 @@ async function POST_handler(request: Request) {
   // it at top level; a scraper replaying the JSON shape may nest it).
   const rawPayload = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
   const honey = (body as Record<string, unknown>)?.[HONEYPOT_FIELD] ?? rawPayload[HONEYPOT_FIELD];
+  const { [HONEYPOT_FIELD]: _trap, ...submitted } = rawPayload;
+  noteIntake(request, {
+    surface: source === "contact" ? "contact" : "lead",
+    email: typeof email === "string" ? email : null,
+    honeypot: typeof honey === "string" && honey.trim() !== "",
+    content: { source, ...submitted },
+  });
   if (typeof honey === "string" && honey.trim() !== "") {
     console.warn("[blockid:lead] honeypot tripped — dropped", { source: typeof source === "string" ? source : null });
     return NextResponse.json({ ok: true });
@@ -346,4 +354,4 @@ async function POST_handler(request: Request) {
 export const dynamic = "force-dynamic";
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/lead/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/lead/route.ts", method: "POST" }, withIntakeAttempt({ surface: "lead", kind: "form" }, POST_handler));

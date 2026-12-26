@@ -18,6 +18,7 @@ import { sendOpsAlert, mdEscape } from "@/lib/ops-alert";
 import { sendEmail } from "@/lib/email";
 import { insertNotification, ownerFromShareToken } from "@/lib/notifications";
 import { sendStep1 } from "@/lib/investor-drips/send";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 
 export const runtime = "nodejs";
@@ -79,6 +80,17 @@ async function POST_handler(
   }
 
   const email = (body.investor_email ?? "").trim().toLowerCase();
+  noteIntake(request, {
+    email,
+    content: {
+      source: "tbr_investor_interest",
+      name: body.investor_name,
+      firm: body.investor_firm,
+      role: body.investor_role,
+      interest: body.interest_level,
+      message: body.message,
+    },
+  });
   if (!email || !EMAIL_RE.test(email) || email.length > 254) {
     return NextResponse.json({ ok: false, error: "invalid_email" }, { status: 400 });
   }
@@ -266,4 +278,4 @@ function escapeHtml(s: string): string {
 }
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/tbr/[token]/lead/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/tbr/[token]/lead/route.ts", method: "POST" }, withIntakeAttempt({ surface: "lead", kind: "form" }, POST_handler));

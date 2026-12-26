@@ -10,6 +10,7 @@ import { sendExistingAccountNotice } from "@/lib/email";
 import { checkAuthIdentityLimit, checkAuthIpCeiling } from "@/lib/security/auth-rate-limit";
 import { claimForCurrentBrowser } from "@/lib/analyses/claim";
 import { hashIp, clientIpFromHeaders } from "@/lib/iphash";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 import { recordMarketingConsent } from "@/lib/consent";
 
@@ -48,15 +49,19 @@ async function POST_handler(request: Request) {
   try {
     const { email, password, displayName } = body ?? {};
 
+    noteIntake(request, { email: typeof email === "string" ? email : null, content: { display_name: displayName } });
     if (!isValidEmail(email)) {
+      noteIntake(request, { reason: "email_invalid" });
       return NextResponse.json({ ok: false, error: "Valid email is required" }, { status: 400 });
     }
     const identity = checkAuthIdentityLimit("register", request.headers, email as string);
     if (!identity.allowed) return tooMany(identity.resetIn);
     if (!password || typeof password !== "string") {
+      noteIntake(request, { reason: "password_missing" });
       return NextResponse.json({ ok: false, error: "Password is required" }, { status: 400 });
     }
     if ((password as string).length < 8) {
+      noteIntake(request, { reason: "weak_password" });
       return NextResponse.json({ ok: false, error: "Password must be at least 8 characters" }, { status: 400 });
     }
 
@@ -70,6 +75,7 @@ async function POST_handler(request: Request) {
 
     if (!result.ok) {
       if (result.reason === "email_taken") {
+        noteIntake(request, { outcome: "rejected", reason: "email_taken" });
         // Release QA-4 P2-a — never confirm to the caller that an account
         // exists. The response is the same generic "check your email" a
         // fresh signup would get when it needs confirmation; the mailbox
@@ -87,6 +93,7 @@ async function POST_handler(request: Request) {
       return NextResponse.json({ ok: false, error: msg }, { status: 400 });
     }
 
+    noteIntake(request, { userId: result.user!.id });
     await setSessionCookie(result.sessionToken!);
 
     // G34-BT2 EM05 (D24-e): express marketing consent from the UNTICKED
@@ -127,4 +134,4 @@ async function POST_handler(request: Request) {
 }
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/auth/register/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/auth/register/route.ts", method: "POST" }, withIntakeAttempt({ surface: "signup", kind: "password", success: "completed" }, POST_handler));

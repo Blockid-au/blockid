@@ -21,6 +21,7 @@
 // a 2 GB upload never reaches formData().
 
 import { NextResponse } from "next/server";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { isIntakeSlug } from "@/lib/intake/program-intakes";
@@ -72,6 +73,19 @@ async function POST_handler(request: Request, { params }: Ctx) {
     return NextResponse.json({ ok: false, error: "invalid_input", message: "Expected multipart/form-data" }, { status: 400 });
   }
 
+  const uploaded = form.get("deck");
+  noteIntake(request, {
+    kind: uploaded instanceof File && uploaded.size > 0 ? "deck" : "form",
+    email: text(form.get("founder_email")),
+    honeypot: (text(form.get(HONEYPOT_FIELD)) ?? "").trim() !== "",
+    content: {
+      intake_link: slug,
+      startup_name: text(form.get("startup_name")),
+      founder_name: text(form.get("founder_name")),
+      url: text(form.get("website")),
+      ...(uploaded instanceof File && uploaded.size > 0 ? { file_name: uploaded.name, file_type: uploaded.type, file_bytes: uploaded.size } : {}),
+    },
+  });
   // Honeypot: humans never see the field; a filled value is a bot → silent 204.
   if ((text(form.get(HONEYPOT_FIELD)) ?? "").trim()) return new NextResponse(null, { status: 204 });
 
@@ -91,6 +105,7 @@ async function POST_handler(request: Request, { params }: Ctx) {
     if (m && typeof v === "string") answers[m[1]!] = v;
   }
 
+  noteIntake(request, { content: { answers } });
   const result = await runIntakeSubmission({
     slug,
     startupName: text(form.get("startup_name")),
@@ -113,4 +128,4 @@ async function POST_handler(request: Request, { params }: Ctx) {
 }
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/intake/[slug]/submit/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/intake/[slug]/submit/route.ts", method: "POST" }, withIntakeAttempt({ surface: "intake_link", kind: "form" }, POST_handler));

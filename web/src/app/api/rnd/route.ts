@@ -10,6 +10,7 @@ import { projectScopeOrDeny } from "@/lib/project-members/http";
 import { sendSVIReport, sendWelcomeWithReport } from "@/lib/email";
 import { autoCreateUserWithTempPassword } from "@/lib/auth";
 import { createReportGoogleDoc } from "@/lib/google-drive";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 
 /** Map tier to the credit feature key used for billing. */
@@ -45,6 +46,11 @@ async function POST_handler(request: Request) {
     );
   }
 
+  noteIntake(request, {
+    kind: body?.fileName ? "file" : body?.rawText ? "text" : "unknown",
+    email: body?.email,
+    content: { description: body?.rawText, file_name: body?.fileName },
+  });
   if (!body?.email || !body.email.includes("@")) {
     return new Response(
       JSON.stringify({ error: "Valid email is required" }),
@@ -494,4 +500,4 @@ async function POST_handler(request: Request) {
 export const dynamic = "force-dynamic";
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/rnd/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/rnd/route.ts", method: "POST" }, withIntakeAttempt({ surface: "workspace_analyze" }, POST_handler));

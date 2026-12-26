@@ -6,6 +6,7 @@ import { writeFile, mkdir } from "fs/promises";
 import { existsSync } from "fs";
 import { join } from "path";
 import { randomBytes } from "crypto";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 
 export const dynamic = "force-dynamic";
@@ -215,6 +216,7 @@ async function POST_handler(request: Request) {
     return corsJson({ error: "No file provided. Send as multipart/form-data with field 'file'" }, origin, { status: 400 });
   }
 
+  noteIntake(request, { content: { file_name: file.name, file_type: file.type, file_bytes: file.size } });
   if (file.size > MAX_SIZE) {
     return corsJson({ error: `File too large. Max ${MAX_SIZE / 1024 / 1024}MB` }, origin, { status: 413 });
   }
@@ -245,6 +247,7 @@ async function POST_handler(request: Request) {
   // and expected to disappear.
   const scan = await scanBuffer(buffer);
   if (!scan.ok && scan.verdict === "infected") {
+    noteIntake(request, { reason: "malware" });
     await recordScan({
       userId: user?.id ?? null,
       filenameStored: filename,
@@ -343,4 +346,4 @@ export async function GET(request: Request) {
 }
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/upload/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/upload/route.ts", method: "POST" }, withIntakeAttempt({ surface: "workspace_upload", kind: "file", success: "started" }, POST_handler));

@@ -19,6 +19,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { canAfford, spendCredits, FEATURE_COSTS } from "@/lib/credits";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 
 export const runtime = "nodejs";
@@ -58,6 +59,7 @@ async function POST_handler(request: Request): Promise<Response> {
   }
 
   const pitchdeckId = typeof body?.pitchdeckId === "string" ? body.pitchdeckId.trim() : "";
+  noteIntake(request, { content: { pitchdeck_id: pitchdeckId, dimensions: body?.dims } });
   if (!pitchdeckId) {
     return NextResponse.json({ ok: false, error: "missing_pitchdeckId" }, { status: 400 });
   }
@@ -181,4 +183,4 @@ async function POST_handler(request: Request): Promise<Response> {
 }
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/pitchdeck/analyze/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/pitchdeck/analyze/route.ts", method: "POST" }, withIntakeAttempt({ surface: "workspace_analyze", kind: "deck" }, POST_handler));

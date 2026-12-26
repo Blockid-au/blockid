@@ -36,6 +36,7 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { getProject, roleCanWrite, creditChargeNote } from "@/lib/projects";
 import { parseFundingIntake, intakeToProjectGrantProfile } from "@/lib/funding/intake";
 import { buildReportFromIntake, countPaidFundingReports, newAccessToken, reportColumns } from "@/lib/funding/reports";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 import { emitEventSafe } from "@/lib/analytics/server";
 import { isPaygEnabled } from "@/lib/pricing/payg-flag";
@@ -82,6 +83,7 @@ async function POST_handler(request: Request) {
     return NextResponse.json({ ok: false, error: "Invalid JSON body", field: "description" }, { status: 400 });
   }
   const body: Record<string, unknown> = read.body && typeof read.body === "object" ? read.body : {};
+  noteIntake(request, { content: body });
   const parsed = parseFundingIntake(body);
   if (!parsed.ok) {
     return NextResponse.json({ ok: false, error: parsed.error, field: parsed.field }, { status: 400 });
@@ -227,4 +229,4 @@ async function POST_handler(request: Request) {
 }
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/funding/report/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/funding/report/route.ts", method: "POST" }, withIntakeAttempt({ surface: "funding_report", kind: "form", success: "completed" }, POST_handler));

@@ -16,7 +16,7 @@ import type { IntakeAttemptParams } from "./web-events";
 /** The column CHECK is 65,536 bytes of `content::text`, which adds spaces our count does not see. */
 export const MAX_CONTENT_BYTES = 60_000;
 
-const SECRET_KEY_RE = /pass(word|wd|code|phrase)|secret|token|api_?key|authori[sz]ation|cookie|session|credential|otp\b|\bpin\b|cvv|cvc|card_?n|payment_?method|captcha|signature/i;
+const SECRET_KEY_RE = /pass(word|wd|code|phrase)|secret|token|api_?key|authori[sz]ation|cookie|session|credential|otp\b|\bpin\b|cvv|cvc|card_?n|payment_?method|captcha|signature|nonce/i;
 const SECRET_TEXT_RES: readonly RegExp[] = [
   /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{8,}/g,
   /\bwhsec_[A-Za-z0-9]{8,}/g,

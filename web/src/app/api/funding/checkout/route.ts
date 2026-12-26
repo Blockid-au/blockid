@@ -30,6 +30,7 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { FUNDING_REPORT_3AUD } from "@/lib/pricing/v3-skus";
 import { parseFundingIntake } from "@/lib/funding/intake";
 import { createPendingGuestReport } from "@/lib/funding/reports";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 import { readPaygConfig } from "@/lib/pricing/payg-flag";
 import { PAYG_PRICING_VERSION, PAYG_SKUS, priceIdForSku } from "@/lib/pricing/v5-payg";
@@ -93,6 +94,7 @@ async function POST_handler(request: Request) {
   const body: Record<string, unknown> = read.body && typeof read.body === "object" ? read.body : {};
 
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  noteIntake(request, { email, content: { ...body, email: undefined } });
   if (email.length === 0 || email.length > 254 || !EMAIL_RE.test(email)) {
     return NextResponse.json({ ok: false, error: "Enter a valid email — the report link is sent there.", field: "email" }, { status: 400 });
   }
@@ -209,4 +211,4 @@ async function POST_handler(request: Request) {
 }
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/funding/checkout/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/funding/checkout/route.ts", method: "POST" }, withIntakeAttempt({ surface: "funding_report", kind: "form" }, POST_handler));

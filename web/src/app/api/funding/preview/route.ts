@@ -23,6 +23,7 @@ import { listGrants, listPrograms } from "@/lib/funding/data";
 import { parseFundingIntake } from "@/lib/funding/intake";
 import { buildFundingPreview } from "@/lib/funding/preview";
 import { FUNDING_DISCLAIMER } from "@/lib/agents/grant-advisor";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +42,7 @@ async function POST_handler(request: Request) {
     return NextResponse.json({ ok: false, error: "Invalid JSON body", field: "description" }, { status: 400 });
   }
   const body = read.body;
+  noteIntake(request, { content: body && typeof body === "object" ? { ...body } : null });
 
   const parsed = parseFundingIntake(body);
   if (!parsed.ok) {
@@ -60,4 +62,4 @@ async function POST_handler(request: Request) {
 }
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/funding/preview/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/funding/preview/route.ts", method: "POST" }, withIntakeAttempt({ surface: "funding_matcher", kind: "form", success: "completed" }, POST_handler));

@@ -55,6 +55,7 @@ import { getStripe, isStripeConfigured, STRIPE_PRICE_MAP } from "@/lib/stripe";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { ONE_CLICK_REPORT_3AUD } from "@/lib/pricing/v3-skus";
+import { noteIntake, withIntakeAttempt } from "@/lib/analytics/intake-attempt";
 import { apiRoute } from "@/lib/audit/api-route";
 import { readPaygConfig } from "@/lib/pricing/payg-flag";
 import { PAYG_PRICING_VERSION, PAYG_SKUS, priceIdForSku, reportSkuForTier, type PaygTier } from "@/lib/pricing/v5-payg";
@@ -157,6 +158,17 @@ async function POST_handler(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
+  {
+    const { inputType: kind, inputValue: value, inputFilename: file_name, description, email: typedEmail } = body;
+    const typed = typeof value === "string" ? value : undefined;
+    noteIntake(request, {
+      kind: kind === "pitch_file" ? "deck" : kind === "website_url" ? "website" : kind === "description" ? "text" : "unknown",
+      email: typeof typedEmail === "string" ? typedEmail : null,
+      // A pitch_file `inputValue` is a path on our disk, not something typed.
+      content: kind === "pitch_file" ? { file_name } : kind === "website_url" ? { url: typed } : { description: description ?? typed },
+    });
+  }
+
   // G37: a signed-in buyer pays by card with the ACCOUNT address — the
   // report and the receipt go there and the order is theirs from the start.
   let signedIn: { id: string; email: string } | null = null;
@@ -173,12 +185,14 @@ async function POST_handler(request: Request) {
     ? signedIn.email
     : typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   if (email.length === 0 || email.length > 254 || !EMAIL_RE.test(email)) {
+    noteIntake(request, { reason: "email_invalid" });
     return NextResponse.json({ error: "Invalid email" }, { status: 400 });
   }
 
   // Block disposable/throwaway email domains — real analyses require a
   // deliverable address so the report can be emailed.
   if (isDisposableEmail(email)) {
+    noteIntake(request, { reason: "email_disposable" });
     return NextResponse.json(
       { error: "Please use a real email address to receive your report." },
       { status: 400 },
@@ -356,6 +370,7 @@ async function POST_handler(request: Request) {
   }
 
   const guestAnalysisId = inserted.id as string;
+  noteIntake(request, { guestAnalysisId, email });
 
   const stripe = getStripe();
   if (!stripe) {
@@ -449,4 +464,4 @@ async function POST_handler(request: Request) {
 }
 
 // S20-A — audited via apiRoute (src/lib/audit/api-route.ts); exemptions live in src/lib/audit/allowlist.json.
-export const POST = apiRoute({ route: "api/guest-analysis/create-order/route.ts", method: "POST" }, POST_handler);
+export const POST = apiRoute({ route: "api/guest-analysis/create-order/route.ts", method: "POST" }, withIntakeAttempt({ surface: "guest_checkout" }, POST_handler));
