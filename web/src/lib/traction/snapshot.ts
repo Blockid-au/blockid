@@ -267,6 +267,7 @@ export interface TractionQuery extends PromiseLike<TractionQueryResult<unknown>>
   in: (col: string, v: readonly unknown[]) => TractionQuery;
   gte: (col: string, v: unknown) => TractionQuery;
   not: (col: string, op: string, v: unknown) => TractionQuery;
+  or: (filters: string) => TractionQuery;
   range: (from: number, to: number) => TractionQuery;
   order: (col: string, opts?: { ascending?: boolean }) => TractionQuery;
 }

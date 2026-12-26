@@ -44,6 +44,7 @@ function fakeClient(fake: Fake): TractionClient {
           if (op === "eq") out = out.filter((r) => String(r[col]) === val);
           if (op === "in") out = out.filter((r) => val.split(",").includes(String(r[col])));
           if (op === "notnull") out = out.filter((r) => r[col] !== null && r[col] !== undefined);
+          if (op === "notweb") out = out.filter((r) => r.source == null || r.source !== "web");
           if (op === "gte") out = out.filter((r) => String(r[col]) >= val);
         }
         return out;
@@ -57,6 +58,11 @@ function fakeClient(fake: Fake): TractionClient {
         in: (col, v) => (filters.push(`in|${col}|${v.map(String).join(",")}`), q),
         gte: (col, v) => (filters.push(`gte|${col}|${String(v)}`), q),
         not: (col, op, v) => (op === "is" && v === null ? filters.push(`notnull|${col}|`) : filters.push(`not|${col}|${String(v)}`), q),
+        or: (expr) => {
+          if (expr !== "source.is.null,source.neq.web") throw new Error(`unexpected or(): ${expr}`);
+          filters.push("notweb||");
+          return q;
+        },
         range: (a, b) => ((range = [a, b]), q),
         order: () => q,
         then: <R1 = TractionQueryResult, R2 = never>(
@@ -141,6 +147,7 @@ function fixture(): Fake {
         { event_name: "funding_report_paid", ts: recent, user_id: "u1" },
         { event_name: "dossier_view", ts: recent, user_id: "q2" }, // QA
         { event_name: "checkout_completed", ts: old, user_id: "u1" }, // too old
+        { event_name: "page_view", ts: recent, user_id: null, source: "web" }, // visit row (G42), not a funnel step
         // G16-A step funnel (funnel_7d_v2): u1 signed up + analysed (twice → one actor), a
         // qa-flagged sign_up must be dropped by the reducer even before the keptIds filter.
         { event_id: "e1", event_name: "sign_up", ts: recent, user_id: "u1", params: { method: "google", segment: "founder" } },
