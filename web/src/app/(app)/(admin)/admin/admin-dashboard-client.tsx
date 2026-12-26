@@ -331,6 +331,18 @@ export function AdminDashboardClient({
               highlight: true,
             },
             {
+              href: "/admin/traffic",
+              label: "Traffic",
+              desc: "Who visited, which pages, where they stopped, who paid. Bots and team shown apart",
+              highlight: true,
+            },
+            {
+              href: "/admin/customers",
+              label: "Customers",
+              desc: "New and returning customers, and a timeline of what each one did",
+              highlight: true,
+            },
+            {
               href: "/admin/submissions",
               label: "Submissions",
               desc: "Every valuation / business report: status, revenue, AI cost, run time — weekly e-mail + CSV",

@@ -2,9 +2,15 @@
 // docs/plans/g42-real-traffic-full-review-2026-12-25.md § 2).
 //
 // session_id is a hash salted per Sydney day, so one id = one VISITOR-DAY: the
-// same person on two days is two. Rows without a session_id (GPC / DNT) count
-// as views only — they cannot be placed in a visit, so they never enter
-// visitor-days, entry / exit pages, sources or paths.
+// same person on two days is two. A row without a session_id falls back to its
+// account / consented visitor id for that day; with none of the three (GPC /
+// DNT) it counts as a view only — it cannot be placed in a visit, so it never
+// enters visitor-days, entry / exit pages, sources or paths.
+//
+// Identity (§ 5): account = signed in, visitor = consented first-party cookie,
+// day = neither. Only account and visitor rows can be recognised on another
+// day, so `known` (people, came back) is built from those two and never from
+// `day` rows.
 //
 // Input rows must be `traffic='human'` and sorted by ts. The event writer
 // inserts in batches that share one timestamp, so the order of two pages in the
@@ -20,6 +26,9 @@ export interface WebEventRow {
   ts: string;
   event_name: string;
   session_id: string | null;
+  user_id: string | null;
+  visitor_id: string | null;
+  identity: string | null;
   path: string | null;
   ref_host: string | null;
   utm_source: string | null;
@@ -68,7 +77,14 @@ export interface AttemptStat {
   outcomes: Record<AttemptOutcome, number>;
 }
 
+export type IdentityLevel = "account" | "visitor" | "day";
+export const IDENTITY_LEVELS: readonly IdentityLevel[] = ["account", "visitor", "day"];
+
 export interface WebTraffic {
+  /** Views and visitor-days per identity level; a visit takes its best level. */
+  identity: Record<IdentityLevel, { views: number; visitorDays: number }>;
+  /** People we can recognise again (account or consented cookie) — never `day`. */
+  known: { people: number; cameBack: number };
   views: number;
   visitorDays: number;
   /** Views from visitors who opted out of being linked (no session). */
@@ -123,6 +139,50 @@ export function sourceOf(r: Pick<WebEventRow, "ref_host" | "utm_source" | "utm_m
   return !host || OWN_HOST.test(host) ? "Direct or unknown" : host;
 }
 
+export function identityOf(r: Pick<WebEventRow, "user_id" | "visitor_id" | "identity">): IdentityLevel {
+  if (r.user_id) return "account";
+  if (r.visitor_id) return "visitor";
+  // A claimed level without the id behind it cannot be recognised again.
+  return "day";
+}
+
+/** Give every row a visit key in session_id (see the header) — pure copy. */
+function withVisitKeys(rows: readonly WebEventRow[], day: (t: number) => string): WebEventRow[] {
+  return rows.map((r) => {
+    if (r.session_id) return r;
+    const who = r.user_id ? `u:${r.user_id}` : r.visitor_id ? `v:${r.visitor_id}` : null;
+    return who ? { ...r, session_id: `${who}:${day(Date.parse(r.ts))}` } : r;
+  });
+}
+
+function buildIdentity(views: readonly WebEventRow[], day: (t: number) => string): Pick<WebTraffic, "identity" | "known"> {
+  const identity: WebTraffic["identity"] = { account: { views: 0, visitorDays: 0 }, visitor: { views: 0, visitorDays: 0 }, day: { views: 0, visitorDays: 0 } };
+  const rank: Record<IdentityLevel, number> = { day: 0, visitor: 1, account: 2 };
+  const visitLevel = new Map<string, IdentityLevel>();
+  // A cookie seen with exactly one account is that account's.
+  const accounts = new Map<string, Set<string>>();
+  for (const v of views) {
+    if (v.visitor_id && v.user_id) (accounts.get(v.visitor_id) ?? accounts.set(v.visitor_id, new Set()).get(v.visitor_id)!).add(v.user_id);
+  }
+  const daysOf = new Map<string, Set<string>>();
+  for (const v of views) {
+    const level = identityOf(v);
+    identity[level].views += 1;
+    if (v.session_id) {
+      const cur = visitLevel.get(v.session_id);
+      if (!cur || rank[level] > rank[cur]) visitLevel.set(v.session_id, level);
+    }
+    if (level === "day") continue;
+    const owners = v.visitor_id ? accounts.get(v.visitor_id) : undefined;
+    const person = v.user_id ? `u:${v.user_id}` : owners?.size === 1 ? `u:${[...owners][0]}` : `v:${v.visitor_id}`;
+    let d = daysOf.get(person);
+    if (!d) daysOf.set(person, (d = new Set()));
+    d.add(day(Date.parse(v.ts)));
+  }
+  for (const level of visitLevel.values()) identity[level].visitorDays += 1;
+  return { identity, known: { people: daysOf.size, cameBack: [...daysOf.values()].filter((d) => d.size > 1).length } };
+}
+
 function buildTrend(views: readonly WebEventRow[], period: TrafficPeriod): TrendPoint[] {
   const from = Date.parse(period.from);
   const until = Date.parse(period.until);
@@ -170,7 +230,8 @@ export function aggregateWebTraffic(rows: readonly WebEventRow[], period: Traffi
   const views: WebEventRow[] = [];
   const engagedRows: WebEventRow[] = [];
   const attemptsRows: WebEventRow[] = [];
-  for (const r of rows) {
+  const day = dayKeyer();
+  for (const r of withVisitKeys(rows, day)) {
     if (r.event_name === "page_view") views.push(r);
     else if (r.event_name === "page_engaged") engagedRows.push(r);
     else if (r.event_name === "intake_attempt") attemptsRows.push(r);
@@ -271,6 +332,7 @@ export function aggregateWebTraffic(rows: readonly WebEventRow[], period: Traffi
   }
 
   return {
+    ...buildIdentity(views, day),
     views: views.length,
     visitorDays: visits.size,
     unlinkedViews: views.reduce((n, v) => n + (v.session_id ? 0 : 1), 0),
