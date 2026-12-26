@@ -22,6 +22,7 @@ import * as React from "react";
 import { ChevronDown, Lock, Sparkles } from "lucide-react";
 import { trackEvent } from "@/lib/analytics";
 import { useAuthUser } from "@/hooks/useAuthUser";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useEntitlement } from "@/hooks/useEntitlement";
 import {
   DEMOGRAPHIC_TOGGLES,
@@ -156,6 +157,7 @@ export function FundingIntake({
 }: FundingIntakeProps) {
   const [form, setForm] = React.useState<FormState>(() => initialForm(initial));
   const [drawer, setDrawer] = React.useState(false);
+  const hydrated = useHydrated();
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [preview, setPreview] = React.useState<FundingPreviewPayload | null>(null);
@@ -249,7 +251,10 @@ export function FundingIntake({
               : `Tell us three things and we match them to you — the list is free, the analysis is ${view.funding}.`}
         </p>
 
-        <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate data-funding-intake>
+        <form onSubmit={onSubmit} className="mt-6" noValidate data-funding-intake>
+          {/* Every field is controlled: a click or a word typed before React is
+              attached would be silently reset, so the form opens when it is ready. */}
+          <fieldset disabled={!hydrated} className="min-w-0 space-y-5">
           <div>
             <label htmlFor="fi-description" className="block text-sm font-semibold text-primary">
               1. What are you building?
@@ -460,9 +465,10 @@ export function FundingIntake({
             <span className="text-xs text-tertiary">
               {variant === "workspace"
                 ? `The preview is free — the full report is ${view.funding} (${creditsLabel(view.fundingCredits)}) or included in Starter.`
-                : "No signup. Nothing is stored until you buy a report."}
+                : "Free, and no signup needed."}
             </span>
           </div>
+          </fieldset>
         </form>
       </div>
 
