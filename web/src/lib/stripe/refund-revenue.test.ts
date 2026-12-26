@@ -6,7 +6,7 @@ const admin = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/supabase", () => ({ getSupabaseAdmin: () => admin.db }));
 
 import { PAYG_UNIQUE, PaygFakeDb } from "@/lib/pricing/payg-fake-db.fixture";
-import { bookAutomaticRefund, bookChargeRefund, bookCreditNote, bookLostDispute } from "./refund-revenue";
+import { bookAutomaticRefund, bookChargeRefund, bookCreditNote, bookLostDispute, saleRefsFromStripe } from "./refund-revenue";
 import { insertRevenueOncePerSession } from "./revenue-events";
 
 /** The live columns of public.revenue_events (read 2026-12-26). */
@@ -114,5 +114,37 @@ describe("other reversals", () => {
     admin.db = db({}, { failing: ["guest_analyses"] });
     await expect(bookAutomaticRefund({ paymentIntentId: "pi_1", amountCents: 999 })).resolves.toBeUndefined();
     spy.mockRestore();
+  });
+});
+
+describe("credit packs and subscriptions (no payment intent in our tables)", () => {
+  const stripe = (sessions: string[], invoices: string[]) => ({
+    checkout: { sessions: { list: vi.fn(async () => ({ data: sessions.map((id) => ({ id })) })) } },
+    invoicePayments: { list: vi.fn(async () => ({ data: invoices.map((invoice) => ({ invoice })) })) },
+  });
+  const lookup = (s: ReturnType<typeof stripe>) => (pi: string) => saleRefsFromStripe(s, pi);
+
+  it("a credit pack is found by its Checkout session", async () => {
+    const d = db({ revenue_events: [sale({ kind: "credit_pack", gross_aud_cents: 900, user_id: "u-1", detail: { session_id: "cs_pack" } })] });
+    expect(await bookChargeRefund(d as never, refund(900), lookup(stripe(["cs_pack"], [])))).toEqual({ booked: true, cents: 900 });
+    expect(reversals(d)[0]).toMatchObject({ user_id: "u-1", gross_aud_cents: -900, detail: { subject: "ledger_sale", sale_session_id: "cs_pack", sale_event_id: "evt_sale" } });
+  });
+  it("a renewal is found by its invoice, and a replay adds nothing", async () => {
+    const d = db({ revenue_events: [sale({ kind: "renewal", user_id: "u-1", detail: { invoice_id: "in_1" } })] });
+    const l = lookup(stripe([], ["in_1"]));
+    await bookChargeRefund(d as never, refund(400), l);
+    expect(await bookChargeRefund(d as never, refund(400), l)).toEqual({ booked: false, reason: "nothing_new" });
+    expect(reversals(d)).toHaveLength(1);
+    expect(reversals(d)[0]).toMatchObject({ gross_aud_cents: -400, detail: { sale_session_id: null, sale_event_id: "evt_sale" } });
+  });
+  it("another site's payment on the shared Stripe account is not booked", async () => {
+    const d = db({ revenue_events: [sale()] });
+    expect(await bookChargeRefund(d as never, refund(900), lookup(stripe(["cs_other"], ["in_other"])))).toEqual({ booked: false, reason: "not_ours" });
+  });
+  it("our own orders never ask Stripe; a Stripe failure throws so the webhook is retried", async () => {
+    const s = stripe([], []);
+    await bookChargeRefund(db({ guest_analyses: [guest], revenue_events: [sale()] }) as never, refund(999), lookup(s));
+    expect(s.checkout.sessions.list).not.toHaveBeenCalled();
+    await expect(bookChargeRefund(db() as never, refund(1), async () => { throw new Error("stripe down"); })).rejects.toThrow("stripe down");
   });
 });

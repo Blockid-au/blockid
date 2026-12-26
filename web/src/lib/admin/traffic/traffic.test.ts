@@ -163,6 +163,10 @@ describe("refund rows in the ledger", () => {
   it("a partial refund keeps the sale and takes its part out of the revenue", () => {
     expect(totals(sale, back(2, 300))).toMatchObject({ paid: 1, revenueCents: 699, refunded: 0, refundedCents: 300 });
   });
+  it("a refunded renewal, which has no session, is matched by its ledger event", () => {
+    const renewal = { ...sale, session_id: null, stripe_event_id: "evt_RENEW", kind: "renewal" };
+    expect(totals(renewal, { ...back(2, 999), sale_session_id: null, sale_event_id: "evt_RENEW" })).toMatchObject({ paid: 0, revenueCents: 0, refunded: 1, refundedCents: 999 });
+  });
   it("partial refunds that add up to the sale make it refunded", () => {
     expect(totals(sale, back(2, 300), back(3, 699))).toMatchObject({ paid: 0, revenueCents: 0, refunded: 1, refundedCents: 999 });
   });

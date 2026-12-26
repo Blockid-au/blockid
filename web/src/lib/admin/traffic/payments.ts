@@ -29,6 +29,8 @@ export interface RevenueRow {
   original_created: string | null;
   /** On refund / chargeback rows: the session of the sale (lib/stripe/refund-revenue.ts). */
   sale_session_id?: string | null;
+  /** …and the Stripe event id of its ledger row (renewals have no session). */
+  sale_event_id?: string | null;
 }
 export interface GuestSaleRow {
   id: string;
@@ -120,9 +122,11 @@ export function buildPayments(input: {
   }
   // Ledger reversals are negative rows that name the sale's session.
   const reversed = new Map<string, number>();
+  const keyByEvent = new Map(input.revenue.flatMap((r) => (r.stripe_event_id ? [[r.stripe_event_id, r.session_id ?? `revenue:${r.id}`] as const] : [])));
   for (const r of input.revenue) {
-    if ((r.kind !== "refund" && r.kind !== "chargeback") || !r.sale_session_id) continue;
-    reversed.set(r.sale_session_id, (reversed.get(r.sale_session_id) ?? 0) - Number(r.gross_aud_cents ?? 0));
+    if (r.kind !== "refund" && r.kind !== "chargeback") continue;
+    const key = r.sale_session_id ?? (r.sale_event_id ? keyByEvent.get(r.sale_event_id) : undefined);
+    if (key) reversed.set(key, (reversed.get(key) ?? 0) - Number(r.gross_aud_cents ?? 0));
   }
   for (const p of out.values()) {
     if (p.state === "refunded") p.refundedCents = p.amountCents;

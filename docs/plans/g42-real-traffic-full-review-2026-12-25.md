@@ -75,3 +75,11 @@ Mục tiêu: biết ai vào, ai quay lại, đã làm gì, đã nhập gì.
 - **Làm đề xuất 1 và 2 (LIVE `4a89c68b6`, qa:live xem live-qa-latest.json):** nút đầu trang "Analyse a business" → `/analyze` (CTA id `nav_analyse`; "Start a cohort" chỉ còn ở trang programs); dòng "You see the price before you pay." cạnh ô nhập (EN + VI); `arm` GA4 = `g42-price-note-v1`.
 - **GA4:** Admin API đã bật, đọc được. Tạo dimension bị `permission_denied`: service account chỉ có Viewer; cần Editor trên property 538350801 (chỉ admin GA4 làm được).
 - **Không mua thử A$9.99.**
+
+### Đợt 6 (26/12/2026)
+
+- Hoàn tiền / chargeback của gói credit và thuê bao được ghi vào `revenue_events`: tìm giao dịch qua Checkout session hoặc hoá đơn trên Stripe; khoản không có dòng bán của BlockID bị bỏ qua (tài khoản Stripe dùng chung).
+- Điện thoại: `/auth/login` không còn hộp Google One Tap che form (nút Google vẫn còn); nút cookie thu thành biểu tượng.
+- `payg_paid` vào danh sách kiểm tra GA4 hằng tuần.
+- **Quyền cố vấn:** không trang nào gắn nút yêu cầu và không e-mail nào gửi link duyệt, nên khách không vào được luồng hỏng. Làm thật cần bảng mới (`mentor_grant_requests`), chờ founder.
+- **GA4 Editor:** vẫn `permission_denied` khi thử lại.

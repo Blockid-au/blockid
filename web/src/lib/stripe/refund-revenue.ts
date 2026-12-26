@@ -10,7 +10,8 @@
 //   GST     mirrors the sale: the share of GST the sale row recorded, or the
 //           split a sale would get today when the sale was never booked.
 //   ours    the Stripe account also serves other sites, so only a payment we
-//           can tie to a BlockID order or reseller commission is booked.
+//           can tie to a BlockID order, a reseller commission or a sale
+//           already in the ledger (credit packs, subscriptions) is booked.
 //
 // `detail` deliberately has no `session_id` key: stripe-reconcile and
 // insertRevenueOncePerSession read that key as "this SALE is booked". The
@@ -24,13 +25,52 @@ type Db = Pick<SupabaseClient, "from">;
 type Row = Record<string, unknown>;
 
 interface Sale {
-  subject: "guest_analysis" | "report_order" | "funding_report" | "reseller_commission";
+  subject: "guest_analysis" | "report_order" | "funding_report" | "reseller_commission" | "ledger_sale";
   subjectId: string;
   userId: string | null;
   sessionId: string | null;
   /** reseller_commissions.stripe_event_id = the sale row's event id. */
   saleEventId: string | null;
   resellerId: string | null;
+}
+
+/** What Stripe says a payment paid for. */
+export interface StripeSaleRefs {
+  sessionIds: string[];
+  invoiceIds: string[];
+}
+
+interface SaleRefStripe {
+  checkout: { sessions: { list(args: { payment_intent: string; limit: number }): Promise<{ data: Array<{ id: string }> }> } };
+  invoicePayments: {
+    list(args: { payment: { type: "payment_intent"; payment_intent: string }; limit: number }): Promise<{ data: Array<{ invoice: string | { id: string } }> }>;
+  };
+}
+
+/** Credit packs and subscriptions keep no payment intent in our tables: ask Stripe. Throws on a Stripe failure. */
+export async function saleRefsFromStripe(stripe: SaleRefStripe, paymentIntentId: string): Promise<StripeSaleRefs> {
+  const [sessions, invoices] = await Promise.all([
+    stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 5 }),
+    stripe.invoicePayments.list({ payment: { type: "payment_intent", payment_intent: paymentIntentId }, limit: 5 }),
+  ]);
+  return {
+    sessionIds: sessions.data.map((s) => s.id),
+    invoiceIds: invoices.data.map((p) => (typeof p.invoice === "string" ? p.invoice : p.invoice.id)),
+  };
+}
+
+type RefLookup = (paymentIntentId: string) => Promise<StripeSaleRefs>;
+
+/** The sale row that Stripe's session or invoice booked. No row = not ours. */
+async function ledgerSale(db: Db, refs: StripeSaleRefs): Promise<Sale | null> {
+  const keys = [...refs.invoiceIds.map((id) => ["detail->>invoice_id", id] as const), ...refs.sessionIds.map((id) => ["detail->>session_id", id] as const)];
+  for (const [col, id] of keys) {
+    const row = await one(db, "revenue_events", "id, user_id, stripe_event_id, reseller_id, detail", col, id);
+    if (!row) continue;
+    const session = str((row.detail as Row | null)?.session_id);
+    return { subject: "ledger_sale", subjectId: String(row.id), userId: str(row.user_id), sessionId: session, saleEventId: str(row.stripe_event_id), resellerId: str(row.reseller_id) };
+  }
+  return null;
 }
 
 export type BookOutcome = { booked: true; cents: number } | { booked: false; reason: "not_ours" | "nothing_new" | "duplicate" };
@@ -45,7 +85,7 @@ async function one(db: Db, table: string, cols: string, col: string, value: stri
   return Array.isArray(data) && data.length > 0 ? (data[0] as unknown as Row) : null;
 }
 
-async function resolveSale(db: Db, ref: { paymentIntentId: string | null; chargeId: string | null }): Promise<Sale | null> {
+async function resolveSale(db: Db, ref: { paymentIntentId: string | null; chargeId: string | null }, lookup?: RefLookup): Promise<Sale | null> {
   const commission = ref.chargeId ? await one(db, "reseller_commissions", "id, reseller_id, stripe_event_id", "stripe_charge_id", ref.chargeId) : null;
   const resellerId = str(commission?.reseller_id);
   const saleEventId = str(commission?.stripe_event_id);
@@ -60,7 +100,8 @@ async function resolveSale(db: Db, ref: { paymentIntentId: string | null; charge
       if (row) return { subject, subjectId: String(row.id), userId: str(row.user_id), sessionId: str(row.stripe_session_id), saleEventId, resellerId };
     }
   }
-  return commission ? { subject: "reseller_commission", subjectId: String(commission.id), userId: null, sessionId: null, saleEventId, resellerId } : null;
+  if (commission) return { subject: "reseller_commission", subjectId: String(commission.id), userId: null, sessionId: null, saleEventId, resellerId };
+  return ref.paymentIntentId && lookup ? ledgerSale(db, await lookup(ref.paymentIntentId)) : null;
 }
 
 /** GST inside `cents` of this sale (both positive). */
@@ -90,7 +131,7 @@ async function insertReversal(
     net_aud_cents: -(row.cents - row.gst) || 0,
     currency: row.currency.toUpperCase(),
     kind: row.kind,
-    detail: { ...row.detail, subject: sale.subject, subject_id: sale.subjectId, sale_session_id: sale.sessionId },
+    detail: { ...row.detail, subject: sale.subject, subject_id: sale.subjectId, sale_session_id: sale.sessionId, sale_event_id: sale.saleEventId },
   });
   if (!error) return { booked: true, cents: row.cents };
   if (error.code === "23505") return { booked: false, reason: "duplicate" };
@@ -105,10 +146,11 @@ async function insertReversal(
 export async function bookChargeRefund(
   db: Db,
   args: { paymentIntentId: string | null; chargeId: string | null; refundedCents: number; currency?: string | null },
+  lookup?: RefLookup,
 ): Promise<BookOutcome> {
   const ref = args.paymentIntentId ?? args.chargeId;
   if (!ref || !(args.refundedCents > 0)) return { booked: false, reason: "nothing_new" };
-  const sale = await resolveSale(db, args);
+  const sale = await resolveSale(db, args, lookup);
   if (!sale) return { booked: false, reason: "not_ours" };
 
   const { data, error } = await db.from("revenue_events").select("gross_aud_cents, gst_aud_cents").eq("kind", "refund").eq("detail->>refund_ref", ref);
@@ -136,9 +178,10 @@ export async function bookChargeRefund(
 export async function bookLostDispute(
   db: Db,
   args: { disputeId: string; paymentIntentId: string | null; chargeId: string | null; cents: number; currency?: string | null },
+  lookup?: RefLookup,
 ): Promise<BookOutcome> {
   if (!(args.cents > 0)) return { booked: false, reason: "nothing_new" };
-  const sale = await resolveSale(db, args);
+  const sale = await resolveSale(db, args, lookup);
   if (!sale) return { booked: false, reason: "not_ours" };
   const currency = args.currency ?? "aud";
   return insertReversal(db, sale, {

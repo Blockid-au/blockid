@@ -272,6 +272,14 @@ export async function POST(request: Request) {
     if (error) console.warn("[blockid:stripe] guest order refund bookkeeping failed", error.message);
   }
 
+  /** Credit packs and subscriptions: only Stripe knows which session or invoice a payment settled. */
+  async function saleRefLookup(paymentIntentId: string) {
+    const stripe = getStripe();
+    if (!stripe) return { sessionIds: [], invoiceIds: [] };
+    const { saleRefsFromStripe } = await import("@/lib/stripe/refund-revenue");
+    return saleRefsFromStripe(stripe, paymentIntentId);
+  }
+
   /**
    * G42: the negative revenue row for a refund, full or partial. Everything
    * before it is idempotent, so a database failure asks Stripe to retry.
@@ -284,7 +292,7 @@ export async function POST(request: Request) {
         chargeId: charge.id,
         refundedCents: charge.amount_refunded ?? 0,
         currency: charge.currency,
-      });
+      }, saleRefLookup);
       console.info("[blockid:stripe] refund revenue", { charge: charge.id, ...outcome });
     } catch (err) {
       throw new RetryableWebhookError(`refund not booked: ${err instanceof Error ? err.message : String(err)}`);
@@ -301,7 +309,7 @@ export async function POST(request: Request) {
         chargeId: stripeId(dispute.charge),
         cents: dispute.amount ?? 0,
         currency: dispute.currency,
-      });
+      }, saleRefLookup);
     } catch (err) {
       throw new RetryableWebhookError(`chargeback not booked: ${err instanceof Error ? err.message : String(err)}`);
     }

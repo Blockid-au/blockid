@@ -110,7 +110,9 @@ const stripeSubscriptionsList = vi.fn();
 vi.mock("@/lib/stripe", () => ({
   isStripeConfigured: () => true,
   getStripe: () => ({
-    checkout: { sessions: { retrieve: stripeSessionsRetrieve } },
+    // No session or invoice of ours by default: another site's payment.
+    checkout: { sessions: { retrieve: stripeSessionsRetrieve, list: async () => ({ data: [] }) } },
+    invoicePayments: { list: async () => ({ data: [] }) },
     subscriptions: { retrieve: stripeSubscriptionsRetrieve, cancel: stripeSubscriptionsCancel, list: stripeSubscriptionsList },
   }),
   STRIPE_PRICE_MAP: {

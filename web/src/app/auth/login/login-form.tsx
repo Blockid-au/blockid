@@ -265,6 +265,9 @@ function GoogleSignIn({
           });
           setGsiReady(true);
         }
+        // Not on phones (G42): there One Tap is a sheet over the form, and the
+        // Google button above does the same thing.
+        if (window.matchMedia?.("(max-width: 639px)").matches) return;
         // One Tap. Its notification is the only place GIS reports WHY nothing
         // happened (unregistered origin, no Google session, cooldown…). Under
         // FedCM most getters return undefined — then nothing is logged.

@@ -11,6 +11,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
+import { Cookie } from "lucide-react";
 import { answerRecognition, denyConsent, grantConsent, hasResponded, needsRecognitionAnswer } from "@/lib/analytics/consent";
 import { FLOATING_SLOT, FloatingSlot } from "@/components/ui/floating-stack";
 
@@ -141,9 +142,11 @@ export function ConsentBanner() {
           onClick={() => setVisible(true)}
           aria-label="Open cookie preferences"
           data-testid="cookie-prefs-pill"
-          className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface/90 px-3 text-xs font-medium text-primary shadow-md backdrop-blur hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-surface/90 text-xs sm:px-3 font-medium text-primary shadow-md backdrop-blur hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy"
         >
-          Cookie prefs
+          {/* An icon on phones (G42): the full label covered text at the foot of the screen. */}
+          <Cookie className="size-5 sm:hidden" aria-hidden />
+          <span className="hidden sm:inline">Cookie prefs</span>
         </button>
       </FloatingSlot>
     );

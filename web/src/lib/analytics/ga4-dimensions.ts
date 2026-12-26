@@ -149,6 +149,8 @@ export const GA4_AUDIT_EVENTS: readonly string[] = Object.freeze([
   "trust_report_purchased",
   "evaluator_trial_started",
   "subscription_created",
+  // G42 — the A$9.99 Full report and the other PAYG orders
+  "payg_paid",
   "tbr_share_created",
   "dossier_view",
   "assessment_submitted",
