@@ -325,7 +325,7 @@ const INVESTOR: Plan[] = [
     tagline: "Angels, syndicate members, mentors",
     public: true,
     features: [
-      "10 Trusted Business Reports a month included (A$30 value)",
+      "10 Trusted Business Reports a month included",
       "25 tracked startups, 1 seat",
       "Weekly Progress Radar — score deltas, stage changes, new evidence",
       "Deal-flow feed + watchlist",
