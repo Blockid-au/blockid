@@ -135,7 +135,7 @@ export default function StartupPackagePage() {
             <li>• 4 auto-agent passes on the interview</li>
             <li>• Day-0 dataroom (10 templates)</li>
             <li>• Public /startup/[slug] listing</li>
-            <li>• DB-first reserved cap-table allocation</li>
+            <li id="cap-table" className="scroll-mt-24">• DB-first reserved cap-table allocation</li>
             <li>• Weekly progress email (phase-aware)</li>
             <li>• Live SVI meter as you type</li>
             <li>• Downloadable PDF pack + investor one-pager</li>
