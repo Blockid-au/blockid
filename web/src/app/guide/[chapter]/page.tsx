@@ -28,6 +28,7 @@ import {
   type ChapterSlug,
 } from "@/lib/guide/startup-journey";
 import { getLocale, type Locale } from "@/lib/i18n";
+import { HOMEPAGE_HERO } from "@/lib/marketing/homepage-hero";
 
 const SITE_URL = "https://blockid.au";
 
@@ -184,6 +185,13 @@ function ChapterBody({ c, locale }: { c: Chapter; locale: Locale }) {
           {locale === "vi" ? "Bước tiếp theo" : "Next step"}
         </p>
         <p className="mt-2 text-sm text-slate-700">{t(c.cta)}</p>
+        <Link
+          href="/analyze"
+          data-cta-id="guide_chapter_analyse"
+          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-action px-5 text-sm font-semibold text-on-action transition hover:bg-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy focus-visible:ring-offset-2"
+        >
+          {HOMEPAGE_HERO[locale].submit}
+        </Link>
       </section>
     </>
   );

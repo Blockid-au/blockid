@@ -152,7 +152,8 @@ export default async function PricingPage() {
         sub="Free trial on every self-serve plan — Founder (Starter, Growth), Evaluator (Scout, Firm, Program, Fund) or Programs (Intake link, Cohort 25, Cohort 100). Card required at signup, charged only when the trial ends (7 days; 14 days on Programs). Cancel anytime before with no charge. Enterprise on request."
         ctas={[
           // G25-D: the hero trial CTA lands on the review step, never on a card form or Stripe.
-          { href: checkoutReviewHref({ plan: "founder_growth", trial: true, entry: "pricing_hero" }), label: "Start 7-day free trial", ctaId: "pricing_hero_trial" },
+          // G42-E: it names the plan — the ladder below opens on Evaluator plans.
+          { href: HERO_TRIAL_HREF, label: HERO_TRIAL_LABEL, ctaId: "pricing_hero_trial" },
           { href: "#pricing-matrix", label: "See the plans below", variant: "link" },
         ]}
         align="start"
@@ -254,7 +255,7 @@ export default async function PricingPage() {
 
       {/* Persistent bottom CTA — hidden 7 days after dismissal. Marketing
           surface only. */}
-      <StickyCta variant="pricing" phase="validation" location="pricing" />
+      <StickyCta variant="pricing" phase="validation" location="pricing" hrefOverride={HERO_TRIAL_HREF} labelOverride={HERO_TRIAL_LABEL} />
     </MarketingShell>
   );
 }
@@ -297,6 +298,10 @@ const CONTACT_SALES_TIERS: ReadonlyArray<ContactSalesTier> = [
     blurb: "Read-only Startup Value Index feed — 1,000 calls a day, 2 keys. Data access only, no workspace.",
   },
 ];
+
+/** The hero and the sticky bar are the same offer: same plan, same review step. */
+const HERO_TRIAL_HREF = checkoutReviewHref({ plan: "founder_growth", trial: true, entry: "pricing_hero" });
+const HERO_TRIAL_LABEL = "Start 7-day Founder Growth trial";
 
 const PRICING_GUARANTEES = [
   "7-day free trial on every Founder and Evaluator plan",

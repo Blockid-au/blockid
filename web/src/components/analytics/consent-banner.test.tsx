@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { shouldRevealOnScroll } from "./consent-banner";
 
 const src = readFileSync(path.join(__dirname, "consent-banner.tsx"), "utf8");
 
@@ -26,5 +27,14 @@ describe("consent banner — template buttons", () => {
 describe("G37 — the banner steps aside for modal dialogs", () => {
   it("carries the `consent-banner` hook class globals.css hides while an aria-modal dialog is open", () => {
     expect(src).toMatch(/className="consent-banner fixed/);
+  });
+});
+
+describe("G42-E — a phone visitor sees the page before the banner", () => {
+  it("waits for half a screen of scrolling, and never opens over a field being typed in", () => {
+    expect(shouldRevealOnScroll({ scrollY: 0, viewportHeight: 667, typing: false })).toBe(false);
+    expect(shouldRevealOnScroll({ scrollY: 333, viewportHeight: 667, typing: false })).toBe(false);
+    expect(shouldRevealOnScroll({ scrollY: 334, viewportHeight: 667, typing: false })).toBe(true);
+    expect(shouldRevealOnScroll({ scrollY: 2000, viewportHeight: 667, typing: true })).toBe(false);
   });
 });

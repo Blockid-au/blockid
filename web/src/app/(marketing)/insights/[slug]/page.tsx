@@ -104,7 +104,10 @@ export default async function InsightPage({
         eyebrow={cat.label}
         title={article.title}
         sub={article.description}
-        ctas={[{ href: "/insights", label: "All insights", variant: "secondary" }]}
+        ctas={[
+          { href: "/analyze", label: "Get your score", ctaId: "insight_hero_score" },
+          { href: "/insights", label: "All insights", variant: "secondary" },
+        ]}
         footnote={
           <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="inline-flex items-center gap-1.5">

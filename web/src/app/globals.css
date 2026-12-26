@@ -1032,3 +1032,13 @@ body:has([role="dialog"][aria-modal="true"]:not([hidden]):not([aria-hidden="true
 body:has([role="dialog"][aria-modal="true"]:not([hidden]):not([aria-hidden="true"] *)) .consent-banner {
   display: none;
 }
+
+/* ── Phone form fields (G42-E) ───────────────────────────────────
+   iOS Safari zooms the page when a focused field is under 16 px and does not
+   zoom back, so sign-up, sign-in, contact and the /analyze e-mail step ended
+   up cropped mid-form. Unlayered on purpose: it must beat the utilities. */
+@media (max-width: 639px) and (pointer: coarse) {
+  :is(input, textarea, select):is(.text-xs, .text-sm, [class*="text-[1"]) {
+    font-size: 16px;
+  }
+}

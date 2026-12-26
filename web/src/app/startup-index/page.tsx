@@ -217,7 +217,7 @@ export default async function IndexExchangePage() {
               href="/startup-index/listings"
               className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-700 hover:text-brand-800 hover:underline"
             >
-              Browse all {data.bsiAu.totalCompanies.toLocaleString()} listings →
+              {data.bsiAu.totalCompanies > 0 ? `Browse all ${data.bsiAu.totalCompanies.toLocaleString()} listings` : "Browse listings"} →
             </Link>
           </div>
         </section>

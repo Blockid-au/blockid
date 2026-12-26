@@ -116,4 +116,10 @@ describe("/tbr/demo?band= (G28-D: one static variant per verdict band)", () => {
     expect(missing, `hrefs without a page: ${missing.join(", ")}`).toEqual([]);
     expect(hrefs).toContain("/tbr/demo");
   });
+
+  it("G42-E: the page the home links to as its sample ends in the product and the price", async () => {
+    const out = await html(<TbrDemoPage />);
+    expect(out).toMatch(/href="\/analyze"[^>]*data-cta-id="tbr_demo_final_analyse"|data-cta-id="tbr_demo_final_analyse"[^>]*href="\/analyze"/);
+    expect(out).toContain('href="/pricing"');
+  });
 });

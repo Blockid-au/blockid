@@ -237,7 +237,7 @@ export function BenchmarksWall() {
           ))}
         </div>
         <Link
-          href="/"
+          href="/analyze"
           className="inline-flex h-11 items-center gap-2 rounded-lg bg-action px-6 text-sm font-semibold text-on-action hover:bg-action-hover transition-colors"
         >
           Compare your startup → <ArrowRight strokeWidth={2} className="h-4 w-4" />
@@ -295,7 +295,7 @@ export function BenchmarksWall() {
           land in each benchmark category against AU peers.
         </p>
         <Link
-          href="/"
+          href="/analyze"
           className="inline-flex h-12 items-center gap-2.5 rounded-lg bg-action px-8 text-base font-semibold text-on-action hover:bg-action-hover transition-colors"
         >
           Get your SVI score <ArrowRight strokeWidth={2} className="h-5 w-5" />

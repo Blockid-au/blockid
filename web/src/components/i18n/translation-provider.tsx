@@ -43,7 +43,9 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Locale } from "@/lib/i18n/locales";
-import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, localeFromPath } from "@/lib/i18n/locales";
+import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
+import { detectClientLocale } from "@/lib/i18n/client-locale";
+import { isVietnamese } from "@/lib/i18n/is-vietnamese";
 
 type SeedCatalog = Readonly<Record<string, string>>;
 
@@ -71,6 +73,8 @@ function clientShouldTranslate(s: string): boolean {
   if (t.length < MIN_LEN || t.length > MAX_LEN) return false;
   if (!/[a-zA-Z]/.test(t)) return false;
   if (/^https?:\/\//i.test(t)) return false;
+  // Hand-written /vi copy, and our own output seen again by the observer.
+  if (isVietnamese(t)) return false;
   if (/^[\d\s.,+\-*/=()%$€£¥₫]+$/.test(t)) return false;
   return true;
 }
@@ -110,18 +114,6 @@ export interface TranslationProviderProps {
   /** Seed catalog: strings already translated at build time. */
   seed?: SeedCatalog;
   children: React.ReactNode;
-}
-
-/** Client-side twin of proxy.ts detectLocale(): cookie override, else `/vi` prefix. */
-export function detectClientLocale(): Locale {
-  if (typeof document === "undefined") return DEFAULT_LOCALE;
-  const raw = document.cookie
-    .split(";")
-    .map((c) => c.trim())
-    .find((c) => c.startsWith(`${LOCALE_COOKIE}=`))
-    ?.slice(LOCALE_COOKIE.length + 1);
-  if (raw && isLocale(raw)) return raw;
-  return localeFromPath(window.location.pathname).locale;
 }
 
 function subscribeNever(): () => void {

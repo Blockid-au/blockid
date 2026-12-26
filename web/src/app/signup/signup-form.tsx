@@ -600,7 +600,8 @@ function InnerForm(props: SignupFormProps) {
         </p>
       ) : null}
       <p className="mt-1.5 text-[11px] text-muted leading-relaxed">
-        Paid plans start with a {selectedPlan?.trialDays ?? TRIAL_DAYS}-day trial. Prefer no card? A free account (no expiry) is available from the sign-in page.
+        Paid plans start with a {selectedPlan?.trialDays ?? TRIAL_DAYS}-day trial. Prefer no card? A free account (no expiry) is available from the{" "}
+        <Link href="/auth/login?mode=register" className="font-medium text-action underline underline-offset-2">sign-in page</Link>.
       </p>
     </form>
   );

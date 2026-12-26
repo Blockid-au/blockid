@@ -6,6 +6,8 @@
 import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CtaBand } from "@/components/marketing/template";
+import { HOMEPAGE_HERO } from "@/lib/marketing/homepage-hero";
 import { BusinessReportClient } from "@/app/(app)/(founder)/workspace/reports/business/business-report-client";
 
 export const dynamic = "force-static";
@@ -204,11 +206,11 @@ export default function SampleBusinessReportPage() {
             Sample Report
           </span>
           <p className="text-sm">
-            This is a fictional AU SaaS startup used to preview the 10-page report.
+            This is a fictional AU SaaS startup used to show what the report looks like.
           </p>
           <Link
-            href="/score"
-            className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-action hover:bg-action-hover text-on-action text-sm font-semibold px-3 py-1.5"
+            href="/analyze"
+            className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-action hover:bg-action-hover text-on-action text-sm font-semibold px-3 py-1.5"
           >
             Run yours in 5 min →
           </Link>
@@ -221,6 +223,12 @@ export default function SampleBusinessReportPage() {
           initialData={SAMPLE_DATA}
           shareToken={undefined}
           pdfMode={false}
+        />
+        <CtaBand
+          title={HOMEPAGE_HERO.en.close}
+          sub={HOMEPAGE_HERO.en.closeSub}
+          primary={{ href: "/analyze", label: HOMEPAGE_HERO.en.submit, ctaId: "sample_report_final_analyse" }}
+          secondary={{ href: "/pricing", label: "See pricing" }}
         />
       </main>
     </div>

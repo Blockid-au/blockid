@@ -24,6 +24,24 @@ function shouldShowOnRoute(pathname: string | null): boolean {
   return true;
 }
 
+/** Tailwind's `sm` breakpoint — below it the banner is nearly half the screen. */
+const PHONE_QUERY = "(max-width: 639px)";
+
+/**
+ * G42-E — on a phone the unanswered banner covered 306 of 667 px and, with
+ * it, the primary button of every landing page. Nothing optional is set until
+ * it is answered (consent defaults to denied), so there it waits until the
+ * visitor has scrolled half a screen and is not typing. The Cookie prefs pill
+ * opens it at any time. Pure; exported for tests.
+ */
+export function shouldRevealOnScroll(s: { scrollY: number; viewportHeight: number; typing: boolean }): boolean {
+  return !s.typing && s.scrollY >= s.viewportHeight / 2;
+}
+
+function isTyping(): boolean {
+  return /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "");
+}
+
 export function ConsentBanner() {
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
@@ -34,9 +52,28 @@ export function ConsentBanner() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mounted flag flipped after hydration so the server render stays deterministic
     setMounted(true);
-    if (!hasResponded()) setVisible(true);
-    else void needsRecognitionAnswer().then((ask) => ask && setAsking(true));
+    if (hasResponded()) void needsRecognitionAnswer().then((ask) => ask && setAsking(true));
   }, []);
+
+  // Re-armed per page: an unanswered banner must not follow a phone visitor
+  // onto the next page's form either.
+  useEffect(() => {
+    if (hasResponded()) return;
+    if (!window.matchMedia(PHONE_QUERY).matches) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- consent and viewport are only known in the browser
+      setVisible(true);
+      return;
+    }
+    setVisible(false);
+    const onScroll = () => {
+      if (hasResponded()) return window.removeEventListener("scroll", onScroll);
+      if (!shouldRevealOnScroll({ scrollY: window.scrollY, viewportHeight: window.innerHeight, typing: isTyping() })) return;
+      window.removeEventListener("scroll", onScroll);
+      setVisible(true);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [pathname]);
 
   if (!mounted || !shouldShowOnRoute(pathname)) return null;
 
@@ -122,9 +159,9 @@ export function ConsentBanner() {
       // (G37 qa:live 34-k). It comes back as soon as the dialog closes.
       className="consent-banner fixed inset-x-0 bottom-0 z-[80] px-4 pb-4 sm:px-6 sm:pb-6"
     >
-      <div className="mx-auto max-w-4xl rounded-2xl border border-brand-900/10 bg-white/95 p-4 shadow-2xl backdrop-blur dark:border-white/10 dark:bg-brand-900/90 sm:p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
-          <div className="flex-1 text-sm leading-6 text-brand-900/90 dark:text-ink-100">
+      <div className="mx-auto max-w-4xl rounded-2xl border border-brand-900/10 bg-white/95 p-3 shadow-2xl backdrop-blur dark:border-white/10 dark:bg-brand-900/90 sm:p-5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-6">
+          <div className="flex-1 text-xs leading-[1.125rem] text-brand-900/90 sm:text-sm sm:leading-6 dark:text-ink-100">
             <p className="font-semibold">We use analytics to improve BlockID.</p>
             <p className="mt-1 text-brand-900/75 dark:text-ink-200">
               Optional analytics cookies stay off until you agree. We count visits ourselves without them; Google may receive measurement signals without cookies. From 17 January 2027 at the earliest, accepting also lets a cookie recognise this browser when you return and link it to your account or email.{" "}

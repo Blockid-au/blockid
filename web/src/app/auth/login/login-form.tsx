@@ -762,7 +762,7 @@ function EmailPasswordForm({
         <button
           type="button"
           onClick={() => setMode("login")}
-          className={`flex-1 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer ${
+          className={`flex-1 min-h-11 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer ${
             mode === "login" ? "bg-white text-ink-800 shadow-sm" : "text-ink-500 hover:text-ink-700"
           }`}
         >
@@ -771,7 +771,7 @@ function EmailPasswordForm({
         <button
           type="button"
           onClick={() => setMode("register")}
-          className={`flex-1 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer ${
+          className={`flex-1 min-h-11 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer ${
             mode === "register" ? "bg-white text-ink-800 shadow-sm" : "text-ink-500 hover:text-ink-700"
           }`}
         >
@@ -921,7 +921,7 @@ export function LoginForm() {
   return (
     <div className="space-y-0">
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-lg font-semibold">Sign in to BlockID</h1>
+        <h1 className="text-lg font-semibold">{initialMode === "register" ? "Create your BlockID account" : "Sign in to BlockID"}</h1>
       </div>
       <p className="text-ink-600 text-sm leading-relaxed mb-4">
         {/* G37 UI review: the current positioning — the homepage hero line. */}
@@ -934,8 +934,11 @@ export function LoginForm() {
           plan.
         </p>
       )}
-      <FollowUpBox value={followUp} onChange={setFollowUp} />
+      {/* G42-E: the sign-in button first, the optional box right under it. */}
       <GoogleSignIn nextUrl={nextUrl} initialError={googleError} followUp={followUp} />
+      <div className="mt-3">
+        <FollowUpBox value={followUp} onChange={setFollowUp} />
+      </div>
       <Divider />
 
       {/* Auth method tabs */}
@@ -943,7 +946,7 @@ export function LoginForm() {
         <button
           type="button"
           onClick={() => setAuthMethod("password")}
-          className={`flex-1 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer ${
+          className={`flex-1 min-h-11 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer ${
             authMethod === "password" ? "bg-white text-ink-800 shadow-sm" : "text-ink-500 hover:text-ink-700"
           }`}
         >
@@ -952,7 +955,7 @@ export function LoginForm() {
         <button
           type="button"
           onClick={() => setAuthMethod("magic")}
-          className={`flex-1 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer ${
+          className={`flex-1 min-h-11 text-xs font-medium py-1.5 rounded-md transition-all cursor-pointer ${
             authMethod === "magic" ? "bg-white text-ink-800 shadow-sm" : "text-ink-500 hover:text-ink-700"
           }`}
         >

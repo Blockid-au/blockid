@@ -25,9 +25,9 @@ import {
   LOCALES,
   LOCALE_COOKIE,
   DEFAULT_LOCALE,
-  isLocale,
   type Locale,
 } from "@/lib/i18n/locales";
+import { detectClientLocale } from "@/lib/i18n/client-locale";
 
 const LABELS: Readonly<Record<Locale, string>> = {
   en: "EN",
@@ -41,23 +41,13 @@ function setLocaleCookie(locale: Locale): void {
   document.cookie = `${LOCALE_COOKIE}=${locale}; Max-Age=${maxAge}; Path=/; SameSite=Lax${secure}`;
 }
 
-function readCookieLocale(): Locale {
-  if (typeof document === "undefined") return DEFAULT_LOCALE;
-  const cookie = document.cookie.split(";").find((c) =>
-    c.trim().startsWith(`${LOCALE_COOKIE}=`),
-  );
-  if (!cookie) return DEFAULT_LOCALE;
-  const value = cookie.split("=")[1]?.trim() ?? "";
-  return isLocale(value) ? value : DEFAULT_LOCALE;
-}
-
 export function LocaleSwitcher() {
   const router = useRouter();
   const [current, setCurrent] = useState<Locale>(DEFAULT_LOCALE);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- post-hydration read of document.cookie; a lazy initialiser would mismatch the server render
-    setCurrent(readCookieLocale());
+    setCurrent(detectClientLocale());
   }, []);
 
   const onPick = useCallback(

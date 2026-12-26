@@ -29,6 +29,8 @@ import { RewriteAwareLink } from "@/components/site/rewrite-aware-link";
 import { MarketingShell } from "@/components/marketing/marketing-shell";
 import { MarketingHero } from "@/components/marketing/marketing-hero";
 import { MarketingSection } from "@/components/marketing/marketing-section";
+import { CtaBand } from "@/components/marketing/template";
+import { HOMEPAGE_HERO } from "@/lib/marketing/homepage-hero";
 import { NotFinancialAdvice } from "@/components/legal/not-financial-advice";
 import { TbrReportV2 } from "@/components/tbr/v2/report";
 import { VerdictBandBadge } from "@/components/tbr/v2/shared-v3";
@@ -115,8 +117,8 @@ export function TbrDemoView({ band }: { band: InvestmentBandFixture }) {
           eyebrow="Demo · Not a real startup"
         title="What a Trusted Business Report looks like"
         subtitle="A fully-populated sample report so investors can see the depth of evidence before asking a founder to mint one: 8 dimension chapters, each owned by a C-level agent with one deterministic chart, plus valuation, phase gates and a 90-day plan. Every number below is illustrative — no real company data is disclosed on this page."
-        primaryCta={{ href: "/showcase/atlassian?step=1", label: "Open interactive showcase" }}
-        secondaryCta={{ href: "/sample", label: "Browse sample gallery" }}
+        primaryCta={{ href: "/analyze", label: HOMEPAGE_HERO.en.submit }}
+        secondaryCta={{ href: "/showcase/atlassian?step=1", label: "Open interactive showcase" }}
         />
       </div>
 
@@ -160,6 +162,15 @@ export function TbrDemoView({ band }: { band: InvestmentBandFixture }) {
           </Link>
         </div>
       </MarketingSection>
+      </div>
+
+      <div data-print="hide">
+        <CtaBand
+          title={HOMEPAGE_HERO.en.close}
+          sub={HOMEPAGE_HERO.en.closeSub}
+          primary={{ href: "/analyze", label: HOMEPAGE_HERO.en.submit, ctaId: "tbr_demo_final_analyse" }}
+          secondary={{ href: "/pricing", label: "See pricing" }}
+        />
       </div>
 
       <MarketingSection>

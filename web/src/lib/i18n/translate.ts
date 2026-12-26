@@ -23,6 +23,7 @@
 import "server-only";
 import type { Locale } from "./locales";
 import { DEFAULT_LOCALE } from "./locales";
+import { isVietnamese } from "./is-vietnamese";
 import { RESERVED_TERMS, containsReservedDrift } from "./reserved-terms";
 import { cacheGetMany, cacheSetMany } from "./translate-cache";
 import {
@@ -134,6 +135,7 @@ export function shouldTranslate(s: string): boolean {
   if (/^https?:\/\//i.test(trimmed)) return false;
   if (/^[\w-]+@[\w.-]+$/.test(trimmed)) return false; // email
   if (!/[a-zA-Z]/.test(trimmed)) return false; // no letters
+  if (isVietnamese(trimmed)) return false; // the prompt is EN → VI; VI in comes back as English
   return true;
 }
 

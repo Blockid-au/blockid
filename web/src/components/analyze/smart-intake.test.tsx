@@ -180,8 +180,14 @@ describe("SmartIntake busy (AF10)", () => {
     const submitIdle = idle.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? "";
     const submitBusy = busy.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? "";
     expect(submitBusy).toContain("disabled");
-    // Idle and empty is also disabled; busy must never be less restrictive.
-    expect(submitIdle.includes("disabled")).toBe(true);
+    expect(submitBusy).toMatch(/ disabled=""/);
+    // G42-E: idle and empty is announced as disabled but stays pressable, so a
+    // tap can focus the box, and it looks like the page's primary action.
+    expect(submitIdle).toContain('aria-disabled="true"');
+    expect(submitIdle).not.toMatch(/ disabled=""/);
+    expect(submitIdle).toContain("bg-action ");
+    const filled = renderToStaticMarkup(<SmartIntake initialValue={{ text: "https://example.com.au", file: null }} />);
+    expect(filled.match(/<button[^>]*type="submit"[^>]*>/)?.[0]).not.toContain("disabled=");
   });
 });
 

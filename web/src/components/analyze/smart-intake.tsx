@@ -215,6 +215,8 @@ export function SmartIntake({
   const abortRef = React.useRef<AbortController | null>(null);
   const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
+  // The button was pressed with nothing usable in the box (G42-E).
+  const [nudged, setNudged] = React.useState(false);
   // Multi-line once the description wraps — the pill becomes a rounded box.
   const [multiline, setMultiline] = React.useState(false);
 
@@ -321,12 +323,19 @@ export function SmartIntake({
 
   function handleSubmit(e?: React.FormEvent) {
     e?.preventDefault();
-    if (classified.variant === "empty" || busy) return;
+    if (busy) return;
+    // Classify what is in the box now: `classified` trails typing by the debounce.
+    const now = classifyInput({ text, file: file ? { name: file.name, size: file.size, type: file.type } : null });
+    if (now.variant === "empty") {
+      setNudged(true);
+      inputRef.current?.focus();
+      return;
+    }
     onSubmit?.({
-      variant: overrideVariant ?? classified.variant,
+      variant: overrideVariant ?? now.variant,
       text: text || undefined,
       url:
-        classified.variant === "url" || overrideVariant === "url"
+        now.variant === "url" || overrideVariant === "url"
           ? text
           : undefined,
       file: file ?? undefined,
@@ -336,14 +345,14 @@ export function SmartIntake({
 
   const effectiveVariant = overrideVariant ?? classified.variant;
   const placeholderText = placeholder ?? PLACEHOLDERS[placeholderIdx];
-  const disabled = classified.variant === "empty" || busy;
+  const empty = classified.variant === "empty";
   // `classifyInput`'s empty-state ctaLabel is the long invitation ("Paste a
   // link, drop a deck, or type an idea"). That is the right *copy* and the
   // wrong *button* — inside a pill it pushed the input down to a third of the
   // bar at 1440 and truncated the placeholder. The invitation now lives in
   // the helper line under the pill (and in the placeholder); the disabled
   // button just names the action. The classifier contract is untouched.
-  const ctaText = copy?.submit ?? (disabled ? "Analyse" : classified.ctaLabel);
+  const ctaText = copy?.submit ?? (empty || busy ? "Analyse" : classified.ctaLabel);
 
   return (
     <div className={cn("w-full max-w-3xl", className)}>
@@ -436,10 +445,15 @@ export function SmartIntake({
                 keeps the label readable. */}
             <button
               type="submit"
-              disabled={disabled}
+              // Empty is aria-disabled, not disabled: a grey, dead button was the
+              // first thing a visitor met. A tap now focuses the box and points
+              // at the line that says what to enter (G42-E).
+              disabled={busy}
+              aria-disabled={empty || busy || undefined}
               className={cn(
                 "inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors sm:w-auto sm:max-w-[15rem]",
-                disabled
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy focus-visible:ring-offset-2",
+                busy
                   ? "cursor-not-allowed bg-surface-sunken text-tertiary"
                   : "bg-action text-on-action hover:bg-action-hover",
               )}
@@ -484,7 +498,7 @@ export function SmartIntake({
             {Math.round(stageGuess.confidence * 100)}%
           </span>
         )}
-        <p className="text-muted">
+        <p className={nudged && empty ? "text-sm font-semibold text-primary" : "text-muted"} data-testid="smart-intake-hint">
           {copy
             ? (classified.variant === "empty" && text.trim() ? copy.tooShort : copy.helper)
             : classified.variant === "empty" && !file
