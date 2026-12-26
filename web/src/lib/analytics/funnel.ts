@@ -11,22 +11,13 @@
 //   * never throws, never awaits the network: trackEvent() swallows and the
 //     emitter batches. Callers `void` these.
 //
-// Server-only by construction (node:crypto). The event names / param shapes
+// Server-only by construction (node:crypto in ./event-id). The event names / param shapes
 // live in ./events.ts; this file only decides ids, qa flags and defaults.
 
-import { createHash } from "node:crypto";
+import { funnelEventId } from "./event-id";
 import { qaFlag, trackEvent, type ReportViewTier, type SignUpMethod, type UserSegment } from "./events";
 
-/**
- * uuid-shaped SHA-1 of `blockid:funnel:<step>:<key>` (v5-style: version
- * nibble 5, RFC 4122 variant). Same (step, key) → same id, always.
- */
-export function funnelEventId(step: string, key: string): string {
-  const hex = createHash("sha1").update(`blockid:funnel:${step}:${key}`).digest("hex").slice(0, 32);
-  const v = `5${hex.slice(13, 16)}`;
-  const variant = ((parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16) + hex.slice(17, 20);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${v}-${variant}-${hex.slice(20, 32)}`;
-}
+export { funnelEventId };
 
 export interface SignUpInput {
   userId: string;

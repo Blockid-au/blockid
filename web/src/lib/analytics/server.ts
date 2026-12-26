@@ -14,10 +14,19 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { normaliseEventId, normaliseUserId } from "./event-id";
 
 const GA4_ENDPOINT = "https://www.google-analytics.com/mp/collect";
 const FLUSH_INTERVAL_MS = 5_000;
 const FLUSH_MAX = 20;
+
+/**
+ * `source` of the first-party visit rows (page_view / page_engaged /
+ * intake_attempt — ./web-events.ts). They stay in our own database: gtag
+ * already sends page_view to GA4 for visitors who consented, so mirroring
+ * them would double count and bypass the consent choice (G42-A).
+ */
+export const WEB_SOURCE = "web";
 
 export interface EmitEventInput {
   name: string;
@@ -112,27 +121,66 @@ async function doFlush(batch: QueuedEvent[]): Promise<void> {
 
 // ── Sink 1: Supabase analytics_events ──────────────────────────────────
 
+interface WriteError {
+  message: string;
+  code?: string;
+}
+
+type AdminClient = NonNullable<ReturnType<typeof getSupabaseAdmin>>;
+
+/** Postgres SQLSTATE class 22 (bad data) / 23 (constraint): this row is at fault, not the database. */
+function isRowFault(error: WriteError): boolean {
+  return typeof error.code === "string" && /^2[23]/.test(error.code);
+}
+
+async function upsertRows(admin: AdminClient, rows: QueuedEvent[]): Promise<WriteError | null> {
+  // Upsert on event_id so a retried batch is idempotent — matches the
+  // analytics_events_event_id_uq index from migration 0077.
+  const { error } = await admin
+    .from("analytics_events")
+    .upsert(
+      rows.map((e) => ({
+        event_id: normaliseEventId(e.event_id),
+        event_name: e.event_name,
+        user_id: normaliseUserId(e.user_id),
+        session_id: e.session_id,
+        params: e.params,
+        consent_granted: e.consent_granted,
+        source: e.source,
+      })),
+      { onConflict: "event_id", ignoreDuplicates: true },
+    );
+  return error ?? null;
+}
+
+/**
+ * One statement for the batch; if it fails, one statement per row so a bad
+ * row cannot take the other 19 with it (G42-A). A row whose user was deleted
+ * meanwhile (FK 23503) is kept with `user_id` null. An error that is not the
+ * row's fault (connection, permission) stops the retry — every later row
+ * would fail the same way.
+ */
 async function writeSupabase(batch: QueuedEvent[]): Promise<void> {
   const admin = getSupabaseAdmin();
   if (!admin) return; // dev fallback: no supabase, silently skip
   try {
-    // Upsert on event_id so a retried batch is idempotent — matches the
-    // analytics_events_event_id_uq index from migration 0077.
-    const { error } = await admin
-      .from("analytics_events")
-      .upsert(
-        batch.map((e) => ({
-          event_id: e.event_id,
-          event_name: e.event_name,
-          user_id: e.user_id,
-          session_id: e.session_id,
-          params: e.params,
-          consent_granted: e.consent_granted,
-          source: e.source,
-        })),
-        { onConflict: "event_id", ignoreDuplicates: true },
-      );
-    if (error) console.warn("[analytics.server] supabase insert failed:", error.message);
+    const batchError = await upsertRows(admin, batch);
+    if (!batchError) return;
+    console.warn("[analytics.server] supabase insert failed:", batchError.message);
+    let dropped = 0;
+    for (const [i, row] of batch.entries()) {
+      // A one-event batch already is its own row-by-row attempt.
+      let error = batch.length === 1 ? batchError : await upsertRows(admin, [row]);
+      if (error?.code === "23503" && row.user_id) error = await upsertRows(admin, [{ ...row, user_id: null }]);
+      if (!error) continue;
+      dropped += 1;
+      console.warn(`[analytics.server] row dropped (${row.event_name}):`, error.message);
+      if (!isRowFault(error)) {
+        dropped += batch.length - i - 1;
+        break;
+      }
+    }
+    if (dropped > 0) console.warn(`[analytics.server] ${dropped} of ${batch.length} events lost`);
   } catch (err) {
     console.warn("[analytics.server] supabase threw:", (err as Error).message);
   }
@@ -148,6 +196,7 @@ async function writeGa4(batch: QueuedEvent[]): Promise<void> {
   // GA4 groups events under a single client_id, so group by session_id.
   const grouped = new Map<string, QueuedEvent[]>();
   for (const e of batch) {
+    if (e.source === WEB_SOURCE) continue; // first-party only, never GA4
     // Only forward consented events to GA4; server-generated system events
     // without a user still count as consented (server-source telemetry).
     if (!e.consent_granted && e.source === "client") continue;

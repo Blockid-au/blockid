@@ -25,7 +25,9 @@ type UpsertCall = { table: string; rows: Record<string, unknown>[]; opts: Upsert
 type State = {
   admin: "null" | "ok" | "throw" | "error";
   upserts: UpsertCall[];
-  upsertError: { message: string } | null;
+  upsertError: { message: string; code?: string } | null;
+  /** Per-call verdict (G42-A row isolation); overrides upsertError when set. */
+  upsertFn: ((rows: Record<string, unknown>[]) => { message: string; code?: string } | null) | null;
   fetchCalls: { url: string; body: unknown }[];
   fetchStatus: number;
   fetchThrows: boolean;
@@ -35,6 +37,7 @@ const state: State = {
   admin: "ok",
   upserts: [],
   upsertError: null,
+  upsertFn: null,
   fetchCalls: [],
   fetchStatus: 204,
   fetchThrows: false,
@@ -55,7 +58,7 @@ vi.mock("@/lib/supabase", () => ({
         return {
           upsert(rows: Record<string, unknown>[], opts: UpsertOpts) {
             state.upserts.push({ table, rows, opts });
-            return Promise.resolve({ error: state.upsertError });
+            return Promise.resolve({ error: state.upsertFn ? state.upsertFn(rows) : state.upsertError });
           },
         };
       },
@@ -84,6 +87,7 @@ beforeEach(() => {
   state.admin = "ok";
   state.upserts = [];
   state.upsertError = null;
+  state.upsertFn = null;
   state.fetchCalls = [];
   state.fetchStatus = 204;
   state.fetchThrows = false;
@@ -118,23 +122,23 @@ describe("emitEvent — event shape defaults", () => {
     );
   });
 
-  it("preserves caller-supplied eventId, userId, sessionId, consentGranted, source verbatim", async () => {
+  it("preserves caller-supplied uuid eventId / userId, sessionId, consentGranted, source verbatim", async () => {
     const mod = await loadModule();
     await mod.emitEvent({
       name: "purchase",
       params: { plan: "growth", value: 99 },
-      userId: "user-123",
+      userId: "11111111-1111-4111-8111-111111111111",
       sessionId: "sess-abc",
-      eventId: "evt-fixed-1",
+      eventId: "22222222-2222-4222-8222-222222222222",
       consentGranted: true,
       source: "webhook:stripe",
     });
     await mod.flush();
     const row = state.upserts[0].rows[0];
     expect(row).toMatchObject({
-      event_id: "evt-fixed-1",
+      event_id: "22222222-2222-4222-8222-222222222222",
       event_name: "purchase",
-      user_id: "user-123",
+      user_id: "11111111-1111-4111-8111-111111111111",
       session_id: "sess-abc",
       params: { plan: "growth", value: 99 },
       consent_granted: true,
@@ -539,10 +543,10 @@ describe("both sinks — no cross-sink failure propagation", () => {
 describe("emitEventSafe — never throws, still queues", () => {
   it("returns synchronously and the event reaches both sinks on flush", async () => {
     const mod = await loadModule();
-    expect(mod.emitEventSafe({ name: "trust_report_purchased", params: { sku: "sku_trust_report_5aud", gross_aud_cents: 550, reconciled: false }, userId: "u1", source: "webhook:stripe", consentGranted: true })).toBeUndefined();
+    expect(mod.emitEventSafe({ name: "trust_report_purchased", params: { sku: "sku_trust_report_5aud", gross_aud_cents: 550, reconciled: false }, userId: "11111111-1111-4111-8111-111111111111", source: "webhook:stripe", consentGranted: true })).toBeUndefined();
     await mod.flush();
     expect(state.upserts).toHaveLength(1);
-    expect(state.upserts[0].rows[0]).toMatchObject({ event_name: "trust_report_purchased", user_id: "u1", source: "webhook:stripe", consent_granted: true });
+    expect(state.upserts[0].rows[0]).toMatchObject({ event_name: "trust_report_purchased", user_id: "11111111-1111-4111-8111-111111111111", source: "webhook:stripe", consent_granted: true });
     expect(state.fetchCalls).toHaveLength(1);
   });
 
@@ -556,5 +560,57 @@ describe("emitEventSafe — never throws, still queues", () => {
     }
     await mod.flush();
     expect(state.fetchCalls.length).toBeGreaterThan(0);
+  });
+});
+
+// ─── G42-A — uuid columns + row isolation ─────────────────────────────────
+
+describe("G42-A — non-uuid ids and bad rows", () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const USER = "33333333-3333-4333-8333-333333333333";
+
+  it("maps a string event id to the same uuid every time and nulls a non-uuid user id", async () => {
+    const mod = await loadModule();
+    await mod.emitEvent({ name: "payg_paid", params: {}, eventId: "payg_paid:cs_test_1", userId: "guest" });
+    await mod.emitEvent({ name: "payg_paid", params: {}, eventId: "payg_paid:cs_test_1" });
+    await mod.emitEvent({ name: "payg_paid", params: {}, eventId: "payg_paid:cs_test_2" });
+    await mod.flush();
+    const [a, b, c] = state.upserts[0].rows;
+    expect(a.event_id).toMatch(UUID);
+    expect(b.event_id).toBe(a.event_id);
+    expect(c.event_id).not.toBe(a.event_id);
+    expect(a.user_id).toBeNull();
+  });
+
+  it("one bad row loses only itself", async () => {
+    state.upsertFn = (rows) => (rows.some((r) => r.event_name === "bad") ? { message: "invalid input", code: "22P02" } : null);
+    const mod = await loadModule();
+    for (const name of ["a", "bad", "c"]) await mod.emitEvent({ name, params: {} });
+    await mod.flush();
+    expect(state.upserts.map((u) => u.rows.map((r) => r.event_name))).toEqual([["a", "bad", "c"], ["a"], ["bad"], ["c"]]);
+  });
+
+  it("keeps a row whose user was deleted, with user_id null", async () => {
+    state.upsertFn = (rows) => (rows.some((r) => r.user_id === USER) ? { message: "fk", code: "23503" } : null);
+    const mod = await loadModule();
+    await mod.emitEvent({ name: "a", params: {}, userId: USER });
+    await mod.flush();
+    expect(state.upserts.at(-1)?.rows[0]).toMatchObject({ event_name: "a", user_id: null });
+  });
+
+  it("stops retrying when the database itself is the problem", async () => {
+    state.upsertError = { message: "fetch failed" };
+    const mod = await loadModule();
+    for (const name of ["a", "b", "c", "d"]) await mod.emitEvent({ name, params: {} });
+    await mod.flush();
+    expect(state.upserts).toHaveLength(2); // the batch + the first row
+  });
+
+  it("never mirrors first-party web rows to GA4, whatever the consent flag says", async () => {
+    const mod = await loadModule();
+    await mod.emitEvent({ name: "page_view", params: {}, source: mod.WEB_SOURCE, consentGranted: true });
+    await mod.flush();
+    expect(state.upserts).toHaveLength(1);
+    expect(state.fetchCalls).toHaveLength(0);
   });
 });
