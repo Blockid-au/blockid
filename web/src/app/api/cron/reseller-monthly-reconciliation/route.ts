@@ -26,6 +26,7 @@ import {
   type GstReconciliation,
   type ReconciliationRow,
 } from "@/lib/reseller/reconciliation";
+import { sumGrossLedgerGst } from "@/lib/reseller/gst-reconciliation-delta";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 
 export const dynamic = "force-dynamic";
@@ -162,7 +163,7 @@ export async function GET(req: Request) {
   // additionally page admin with a standalone alert body.
   const { data: gstRows, error: gstErr } = await supabase
     .from("revenue_events")
-    .select("gst_aud_cents")
+    .select("kind, gst_aud_cents")
     .gte("ts", startIso)
     .lt("ts", endIso);
   if (gstErr) {
@@ -171,10 +172,9 @@ export async function GET(req: Request) {
       { status: 500 },
     );
   }
-  const ledgerGstCents = (gstRows ?? []).reduce(
-    (acc, r) => acc + ((r as { gst_aud_cents: number | null }).gst_aud_cents ?? 0),
-    0,
-  );
+  // The Stripe side below is gross tax on paid invoices, before any refund, so
+  // the ledger side leaves its (negative) refund / chargeback rows out too.
+  const ledgerGstCents = sumGrossLedgerGst((gstRows ?? []) as Array<{ kind: string | null; gst_aud_cents: number | null }>);
 
   let gstReconciliation: GstReconciliation | null = null;
   let gstDriftEmailed = false;

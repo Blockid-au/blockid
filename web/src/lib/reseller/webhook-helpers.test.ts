@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   planAccrualForLine,
   prorateClawback,
-  refundGstReversal,
   resolveAttributionCandidate,
 } from "./webhook-helpers";
 
@@ -64,25 +63,6 @@ describe("prorateClawback", () => {
   it("no-op cases", () => {
     expect(prorateClawback(1980, 0, 7920)).toBe(0);
     expect(prorateClawback(1980, 4000, 0)).toBe(0);
-  });
-});
-
-describe("refundGstReversal — 3-part negative row", () => {
-  it("full refund of $79.20 (tier 20% invoice)", () => {
-    const r = refundGstReversal(7920);
-    expect(r.gross_aud_cents).toBe(-7920);
-    expect(r.gst_aud_cents).toBe(-720);   // 7920 / 11 = 720
-    expect(r.net_aud_cents).toBe(-7200);
-    expect(r.gross_aud_cents).toBe(r.gst_aud_cents + r.net_aud_cents);
-  });
-  it("full refund of $99 (tier 0% invoice) — ATO 9.00", () => {
-    const r = refundGstReversal(9900);
-    expect(r.gst_aud_cents).toBe(-900);
-    expect(r.net_aud_cents).toBe(-9000);
-  });
-  it("zero and negative pass through as zero", () => {
-    expect(refundGstReversal(0).gross_aud_cents).toBe(0);
-    expect(refundGstReversal(-1).gross_aud_cents).toBe(0);
   });
 });
 

@@ -41,6 +41,11 @@ import { recordGuestSale } from "@/lib/guest-analysis/guest-revenue";
 /** fulfilPaygReportCheckout outcomes where the buyer paid but no PAID order exists yet. */
 const RETRYABLE_PAYG_REASONS = new Set(["lookup_failed", "paid_flip_failed", "reconcile_insert_failed"]);
 
+/** The id of a Stripe reference, expanded or not. */
+function stripeId(ref: string | { id: string } | null | undefined): string | null {
+  return (typeof ref === "string" ? ref : ref?.id) ?? null;
+}
+
 export async function POST(request: Request) {
   if (!isStripeConfigured() || !isSupabaseConfigured()) {
     return NextResponse.json({ error: "Not configured" }, { status: 503 });
@@ -182,6 +187,7 @@ export async function POST(request: Request) {
           console.warn("[blockid:stripe] report_order refund bookkeeping failed", err instanceof Error ? err.message : String(err));
         }
         await closeRefundedGuestOrder(event.data.object as Stripe.Charge);
+        await bookRefundRevenue(event.data.object as Stripe.Charge);
         break;
       }
       case "charge.dispute.created": {
@@ -192,6 +198,7 @@ export async function POST(request: Request) {
       case "charge.dispute.closed": {
         const { handleChargeDisputeClosed } = await import("@/lib/reseller/webhook-refund-integration");
         await handleChargeDisputeClosed(event);
+        await bookDisputeRevenue(event.data.object as Stripe.Dispute);
         break;
       }
       case "credit_note.created": {
@@ -255,7 +262,7 @@ export async function POST(request: Request) {
    * delivered order keeps its status: the report stays readable. Best-effort.
    */
   async function closeRefundedGuestOrder(charge: Stripe.Charge): Promise<void> {
-    const intent = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
+    const intent = stripeId(charge.payment_intent);
     if (!charge.refunded || !intent) return;
     const { error } = await supabase
       .from("guest_analyses")
@@ -263,6 +270,41 @@ export async function POST(request: Request) {
       .eq("stripe_payment_intent", intent)
       .in("status", ["paid", "analyzing", "failed"]);
     if (error) console.warn("[blockid:stripe] guest order refund bookkeeping failed", error.message);
+  }
+
+  /**
+   * G42: the negative revenue row for a refund, full or partial. Everything
+   * before it is idempotent, so a database failure asks Stripe to retry.
+   */
+  async function bookRefundRevenue(charge: Stripe.Charge): Promise<void> {
+    try {
+      const { bookChargeRefund } = await import("@/lib/stripe/refund-revenue");
+      const outcome = await bookChargeRefund(supabase, {
+        paymentIntentId: stripeId(charge.payment_intent),
+        chargeId: charge.id,
+        refundedCents: charge.amount_refunded ?? 0,
+        currency: charge.currency,
+      });
+      console.info("[blockid:stripe] refund revenue", { charge: charge.id, ...outcome });
+    } catch (err) {
+      throw new RetryableWebhookError(`refund not booked: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  async function bookDisputeRevenue(dispute: Stripe.Dispute): Promise<void> {
+    if (dispute.status !== "lost") return;
+    try {
+      const { bookLostDispute } = await import("@/lib/stripe/refund-revenue");
+      await bookLostDispute(supabase, {
+        disputeId: dispute.id,
+        paymentIntentId: stripeId(dispute.payment_intent),
+        chargeId: stripeId(dispute.charge),
+        cents: dispute.amount ?? 0,
+        currency: dispute.currency,
+      });
+    } catch (err) {
+      throw new RetryableWebhookError(`chargeback not booked: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   /**

@@ -19,12 +19,8 @@ export interface RevenueEventInput {
   detail: Record<string, unknown>;
 }
 
-/** Insert one revenue row. Never throws. true = a new row was written. */
-export async function insertRevenueEvent(db: Db, args: RevenueEventInput): Promise<boolean> {
-  // Compute GST via lib/gst.ts; fall back to zero split when helper absent.
-  let gross = args.grossCents;
-  let gst = 0;
-  let net = gross;
+/** The GST split a sale books; a zero split while lib/gst.ts exposes no `splitGst`. */
+export async function splitGross(cents: number, currency: string): Promise<{ gross: number; gst: number; net: number }> {
   try {
     const gstMod = (await import("@/lib/gst")) as {
       splitGst?: (cents: number, currency?: string) => {
@@ -34,14 +30,18 @@ export async function insertRevenueEvent(db: Db, args: RevenueEventInput): Promi
       };
     };
     if (typeof gstMod.splitGst === "function") {
-      const split = gstMod.splitGst(gross, args.currency);
-      gross = split.gross_aud_cents;
-      gst = split.gst_aud_cents;
-      net = split.net_aud_cents;
+      const split = gstMod.splitGst(cents, currency);
+      return { gross: split.gross_aud_cents, gst: split.gst_aud_cents, net: split.net_aud_cents };
     }
   } catch {
     // No GST helper — record gross only.
   }
+  return { gross: cents, gst: 0, net: cents };
+}
+
+/** Insert one revenue row. Never throws. true = a new row was written. */
+export async function insertRevenueEvent(db: Db, args: RevenueEventInput): Promise<boolean> {
+  const { gross, gst, net } = await splitGross(args.grossCents, args.currency);
 
   // stripe_event_id is UNIQUE on revenue_events → idempotent per event.
   const { error } = await db.from("revenue_events").insert({
