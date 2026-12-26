@@ -217,7 +217,8 @@ async function captureTour(tour) {
   mkdirSync(outDir, { recursive: true });
 
   const browser = await chromium.launch({ headless: !args.headed });
-  const context = await browser.newContext({
+  const context = await browser.newContext({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 BlockID-Tour/1.0", // our own tool, not a visitor (G42)
+   
     viewport: { width: 1440, height: 900 },
     locale: 'en-AU',
     timezoneId: 'Australia/Sydney',

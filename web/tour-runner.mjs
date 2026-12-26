@@ -24,7 +24,8 @@ mkdirSync(OUT_DIR, { recursive: true });
 
 const results = [];
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const ctx = await browser.newContext({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 BlockID-Tour/1.0", // our own tool, not a visitor (G42)
+    viewport: { width: 1440, height: 900 } });
 for (const r of ROUTES) {
   const page = await ctx.newPage();
   const url = r.host + r.path;

@@ -67,7 +67,8 @@ const browser = await chromium.launch({
   args: ["--no-sandbox"],
 });
 try {
-  const page = await browser.newPage({
+  const page = await browser.newPage({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 BlockID-E2E/1.0", // our own tool, not a visitor (G42)
+   
     viewport: { width: 375, height: 812 },
     reducedMotion: "reduce",
   });

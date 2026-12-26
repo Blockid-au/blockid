@@ -301,7 +301,7 @@ describe("denyConsent", () => {
 
   it("writes the first-party `blockid_consent=denied` cookie", () => {
     denyConsent();
-    expect(doc.cookieWrites).toHaveLength(1);
+    expect(doc.cookieWrites).toHaveLength(2);
     expect(doc.cookieWrites[0].startsWith(`${COOKIE_KEY}=denied`)).toBe(true);
   });
 
@@ -382,5 +382,28 @@ describe("installed gtag command dispatch", () => {
         .toEqual([["consent", "update", "granted"], ["consent", "update", "denied"]]);
       expect(ctx.win.dataLayer).toEqual([]);
     } finally { ctx.restore(); }
+  });
+});
+
+// ── blockid_vid (G42 § 5) ─────────────────────────────────────────────
+
+describe("the returning-browser cookie follows the choice", () => {
+  it("Accept asks the server for it (and writes none itself); Reject removes it at once", () => {
+    const doc = makeDocument();
+    const ctx = install(undefined, doc);
+    const sendBeacon = vi.fn((..._a: unknown[]) => true);
+    vi.stubGlobal("navigator", { sendBeacon });
+    try {
+      grantConsent();
+      expect(sendBeacon).toHaveBeenCalledWith("/api/visit", JSON.stringify({ k: "consent" }));
+      expect(doc.cookieWrites.some((c) => c.startsWith("blockid_vid"))).toBe(false);
+      sendBeacon.mockClear();
+      denyConsent();
+      expect(sendBeacon).not.toHaveBeenCalled();
+      expect(doc.cookieWrites.at(-1)).toMatch(/^blockid_vid=; Path=\/; Max-Age=0/);
+    } finally {
+      vi.unstubAllGlobals();
+      ctx.restore();
+    }
   });
 });

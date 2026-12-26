@@ -25,7 +25,8 @@ async function run() {
     args: ["--no-sandbox", "--disable-setuid-sandbox"],
   });
 
-  const context = await browser.newContext({
+  const context = await browser.newContext({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 BlockID-Tour/1.0", // our own tool, not a visitor (G42)
+   
     viewport: { width: 1920, height: 1080 },
     recordVideo: { dir: OUT, size: { width: 1920, height: 1080 } },
   });

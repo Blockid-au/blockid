@@ -248,6 +248,15 @@ describe("proxy() — gate wiring", () => {
     expect(res.headers.get("x-nonce")).toBeTruthy();
   });
 
+  it("G42: a visit beacon passes with no session refresh, no limiter and no cookie", async () => {
+    const res = await proxy(req("/api/visit", { site: "same-origin", cookie: COOKIE }));
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(checkRateLimitMock).not.toHaveBeenCalled();
+    expect(refreshMock).not.toHaveBeenCalled();
+    expect((await proxy(req("/api/visit", { site: "cross-site", cookie: COOKIE }))).status).toBe(403);
+  });
+
   it("passes a cookie-less cross-site POST (webhook shape) through", async () => {
     const res = await proxy(req("/api/stripe/webhook", { site: "cross-site" }));
     expect(res.status).toBe(200);

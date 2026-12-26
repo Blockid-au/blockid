@@ -13,6 +13,8 @@ export default defineConfig({
       process.env.DEMO_URL ??
       `http://localhost:${process.env.PORT ?? 3000}`,
     viewport: { width: 1920, height: 1080 },
+    // Names itself so /api/visit files our test runs as internal, not visitors (G42).
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 BlockID-E2E/1.0",
     video: "retain-on-failure",
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
