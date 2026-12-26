@@ -1,4 +1,5 @@
 import { isPrivateDiscoveryPath, recordedModifiedAt } from "@/lib/seo/route-index-policy";
+import { allChapterSlugs } from "@/lib/guide/startup-journey";
 import type { MetadataRoute } from "next";
 import { getAllArticles, invalidateCache } from "@/lib/insights";
 import { listPublicSlugsForSitemap } from "@/lib/business-id/list-public-slugs";
@@ -13,6 +14,11 @@ import { isHiddenRoute } from "@/lib/features/hidden";
 export const dynamic = "force-dynamic";
 
 const SITE_URL = "https://blockid.au";
+const CALIBRATION_LANGUAGES = {
+  en: `${SITE_URL}/methodology/calibration`,
+  vi: `${SITE_URL}/vi/methodology/calibration`,
+  "x-default": `${SITE_URL}/methodology/calibration`,
+};
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   invalidateCache(); // ensure fresh read from disk (content volume)
@@ -681,7 +687,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: `${SITE_URL}/methodology/calibration`,
       changeFrequency: "weekly",
       priority: 0.6,
+      alternates: { languages: CALIBRATION_LANGUAGES },
     },
+    {
+      url: `${SITE_URL}/vi/methodology/calibration`,
+      changeFrequency: "weekly",
+      priority: 0.5,
+      alternates: { languages: CALIBRATION_LANGUAGES },
+    },
+    // G42-C — indexable, self-canonical pages the site links to that were
+    // never advertised.
+    ...["/docs", "/guide", "/guide/scn", ...allChapterSlugs().map((s) => `/guide/${s}`), "/guides/features", "/dataset", "/startup-index/listings", "/developers/api"].map((p) => ({
+      url: `${SITE_URL}${p}`,
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
+    })),
     // G21 P0-D — score governance (institutional readers), with a VI mirror.
     {
       url: `${SITE_URL}/methodology/governance`,

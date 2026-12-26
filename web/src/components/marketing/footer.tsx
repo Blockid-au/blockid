@@ -92,10 +92,12 @@ export function Footer() {
             </p>
             <p className="flex items-center gap-2">
               <MapPin strokeWidth={1.75} className="h-4 w-4 text-action" aria-hidden="true" />
+              {/* G42-C — "AU data residency" removed: production runs on
+                  Google Cloud us-central1 and Privacy clause 5 says so. */}
               {/* T0238 — dropped "SOC2 Type II in progress": SOT lists
                   SOC2-lite as an open backlog item, not an audit under
                   way. Keep footer claims to what is true today. */}
-              <span>AU data residency. AU Privacy Act 1988 compliant.</span>
+              <span>Australian-operated. AU Privacy Act 1988 compliant.</span>
             </p>
           </div>
         </div>
@@ -150,7 +152,10 @@ export function Footer() {
             </span>
           </p>
           <p className="text-secondary">
-            AU Privacy Act 1988 compliant &middot; AU data residency
+            AU Privacy Act 1988 compliant &middot;{" "}
+            <Link href="/legal/privacy" className="text-action underline-offset-4 hover:underline">
+              Where your data is hosted
+            </Link>
           </p>
         </div>
       </div>

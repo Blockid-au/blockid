@@ -923,7 +923,7 @@ export default async function ShareScorePage({
                 </span>
               </Link>
               <p className="mt-1 text-xs text-ink-400">
-                AI-powered startup intelligence. AU data residency.
+                AI-powered startup intelligence.
               </p>
             </div>
             <p className="text-[11px] text-muted leading-relaxed max-w-md sm:text-right">

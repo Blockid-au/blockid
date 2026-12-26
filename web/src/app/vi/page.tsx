@@ -15,6 +15,7 @@
  * the English page (it reads no request state).
  */
 
+import { RelatedLinks } from "@/components/seo/related-links";
 import type { Metadata } from "next";
 import {
   Building2,
@@ -57,6 +58,20 @@ export async function generateMetadata(): Promise<Metadata> {
     lang: "vi",
   });
 }
+
+/** Every other VI page in the sitemap — nothing else on the site links to them (G42-C). */
+const VI_PAGES = [
+  { href: "/vi/solutions/investor", label: "Nhà đầu tư" },
+  { href: "/vi/solutions/accelerator", label: "Vườn ươm" },
+  { href: "/vi/solutions/advisor", label: "Cố vấn" },
+  { href: "/vi/solutions/founder", label: "Nhà sáng lập" },
+  { href: "/vi/solutions/vn-sme", label: "Doanh nghiệp Việt Nam" },
+  { href: "/vi/compare", label: "So sánh" },
+  { href: "/vi/methodology", label: "Phương pháp" },
+  { href: "/vi/funding", label: "Tìm vốn" },
+  { href: "/vi/business-id", label: "Business ID" },
+  { href: "/vi/pricing", label: "Bảng giá" },
+] as const;
 
 const PROBLEM_KEYS = ["inputs", "review", "feedback"] as const;
 const SEQUENCE = [
@@ -194,6 +209,7 @@ export default async function ViHomePage() {
 
         <Section id="notice" ariaLabel="Vietnamese founder notice" spacing="sm" align="center">
           <p className="mx-auto max-w-2xl text-center text-sm text-secondary">{t(m, "vi.hero.notice")}</p>
+          <RelatedLinks label="Đọc thêm bằng tiếng Việt" links={VI_PAGES} className="mt-6 text-center" />
         </Section>
 
         <CtaBand

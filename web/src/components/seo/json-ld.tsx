@@ -35,7 +35,6 @@ export async function OrganizationJsonLd() {
       addressRegion: "NSW",
       addressCountry: "AU",
     },
-    sameAs: [],
   };
   return (
     <script

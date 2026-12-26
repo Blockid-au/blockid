@@ -699,8 +699,9 @@ const GOVERNMENT_LEVELS: ReadonlySet<string> = new Set(["federal", "state", "ter
  * A grant is a service offered by a government (or RDC / council) — the
  * closest schema.org fit is `GovernmentService` (plain `Service` with an
  * `Organization` provider for university / private / RDC rows, S8-A).
- * Amounts ride on an `offers.priceSpecification` so the A$ range is
- * machine-readable.
+ * The A$ range is what the applicant RECEIVES, so it is a `MonetaryAmount`
+ * under `serviceOutput` — until G42-C it was an `Offer` price, which told
+ * search engines the grant costs that much.
  */
 export function buildGrantJsonLd(g: AuGrantRow): Record<string, unknown> {
   const government = GOVERNMENT_LEVELS.has(g.level);
@@ -721,16 +722,11 @@ export function buildGrantJsonLd(g: AuGrantRow): Record<string, unknown> {
     data.areaServed = { "@type": "State", name: stateLabel(g.state), containedInPlace: { "@type": "Country", name: "Australia" } };
   }
   if (g.amount_max_aud || g.amount_min_aud) {
-    data.offers = {
-      "@type": "Offer",
-      priceCurrency: "AUD",
-      priceSpecification: {
-        "@type": "PriceSpecification",
-        priceCurrency: "AUD",
-        minPrice: g.amount_min_aud ?? undefined,
-        maxPrice: g.amount_max_aud ?? undefined,
-      },
-      availability: g.status === "open" ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+    data.serviceOutput = {
+      "@type": "MonetaryAmount",
+      currency: "AUD",
+      minValue: g.amount_min_aud ?? undefined,
+      maxValue: g.amount_max_aud ?? undefined,
       validThrough: isoDateOrNull(g.closes_at) ?? undefined,
     };
   }
@@ -752,9 +748,10 @@ export function buildProgramJsonLd(p: AuProgramRow): Record<string, unknown> {
     audience: { "@type": "BusinessAudience", name: "Australian startups" },
   };
   if (typeof p.funding_aud === "number" && p.funding_aud > 0) {
-    data.offers = {
-      "@type": "Offer",
-      priceCurrency: "AUD",
+    data.serviceOutput = {
+      "@type": "MonetaryAmount",
+      currency: "AUD",
+      maxValue: p.funding_aud,
       description: `Up to ${formatAudCompact(p.funding_aud)} in funding${p.equity_pct ? ` for ${p.equity_pct} equity` : ""}`,
     };
   }

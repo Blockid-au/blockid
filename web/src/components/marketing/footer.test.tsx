@@ -92,11 +92,13 @@ describe("Footer — the one public footer", () => {
     }
   });
 
-  it("keeps the AU support + residency lines and the disclaimer the legacy footer carried", () => {
+  it("keeps the AU support line, links the hosting disclosure, never claims AU data residency (G42-C), and keeps the disclaimer the legacy footer carried", () => {
     expect(html).toContain("admin@blockid.au");
     expect(html).toContain("AU-based support");
-    expect(html).toContain("AU Privacy Act 1988 compliant · AU data residency");
-    expect(html).toContain("AU data residency. AU Privacy Act 1988 compliant.");
+    expect(html).toContain("Australian-operated. AU Privacy Act 1988 compliant.");
+    expect(html).toContain("Where your data is hosted");
+    // Production is hosted in the United States (Privacy clause 5).
+    expect(html).not.toMatch(/data residency|hosted in australia/i);
     expect(FOOTER_DISCLAIMER).toBe("Not financial advice. BlockID is a software platform — engage a licensed adviser for your raise.");
     expect(html).toContain(FOOTER_DISCLAIMER);
   });

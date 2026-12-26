@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LEGAL_ENTITY, LEGAL_ENTITY_ACN_LABEL } from "@/lib/site/legal-entity";
 import { pageMetadata } from "@/lib/seo/page-meta";
+import { RelatedLinks } from "@/components/seo/related-links";
 import Link from "next/link";
 import { NavV2 } from "@/components/landing/nav-v2";
 import { Footer } from "@/components/marketing/footer";
@@ -961,6 +962,20 @@ ${WEBHOOK_VERIFY_EXPRESS_EXAMPLE}`}
                 </p>
               </Link>
             </div>
+            <RelatedLinks
+              label="More guides and references"
+              className="mt-6"
+              links={[
+                { href: "/guide", label: "12-chapter startup guide" },
+                { href: "/guides/features", label: "Feature walk-throughs" },
+                { href: "/guides/valuation-methods", label: "Startup valuation methods" },
+                { href: "/business-id", label: "Verified Business ID" },
+                { href: "/solutions", label: "Solutions by role" },
+                { href: "/docs/api/institutional", label: "Institutional API" },
+                { href: "/dataset", label: "SVI dataset" },
+                { href: "/demo", label: "Interactive demo" },
+              ]}
+            />
           </section>
         </div>
       </main>

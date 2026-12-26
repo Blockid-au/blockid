@@ -89,6 +89,13 @@ describe("sitemap — funding surfaces", () => {
     for (const gone of ["/pilot", "/vi/pilot", "/pilot/investor"]) expect(urls, gone).not.toContain(`${SITE}${gone}`);
   });
 
+  it("advertises the docs, guide, dataset, listings and API reference pages the site links to (G42-C)", async () => {
+    const urls = (await entries()).map((e) => e.url);
+    for (const path of ["/docs", "/guide", "/guide/scn", "/guide/01-vision", "/guides/features", "/dataset", "/startup-index/listings", "/developers/api", "/vi/methodology/calibration"]) {
+      expect(urls, path).toContain(`${SITE}${path}`);
+    }
+  });
+
   it("lists /product and /samples — the G17 intro page and sample gallery", async () => {
     const urls = (await entries()).map((e) => e.url);
     expect(urls).toContain(`${SITE}/product`);
