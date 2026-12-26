@@ -145,6 +145,9 @@ async function fetchAllRows(
         "id, ts, event_id, event_name, user_id, session_id, params, consent_granted, source",
       )
       .gte("ts", sinceIso)
+      // First-party visit rows (lib/analytics/server.ts WEB_SOURCE) never
+      // leave our database — the Privacy Policy says so (G42).
+      .or("source.is.null,source.neq.web")
       .order("ts", { ascending: true })
       .range(from, to);
     if (error) {

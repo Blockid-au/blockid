@@ -133,6 +133,9 @@ describe("RETENTION_RULES ↔ privacy-v2.mdx clause 4 parity", () => {
       email_drips: ["sent_at", "scheduled_for", "status", "campaign"],
       evaluations: ["invited_at", "invite_token", "claimed_at"],
       data_room_engagement: ["occurred_at"],
+      analytics_events: ["ts", "source", "event_name"],
+      intake_records: ["created_at"],
+      customer_identities: ["last_seen_at"],
     };
     for (const rule of RETENTION_RULES) {
       expect(hasApplier(rule.id), rule.id).toBe(true);
@@ -148,6 +151,10 @@ describe("RETENTION_RULES ↔ privacy-v2.mdx clause 4 parity", () => {
       ["email_drips", "email_drips", 90, "delete"],
       ["evaluator_claim_tokens", "evaluations", 90, "expire"],
       ["data_room_engagement", "data_room_engagement", 365, "delete"],
+      ["visit_statistics", "analytics_events", 180, "delete"],
+      ["intake_events", "analytics_events", 730, "delete"],
+      ["intake_records", "intake_records", 730, "delete"],
+      ["customer_identities", "customer_identities", 730, "delete"],
     ]);
   });
 
@@ -162,7 +169,7 @@ describe("RETENTION_RULES ↔ privacy-v2.mdx clause 4 parity", () => {
 type Row = Record<string, unknown>;
 type Filter = [op: string, col: string, value: unknown];
 
-function fakeDb(fixture: Record<string, Row[]>, opts: { errorOn?: string } = {}) {
+function fakeDb(fixture: Record<string, Row[]>, opts: { errorOn?: string; missing?: string[] } = {}) {
   const tables: Record<string, Row[]> = {};
   for (const [t, rows] of Object.entries(fixture)) tables[t] = rows.map((r) => ({ ...r }));
   const ops: string[] = [];
@@ -218,6 +225,9 @@ function fakeDb(fixture: Record<string, Row[]>, opts: { errorOn?: string } = {})
       q.limit = (n: number) => ((limit = n), q);
       q.then = (resolve: (v: unknown) => unknown) => {
         if (opts.errorOn === table) return resolve({ data: null, error: { message: `boom:${table}` } });
+        if (opts.missing?.includes(table)) {
+          return resolve({ data: null, error: { code: "PGRST205", message: `Could not find the table 'public.${table}' in the schema cache` } });
+        }
         const rows = tables[table] ?? [];
         if (mode === "select") {
           let out = rows.filter((r) => matches(r, filters));
@@ -389,6 +399,63 @@ describe("runRetentionSweep", () => {
     expect(db.ops.some((o) => o.includes("data_room_nda_acceptances"))).toBe(false);
     expect(RETENTION_RULES.some((r) => r.table === "data_room_nda_acceptances")).toBe(false);
     expect(NON_SWEEP_POLICY_ROWS.some((n) => n.policyRow === "Investor data-room NDA acceptances")).toBe(true);
+  });
+
+  describe("G42: visits and submissions", () => {
+    const visits = (): Record<string, Row[]> => ({
+      analytics_events: [
+        { id: "ae-view-old", source: "web", event_name: "page_view", ts: daysAgo(181) },
+        { id: "ae-engaged-old", source: "web", event_name: "page_engaged", ts: daysAgo(300) },
+        { id: "ae-view-new", source: "web", event_name: "page_view", ts: daysAgo(179) },
+        { id: "ae-intake-kept", source: "web", event_name: "intake_attempt", ts: daysAgo(300) },
+        { id: "ae-intake-old", source: "web", event_name: "intake_attempt", ts: daysAgo(731) },
+        { id: "ae-signup", source: "server", event_name: "sign_up", ts: daysAgo(900) },
+        { id: "ae-null-source", source: null, event_name: "page_view", ts: daysAgo(900) },
+      ],
+      intake_records: [
+        { id: "ir-old", created_at: daysAgo(731) },
+        { id: "ir-new", created_at: daysAgo(729) },
+      ],
+      customer_identities: [
+        { id: "ci-old", first_seen_at: daysAgo(900), last_seen_at: daysAgo(731) },
+        { id: "ci-returning", first_seen_at: daysAgo(900), last_seen_at: daysAgo(3) },
+      ],
+    });
+
+    it("removes page views after 180 days and submissions after 24 months; business events stay", async () => {
+      const db = fakeDb({ ...fixture(), ...visits() });
+      const s = await runRetentionSweep({ db, now: NOW, activeRadarUserIds: activeIds, historyFile: null });
+      expect(s.ok).toBe(true);
+      expect(db.tables.analytics_events.map((r) => r.id)).toEqual(["ae-view-new", "ae-intake-kept", "ae-signup", "ae-null-source"]);
+      expect(db.tables.intake_records.map((r) => r.id)).toEqual(["ir-new"]);
+      expect(db.tables.customer_identities.map((r) => r.id)).toEqual(["ci-returning"]);
+    });
+
+    it("clears more than one batch in a tick, up to the rule's own cap", async () => {
+      const db = fakeDb({
+        ...fixture(),
+        analytics_events: Array.from({ length: 23 }, (_, i) => ({ id: `v-${i}`, source: "web", event_name: "page_view", ts: daysAgo(200 + i) })),
+      });
+      const rules = RETENTION_RULES.filter((r) => r.id === "visit_statistics").map((r) => ({ ...r, batches: 4 }));
+      const s = await runRetentionSweep({ db, now: NOW, limit: 5, rules, historyFile: null });
+      expect(byRule(s, "visit_statistics")).toMatchObject({ affected: 20, more: true });
+      expect(db.tables.analytics_events).toHaveLength(3);
+    });
+
+    it("the two new tables may not exist yet: skipped, and the sweep still succeeds", async () => {
+      const db = fakeDb(fixture(), { missing: ["intake_records", "customer_identities"] });
+      const s = await runRetentionSweep({ db, now: NOW, activeRadarUserIds: activeIds, historyFile: null });
+      expect(s.ok).toBe(true);
+      expect(byRule(s, "intake_records")).toMatchObject({ skipped: "table_missing", affected: 0 });
+      expect(byRule(s, "customer_identities").error).toBeUndefined();
+    });
+
+    it("any other table going missing is still an error", async () => {
+      const db = fakeDb(fixture(), { missing: ["data_room_engagement"] });
+      const s = await runRetentionSweep({ db, now: NOW, activeRadarUserIds: activeIds, historyFile: null });
+      expect(s.ok).toBe(false);
+      expect(byRule(s, "data_room_engagement").error).toMatch(/could not find the table/i);
+    });
   });
 
   it("batch limit: at most `limit` rows per rule per tick, `more` flags the remainder, clamp caps at 500", async () => {

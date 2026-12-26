@@ -1,15 +1,15 @@
 ---
 title: Privacy Policy
-version: 2.6
-effective_from: 2026-12-14
-last_updated: 2026-12-14
+version: 2.7
+effective_from: 2026-12-26
+last_updated: 2026-12-26
 ---
 
 # Privacy Policy
 
 **{{LEGAL_ENTITY.statutoryLine}}**
 
-**Last updated: 14 December 2026**
+**Last updated: 26 December 2026**
 
 {{LEGAL_ENTITY.operator}} ("{{LEGAL_ENTITY.short}}", "we", "us", "our") operates the BlockID
 platform at `blockid.au`. This Privacy Policy explains how we collect,
@@ -17,13 +17,16 @@ hold, use, disclose, and protect personal information in accordance with
 the *Privacy Act 1988* (Cth) (the "Privacy Act") and the **Australian
 Privacy Principles (APPs 1–13)** in Schedule 1 of that Act.
 
-This version 2.6 takes effect on **14 December 2026** and replaces all
+This version 2.7 takes effect on **26 December 2026** and replaces all
 prior versions, including the separate notice that was previously
 published at `/privacy`. This page, `/legal/privacy`, is the single
-canonical Privacy Policy for BlockID. Version 2.6 stops sending
-market-research searches to Brave Search: a DeepInfra model now chooses the
-public pages to read and may search Wikipedia (clause 5A); it removes a
-recipient, so it takes effect on publication. Version 2.5 corrected where our
+canonical Privacy Policy for BlockID. Version 2.7 describes how we count
+visits ourselves, recognise a returning browser once you accept analytics
+cookies, and keep a record of what you submit — including a submission that
+was refused or failed (clauses 1, 2, 3, 4, and 8). Version 2.6 stopped
+sending market-research searches to Brave Search: a DeepInfra model now
+chooses the public pages to read and may search Wikipedia (clause 5A).
+Version 2.5 corrected where our
 database is hosted (clause 5: Google Cloud in the United States, not
 Sydney), listed the AI providers and the web-search provider the platform
 used (clause 5A), adds clause 2F on children, adds grant
@@ -58,9 +61,18 @@ Services. The categories we collect are:
   your payment card, billing address, GST status, and Stripe customer
   and subscription identifiers. We do **not** store full card numbers;
   those are handled by Stripe.
-- **Product usage and device data** — pages visited, features used,
-  approximate location derived from IP, browser and device fingerprint
-  attributes, and log data (timestamps, request paths, response codes).
+- **Product usage and device data** — pages visited, how long a page was
+  open and how far it was read, the website or campaign that led to us,
+  features used, country derived from your network address, browser
+  language, browser and device type, and log data (timestamps, request
+  paths, response codes). Clause 3 explains how visits are counted.
+- **What you submit** — when you press the button on a form that sends us a
+  startup, an order, a message, or a sign-up, we keep a record of it: which
+  form, whether it was accepted, refused, or failed and why, and the fields
+  you sent — for example a description, a website address, a file name, the
+  text read from a document you uploaded, and your email address. We do not
+  record what you type but do not send, and these records never hold
+  passwords, sign-in codes, access tokens, or card details.
 - **Communications** — support tickets, email correspondence, and
   in-product chat transcripts.
 - **Money Finder intake** — the business facts you enter so we can match
@@ -97,8 +109,10 @@ We use personal information to:
 
 1. **Deliver the Services** — authenticate you, generate Reports, run
    valuations, host cap tables, process payments, and provide support.
-2. **Improve the Services** — analyse aggregated usage, run experiments
-   under your consent preferences, and diagnose faults.
+2. **Understand, support, and improve** — see which pages and forms are
+   used and where they fail, look at a submission that did not go through
+   so we can help you or fix the fault, recognise returning customers
+   (clause 3), and run experiments under your consent preferences.
 3. **Communicate with you** — service announcements, security notices,
    billing correspondence, and — only where you have opted in —
    marketing.
@@ -421,13 +435,36 @@ control, the quality checks we run, the known limitations, and how we
 apply Australian law and the National AI Centre's Guidance for AI
 Adoption.
 
-## 3. Cookies, analytics, and consent
+## 3. Cookies, analytics, and consent {#cookies}
 
 We use first-party cookies for authentication and product state, and
 opt-in analytics cookies for product improvement. You can review and
-change your preferences at any time via the **Preferences** control in
-the privacy banner, or from **Account → Privacy**. Withdrawing consent
-does not affect the lawfulness of processing before withdrawal.
+change your choice at any time with the **Cookie prefs** button on our
+public pages. Withdrawing consent does not affect the lawfulness of
+processing before withdrawal.
+
+**How we count visits.** We count visits to our own site ourselves, in our
+own database (clause 5); these rows are not sent to Google or any other
+analytics company. How much a visit row can be linked to you depends on you:
+
+- **You have not accepted analytics cookies.** We set no analytics cookie.
+  A visit is counted with a code computed from your network address,
+  browser type, and the date, using a secret key. The code changes every
+  day in Sydney, we do not link one day's code to another, and we do not
+  store the network address or the browser string with it.
+- **You accept analytics cookies.** We also set the cookie `blockid_vid`, a
+  random number that lets us recognise the same browser when it returns. It
+  lasts **13 months**. If that browser later signs in, or sends us an email
+  address in a form, we link the number to that account or address and can
+  see its earlier visits.
+- **You are signed in.** Visits are recorded against your account, whatever
+  your cookie choice.
+
+If you press **Reject**, or your browser sends Global Privacy Control or Do
+Not Track, we do not set `blockid_vid`, and we remove it if it was there;
+with either browser signal we do not store the daily code either. Page
+addresses are stored without their query string, and with private links,
+ids, and customer names replaced.
 
 ## 4. Retention (APP 11.2)
 
@@ -455,12 +492,15 @@ maximums:
 | Dashboard layout and notification preferences | Life of the account |
 | Investor data-room NDA acceptances (`data_room_nda_acceptances`) — version, clause hash, optional viewer email, hashed network address, browser family | Life of the data room + **7 years** — a consent record, kept with the room it protects; never swept while the room exists |
 | Investor data-room engagement telemetry (`data_room_engagement`) — section, dwell, document name, hashed network address, truncated browser string | **12 months** from the event, then deleted |
+| Visit statistics (`analytics_events`, page views and time on page) | **180 days** from the visit, then deleted |
+| Records of what you submit (`intake_records` and the matching event) | **24 months** from the submission, then deleted, or on request |
+| Returning-visitor id linked to an account or email address (`customer_identities`) | **24 months** after that browser was last seen, then deleted, or on request |
 
 When retention expires, we delete, de-identify, or securely archive the
 records in accordance with APP 11.2. An automated retention sweep runs
 **weekly** and applies the fixed periods in this table to the Money Finder,
-Founder Radar, email, evaluator-invitation, and data-room engagement
-records; it never removes records that an active subscription still relies
+Founder Radar, email, evaluator-invitation, data-room engagement, visit,
+submission, and returning-visitor records; it never removes records that an active subscription still relies
 on, and it keeps the financial records and the NDA acceptance records for
 the statutory period.
 
@@ -576,8 +616,13 @@ You may:
   incomplete, irrelevant, or misleading (APP 13);
 - Withdraw a previously granted consent (this does not affect processing
   done before withdrawal); and
-- Export a machine-readable copy of your account data from
-  **Account → Export**;
+- Export a machine-readable copy of your account data — account, projects,
+  analyses, submissions, recognised browsers, and visits — from
+  **Workspace → Settings → Download my data**
+  ([/workspace/settings](/workspace/settings));
+- Delete your account from the same page. That also deletes your
+  submissions and returning-visitor ids and removes your account from visit
+  statistics;
 - Switch off Money Radar emails (clause 2B), clear a demographic flag,
   or turn off investor discoverability (clause 2D) yourself, with
   immediate effect; and
@@ -622,6 +667,22 @@ Privacy Officer: `privacy@blockid.au`
 ---
 
 ## Changelog {#changelog}
+
+**v2.7 — effective 26 December 2026**
+
+- Clause 1 and clause 2: we keep a record of what you submit through our
+  forms, including submissions that were refused or failed, to provide the
+  service, support you, and improve the product. What you type but do not
+  send is not recorded.
+- Clause 3: how we count visits ourselves; the `blockid_vid` cookie, set
+  only after you accept analytics cookies, recognises a returning browser
+  for up to 13 months; visits while signed in are recorded against your
+  account. "Fingerprint" is replaced by the browser and device type we
+  actually use.
+- Clause 4: retention for visit statistics (180 days), submission records
+  (24 months), and returning-visitor ids (24 months after last seen).
+- Clause 8: the data export is at Workspace → Settings; account deletion
+  covers the new records.
 
 **v2.6 — effective 14 December 2026**
 

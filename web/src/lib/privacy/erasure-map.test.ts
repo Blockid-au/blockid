@@ -220,7 +220,7 @@ describe("erasure map ↔ live-schema fixture", () => {
     }
     expect(extra("contact_unlock_requests", "founder_email")).toMatchObject({ mode: "anonymise", scrub: "founder_email = {anon_email}" });
     // the re-emission refuses to run before 0480 created the scrubbed columns
-    expect(sql).toMatch(/0484 requires pending-authority\/0480_g37_leads_followup\.sql first/);
+    expect(sql).toMatch(/0489 requires pending-authority\/0480_g37_leads_followup\.sql first/);
   });
 
   it("G37 F2-3: guest orders lose the typed description, file name and report — claimed (FK) AND unclaimed (by e-mail)", () => {
@@ -240,7 +240,36 @@ describe("erasure map ↔ live-schema fixture", () => {
     // input_value is NOT NULL live — never set to NULL
     expect(fk!.scrub).not.toMatch(/input_value = NULL/);
     // the re-emission refuses to run when a scrubbed guest_analyses column is missing
-    expect(sql).toMatch(/0484: guest_analyses is missing a column/);
+    expect(sql).toMatch(/0489: guest_analyses is missing a column/);
+  });
+});
+
+describe("G42: visits, submissions and browser ids", () => {
+  it("both tables go by account and by address, and visit rows lose the browser id", () => {
+    const extras = NON_FK_EXTRAS.filter((x) => ["intake_records", "customer_identities"].includes(x.table));
+    expect(extras.map((x) => [x.table, x.by, x.mode])).toEqual([
+      ["intake_records", "user_id", "delete"],
+      ["intake_records", "email", "delete"],
+      ["customer_identities", "user_id", "delete"],
+      ["customer_identities", "email", "delete"],
+    ]);
+    expect(ERASURE_MAP.find((e) => entryKey(e) === "analytics_events.user_id")!.scrub).toContain("params - 'visitor_id'");
+  });
+
+  it("rows known only by the person's own browser id go before the links are deleted; a shared browser is left alone", () => {
+    const own = sql.indexOf("── 1b · rows known only by the person's own browser id");
+    expect(own).toBeGreaterThan(sql.indexOf("END erasure-map"));
+    expect(own).toBeLessThan(sql.indexOf("BEGIN non-fk-extras"));
+    expect(sql).toMatch(/o\.user_id IS DISTINCT FROM p_user_id/);
+  });
+
+  it("both tables are service-role only and capped at 64 KB of content", () => {
+    for (const t of ["customer_identities", "intake_records"]) {
+      expect(sql).toContain(`ALTER TABLE public.${t} ENABLE ROW LEVEL SECURITY`);
+      expect(sql).toMatch(new RegExp(`CREATE POLICY ${t}_service ON public\\.${t} FOR ALL TO service_role`));
+    }
+    expect(sql).toContain("REVOKE ALL ON public.customer_identities, public.intake_records FROM PUBLIC, anon, authenticated");
+    expect(sql).toContain("octet_length(content::text) <= 65536");
   });
 });
 

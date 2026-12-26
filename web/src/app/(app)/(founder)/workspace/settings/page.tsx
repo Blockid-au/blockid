@@ -61,7 +61,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div>
           <h1 className="text-xl font-bold text-ink-800">Account settings</h1>
           <p className="text-sm text-ink-700 mt-1">
-            Profile, password and notifications live on <Link href="/workspace/settings/profile" className="underline">My Profile</Link>. Export a copy of your data from the{" "}
+            Profile, password and notifications live on <Link href="/workspace/settings/profile" className="underline">My Profile</Link>. Who did what is in the{" "}
             <Link href="/workspace/settings/audit" className="underline">audit log</Link>. Your startup&apos;s classification (industry, stage, tags) is on{" "}
             <Link href="/workspace/settings/project" className="underline">Project</Link>. This page handles your account itself.
           </p>
@@ -70,9 +70,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <section className="bg-white border border-surface-200 shadow-sm rounded-2xl p-6">
           <h2 className="text-base font-semibold text-ink-800 mb-1">Your data</h2>
           <p className="text-xs text-ink-600">
-            You own your data; BlockID stores it only to process it for you and to give the AI the best context for your case. Retention periods are in the{" "}
+            You own your data. BlockID stores it to run the service, give the AI the best context for your case, support you and improve the product. Retention periods are in the{" "}
             <Link href="/legal/privacy" className="underline">Privacy Policy</Link> (clause 4). Access and correction requests: <a href="mailto:privacy@blockid.au" className="underline">privacy@blockid.au</a>.
           </p>
+          <a
+            href="/api/account/export"
+            download
+            data-testid="account-export"
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-line bg-surface px-4 text-sm font-medium text-primary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          >
+            Download my data (JSON)
+          </a>
         </section>
 
         <DeleteAccountSection initial={view} reauthToken={reauthToken} flag={flag} />

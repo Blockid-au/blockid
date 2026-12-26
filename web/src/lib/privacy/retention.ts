@@ -9,8 +9,10 @@
 //
 // Principles (APP 11.2 — destroy or de-identify when no longer needed):
 //   • Bounded. Every rule touches at most `MAX_BATCH_ROWS` (500) rows per
-//     tick, oldest first; the weekly cron catches up over a few ticks after
-//     a long gap rather than locking a table.
+//     statement and, unless it sets `batches`, per tick — oldest first; the
+//     weekly cron catches up over a few ticks after a long gap rather than
+//     locking a table. Visit rows (G42) arrive faster than 500 a week, so
+//     their rules take several batches in one tick.
 //   • Never a live subscription. `funding_matches` of a user whose Founder
 //     Radar is active (plan flag, entitlement grant, timed grant, or A$3
 //     buyer inside the sweep's 90-day window — exactly the audience
@@ -33,6 +35,7 @@
 import "server-only";
 import fs from "node:fs";
 import path from "node:path";
+import { isMissingTable } from "@/lib/analytics/identity";
 import { runtimeReportsPath } from "@/lib/runtime-paths";
 
 export type RetentionMode = "delete" | "anonymise" | "expire";
@@ -56,6 +59,10 @@ export interface RetentionRule {
   /** Substring that uniquely identifies the policy row's "Data class" cell. */
   policyRow: string;
   note: string;
+  /** Batches per tick (default 1) for a table that grows faster than one batch a week. */
+  batches?: number;
+  /** The table ships in a migration that may not be applied yet: a missing table is nothing to sweep, not a failure. */
+  optionalTable?: boolean;
 }
 
 export const MAX_BATCH_ROWS = 500;
@@ -126,6 +133,50 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
     policyRow: "Investor data-room engagement telemetry",
     note:
       "Investor engagement telemetry (S21-A): section dwell, document opens / downloads, salted ip-hash prefix, truncated UA. Deleted 12 months after the event (privacy v2.3 clause 4). The nda_sign row in this table is telemetry too — the consent record itself is data_room_nda_acceptances, which is never swept.",
+  },
+  {
+    id: "visit_statistics",
+    table: "analytics_events",
+    column: "ts",
+    days: 180,
+    mode: "delete",
+    where: "source = 'web' and event_name in (page_view, page_engaged)",
+    policyRow: "Visit statistics",
+    batches: 60,
+    note: "First-party page views and time on page (G42). Business events in the same table (sign-ups, orders, …) are not visit rows and are untouched.",
+  },
+  {
+    id: "intake_events",
+    table: "analytics_events",
+    column: "ts",
+    days: 730,
+    mode: "delete",
+    where: "source = 'web' and event_name = 'intake_attempt'",
+    policyRow: "Records of what you submit",
+    batches: 10,
+    note: "The content-free event beside each intake record: entry point, kind, outcome, error code. Same period as the record.",
+  },
+  {
+    id: "intake_records",
+    table: "intake_records",
+    column: "created_at",
+    days: 730,
+    mode: "delete",
+    policyRow: "Records of what you submit",
+    batches: 10,
+    optionalTable: true,
+    note: "What a visitor submitted at each entry point, including refused and failed tries (G42 migration 0489): 24 months.",
+  },
+  {
+    id: "customer_identities",
+    table: "customer_identities",
+    column: "last_seen_at",
+    days: 730,
+    mode: "delete",
+    policyRow: "Returning-visitor id",
+    batches: 10,
+    optionalTable: true,
+    note: "Which account or address a consented browser id belongs to (G42 migration 0489): 24 months since that browser was last seen.",
   },
 ]);
 
@@ -206,7 +257,36 @@ const APPLIERS: Readonly<Record<string, Applier>> = {
     scope: (q) => q,
     act: (db, ids) => db.from("data_room_engagement").delete().in("id", ids),
   },
+  visit_statistics: {
+    columns: "id, ts",
+    scope: (q) => q.eq("source", "web").in("event_name", ["page_view", "page_engaged"]),
+    act: (db, ids) => deleteInChunks(db, "analytics_events", ids),
+  },
+  intake_events: {
+    columns: "id, ts",
+    scope: (q) => q.eq("source", "web").eq("event_name", "intake_attempt"),
+    act: (db, ids) => deleteInChunks(db, "analytics_events", ids),
+  },
+  intake_records: {
+    columns: "id, created_at",
+    scope: (q) => q,
+    act: (db, ids) => deleteInChunks(db, "intake_records", ids),
+  },
+  customer_identities: {
+    columns: "id, last_seen_at",
+    scope: (q) => q,
+    act: (db, ids) => deleteInChunks(db, "customer_identities", ids),
+  },
 };
+
+/** `id=in.(…)` travels in the URL; 100 ids keep it under the gateway's header limit. */
+async function deleteInChunks(db: RetentionDb, table: string, ids: string[]): Promise<{ error: unknown }> {
+  for (let i = 0; i < ids.length; i += 100) {
+    const { error } = (await db.from(table).delete().in("id", ids.slice(i, i + 100))) as { error: unknown };
+    if (error) return { error };
+  }
+  return { error: null };
+}
 
 /** The column the candidate query pages on (differs from `rule.column` for drips). */
 export function pageColumn(rule: RetentionRule): string {
@@ -240,6 +320,8 @@ export interface RuleResult {
   batch_limit: number;
   dry_run: boolean;
   error?: string;
+  /** Why the rule had nothing to do (its table is not there yet). Not an error. */
+  skipped?: "table_missing";
 }
 
 export interface RetentionSweepSummary {
@@ -301,7 +383,7 @@ async function collectCandidates(
   applier: Applier,
   ctx: ApplierContext,
   limit: number,
-): Promise<{ ids: string[]; candidates: number; protectedCount: number; more: boolean; error?: string }> {
+): Promise<{ ids: string[]; candidates: number; protectedCount: number; more: boolean; error?: string; missingTable?: boolean }> {
   const col = pageColumn(rule);
   const ids: string[] = [];
   let candidates = 0;
@@ -313,7 +395,10 @@ async function collectCandidates(
     let q = applier.scope(db.from(rule.table).select(applier.columns)).lt(col, ctx.cutoff);
     if (after) q = q.gt(col, after);
     const { data, error } = (await q.order(col, { ascending: true }).limit(limit)) as { data: Row[] | null; error: unknown };
-    if (error) return { ids, candidates, protectedCount, more, error: errorMessage(error) };
+    if (error) {
+      const missingTable = isMissingTable(error as { code?: string; message?: string });
+      return { ids, candidates, protectedCount, more, error: errorMessage(error), missingTable };
+    }
     const rows = data ?? [];
     for (const row of rows) {
       if (ids.length >= limit) {
@@ -395,21 +480,31 @@ export async function runRetentionSweep(opts: RetentionSweepOptions): Promise<Re
       result.error = activeRadarError ?? "active_subscribers_unavailable";
     } else {
       const ctx: ApplierContext = { now, cutoff, activeRadar };
-      const found = await collectCandidates(db, rule, applier, ctx, limit);
-      result.candidates = found.candidates;
-      result.protected = found.protectedCount;
-      result.would_affect = found.ids.length;
-      result.more = found.more;
-      if (found.error) {
-        result.error = found.error;
-      } else if (!dryRun && found.ids.length > 0) {
+      // A dry run deletes nothing, so a second batch would read the same rows.
+      const batches = dryRun ? 1 : (rule.batches ?? 1);
+      for (let batch = 0; batch < batches; batch++) {
+        const found = await collectCandidates(db, rule, applier, ctx, limit);
+        result.candidates += found.candidates;
+        result.protected += found.protectedCount;
+        result.would_affect += found.ids.length;
+        result.more = found.more;
+        if (found.missingTable && rule.optionalTable) {
+          result.skipped = "table_missing";
+          break;
+        }
+        if (found.error) {
+          result.error = found.error;
+          break;
+        }
+        if (dryRun || found.ids.length === 0) break;
         try {
           const { error } = await applier.act(db, found.ids);
           if (error) result.error = errorMessage(error);
-          else result.affected = found.ids.length;
+          else result.affected += found.ids.length;
         } catch (e) {
           result.error = errorMessage(e);
         }
+        if (result.error || !found.more) break;
       }
     }
     base.rules.push(result);

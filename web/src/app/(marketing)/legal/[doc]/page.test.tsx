@@ -27,10 +27,11 @@ const DATA_PRINCIPLE =
   "Your data belongs to your startup. We store it so every report builds on your own evidence and the AI reasons on your case. Founder-consented access tiers control who sees what.";
 
 describe("/legal/privacy — the one privacy policy (T0275)", () => {
-  it("renders version 2.6, effective and last updated 14 December 2026", async () => {
+  it("renders version 2.7, effective and last updated 26 December 2026", async () => {
     const html = await render("privacy");
-    expect(html).toContain("This version 2.6 takes effect on");
-    expect(html).toContain("Last updated: 14 December 2026");
+    expect(html).toContain("This version 2.7 takes effect on");
+    expect(html).toContain("Last updated: 26 December 2026");
+    expect(html).not.toContain("This version 2.6 takes effect on");
     expect(html).not.toContain("This version 2.5 takes effect on");
     expect(html).not.toContain("This version 2.4 takes effect on");
     expect(html).not.toContain("This version 2.3 takes effect on");
@@ -108,6 +109,18 @@ describe("/legal/privacy — the one privacy policy (T0275)", () => {
     // Only the v2.5 changelog may name the never-published history page.
     expect(html.slice(0, html.indexOf('id="changelog"'))).not.toContain("/legal/privacy/history");
     expect(html).toContain("v2.5 — effective 13 December 2026");
+  });
+
+  it("v2.7 (G42): says what a visit row holds, when the returning-browser cookie is set, and what a submission record keeps", async () => {
+    const html = await render("privacy");
+    expect(html).toContain('id="cookies"');
+    expect(html).toContain("blockid_vid");
+    expect(html).toContain("We set no analytics cookie");
+    expect(html).toContain("Global Privacy Control");
+    expect(html).toMatch(/record what you type but do not send/);
+    expect(html).toMatch(/never hold\s+passwords, sign-in codes, access tokens, or card details/);
+    expect(html).toContain("Download my data");
+    expect(html).not.toMatch(/Account → Export/);
   });
 
   it("exposes the #security anchor the site footer links to, and the other named anchors", async () => {

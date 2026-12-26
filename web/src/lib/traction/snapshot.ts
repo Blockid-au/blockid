@@ -467,7 +467,8 @@ export async function buildTractionSnapshot(opts: BuildTractionSnapshotOptions):
   // 9) Funnel: analytics_events last 7 days — top event names (funnel_7d) and,
   //    G16-A, the step funnel through the shared reducer (funnel_7d_v2).
   const events = await scan<FunnelEventRow>("analytics_events:7d", (q) =>
-    q.select("event_id, event_name, user_id, session_id, params, ts").gte("ts", sevenDaysAgo).order("ts", { ascending: false }),
+    // Visit rows (source "web", G42) would fill the scan's row cap and are not funnel steps.
+    q.select("event_id, event_name, user_id, session_id, params, ts").gte("ts", sevenDaysAgo).or("source.is.null,source.neq.web").order("ts", { ascending: false }),
   );
   if (events) {
     const kept = events.filter((e) => !(keptIds && e.user_id && !keptIds.has(e.user_id)));

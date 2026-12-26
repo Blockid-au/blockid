@@ -93,7 +93,11 @@ export const DISCLAIMER_VERSIONS: Record<DisclaimerKind, string> = {
   // (Wikimedia Foundation, United States). Removes a recipient and narrows
   // the search terms to public identifiers, so it takes effect on
   // publication. Registry row: supabase/pending-authority/0486_g39_privacy_v2_6_registry.sql.
-  privacy: "v2.6-2026-12-14",
+  // v2.7 (G42, 2026-12-26): clauses 1–4 and 8 — first-party visit counts, the
+  // consent-gated `blockid_vid` cookie, records of what a visitor submits
+  // (24 months), export + deletion coverage. Registry row:
+  // supabase/pending-authority/0490_g42_privacy_v2_7_registry.sql.
+  privacy: "v2.7-2026-12-26",
   general_advice_warning: "v1.0-2026-07-16",
   wholesale_certification: "v1.0-2026-07-16",
   equity_offer_disclaimer: "v1.0-2026-07-16",

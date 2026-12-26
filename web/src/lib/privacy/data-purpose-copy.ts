@@ -7,7 +7,8 @@
 // principle verbatim ("Your data belongs to your startup." — memory
 // feedback_data_principle; catalogue key `solutions.principle.data`), so a
 // capture point never paraphrases the approved wording. No training claim
-// either way. Kept as a tiny TS table rather than catalogue keys so client
+// either way. G42: "used only to …" stopped being true once submissions are
+// kept for support and product improvement (Privacy clause 1–2). Kept as a tiny TS table rather than catalogue keys so client
 // components do not pull the whole i18n JSON into their bundle; the
 // colocated test pins the VI twin against the catalogue.
 
@@ -32,8 +33,8 @@ export interface DataPurposeCopy {
 
 export const DATA_PURPOSE_COPY: Readonly<Record<DataPurposeLocale, DataPurposeCopy>> = {
   en: {
-    analysis: "Used only to analyse this business and prepare your report. Your data belongs to your startup.",
-    account: "Used only to run your account and prepare your reports. Your data belongs to your startup.",
+    analysis: "We use what you submit to analyse this business and prepare your report, and keep a record of it to support you and improve BlockID. Your data belongs to your startup.",
+    account: "We use this to run your account, prepare your reports, support you and improve BlockID. Your data belongs to your startup.",
     privacyLink: "Privacy policy",
     privacyHref: "/legal/privacy",
     save: {
@@ -44,8 +45,8 @@ export const DATA_PURPOSE_COPY: Readonly<Record<DataPurposeLocale, DataPurposeCo
     },
   },
   vi: {
-    analysis: "Chỉ dùng để phân tích doanh nghiệp này và chuẩn bị báo cáo của bạn. Dữ liệu của bạn thuộc về startup của bạn.",
-    account: "Chỉ dùng để vận hành tài khoản và chuẩn bị báo cáo của bạn. Dữ liệu của bạn thuộc về startup của bạn.",
+    analysis: "Chúng tôi dùng nội dung bạn gửi để phân tích doanh nghiệp này và chuẩn bị báo cáo, đồng thời lưu lại để hỗ trợ bạn và cải thiện BlockID. Dữ liệu của bạn thuộc về startup của bạn.",
+    account: "Chúng tôi dùng thông tin này để vận hành tài khoản, chuẩn bị báo cáo, hỗ trợ bạn và cải thiện BlockID. Dữ liệu của bạn thuộc về startup của bạn.",
     privacyLink: "Chính sách quyền riêng tư",
     // The policy is English; its Vietnamese twin of the AI-analysis clause
     // (2E) is the part written for Vietnamese readers.

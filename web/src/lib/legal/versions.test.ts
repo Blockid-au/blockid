@@ -68,9 +68,9 @@ describe("DISCLAIMER_VERSIONS registry integrity", () => {
     }
   });
 
-  it("G38 (2026-12-13) tos v2.6 (subscription key terms + renewal reminders); G39 (2026-12-14) privacy v2.6 — distinct version strings", () => {
+  it("G38 (2026-12-13) tos v2.6 (subscription key terms + renewal reminders); G42 (2026-12-26) privacy v2.7 — distinct version strings", () => {
     expect(DISCLAIMER_VERSIONS.tos).toBe("v2.6-2026-12-13");
-    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.6-2026-12-14");
+    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.7-2026-12-26");
     expect(DISCLAIMER_VERSIONS.tos).not.toBe(DISCLAIMER_VERSIONS.privacy);
   });
 
@@ -128,6 +128,17 @@ describe("DISCLAIMER_VERSIONS registry integrity", () => {
     expect(body).toMatch(/Privacy Policy v2\.6/);
     expect(body).toMatch(/Wikipedia/);
     expect(body).not.toMatch(/Brave/);
+  });
+
+  it("G42 registry row privacy_au_v2_7 is written insert-only in 0490 and matches the published policy", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const sql = readFileSync(join(process.cwd(), "supabase", "pending-authority", "0490_g42_privacy_v2_7_registry.sql"), "utf8");
+    expect(sql).toContain("('privacy_au_v2_7', '2.7', 'AU', 'privacy', timestamptz '2026-12-26 00:00:00+00'");
+    expect((sql.match(/on conflict \(id\) do nothing/g) ?? []).length).toBe(1);
+    expect(sql).toMatch(/Privacy Policy v2\.7/);
+    const mdx = readFileSync(join(process.cwd(), "content", "legal", "privacy-v2.mdx"), "utf8");
+    expect(mdx).toMatch(/^version: 2\.7\neffective_from: 2026-12-26$/m);
   });
 
   it("history: tos v2.3 (G37 D31, 2026-12-12) was newer than privacy v2.4 (2026-09-26)", () => {
@@ -253,7 +264,7 @@ describe("registry / guard cross-invariants", () => {
     }
   });
 
-  it("shipped release train: tos v2.4 + privacy v2.5 (2026-12-13, G38 / 0485), the other 5 kinds on v1.0", () => {
+  it("shipped release train: tos v2.6 (0488) + privacy v2.7 (0490), the other 5 kinds on v1.0", () => {
     // The 2026-07-16 bulk release stamped tos/privacy at v2.0 and the five
     // AFSL/consent kinds at v1.0; T0275 moved privacy alone to v2.1, S14-A
     // to v2.2 (registry row 0328), the S21-A review to v2.3 (0342); the
@@ -267,10 +278,10 @@ describe("registry / guard cross-invariants", () => {
     const unique = new Set(versions);
     expect(unique.size).toBe(3);
     expect(unique.has("v2.6-2026-12-13")).toBe(true);
-    expect(unique.has("v2.6-2026-12-14")).toBe(true);
+    expect(unique.has("v2.7-2026-12-26")).toBe(true);
     expect(unique.has("v1.0-2026-07-16")).toBe(true);
     expect(DISCLAIMER_VERSIONS.tos).toBe("v2.6-2026-12-13");
-    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.6-2026-12-14");
+    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.7-2026-12-26");
     for (const kind of [
       "general_advice_warning",
       "wholesale_certification",
