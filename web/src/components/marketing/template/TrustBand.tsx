@@ -79,7 +79,7 @@ export const TRUST_BAND_COPY: Readonly<Record<TrustBandLocale, TrustBandCopy>> =
     privacy: {
       title: "Privacy and evidence controls",
       body:
-        "Evidence is stored in Australia under the Privacy Act 1988 (Cth); every document, link and connector is scoped to the startup that supplied it.",
+        "Evidence is handled under the Privacy Act 1988 (Cth); every document, link and connector is scoped to the startup that supplied it.",
       linkLabel: "Privacy policy",
     },
     disclaimer: { title: "Score disclaimer", linkLabel: "All disclaimers" },
@@ -100,7 +100,7 @@ export const TRUST_BAND_COPY: Readonly<Record<TrustBandLocale, TrustBandCopy>> =
     privacy: {
       title: "Kiểm soát quyền riêng tư và bằng chứng",
       body:
-        "Bằng chứng được lưu trữ tại Úc theo Đạo luật Quyền riêng tư 1988 (Cth); mọi tài liệu, đường dẫn và kết nối đều được giới hạn trong phạm vi startup đã cung cấp.",
+        "Bằng chứng được xử lý theo Đạo luật Quyền riêng tư 1988 (Cth); mọi tài liệu, đường dẫn và kết nối đều được giới hạn trong phạm vi startup đã cung cấp.",
       linkLabel: "Chính sách quyền riêng tư",
     },
     disclaimer: { title: "Tuyên bố miễn trừ về điểm số", linkLabel: "Tất cả tuyên bố miễn trừ" },

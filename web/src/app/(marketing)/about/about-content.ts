@@ -83,7 +83,7 @@ export const ABOUT_APPROACH: readonly AboutCard[] = [
   {
     icon: "scale",
     title: "Australian regulatory compliance",
-    body: "Built for ABN, ASIC, ESIC, R&D Tax Incentive and ESOP structures under Australian law. Your data is hosted with Australian residency.",
+    body: "Built for ABN, ASIC, ESIC, R&D Tax Incentive and ESOP structures under Australian law. Personal information is handled under the Privacy Act 1988 (Cth).",
   },
   {
     icon: "bot",

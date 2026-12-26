@@ -304,7 +304,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     q: "Where is my data stored?",
-    a: "Your data is stored on servers in Australia (Sydney region). We do not transfer your data outside AU/NZ. This ensures compliance with the Australian Privacy Act 1988 and GDPR where applicable.",
+    a: "Your data is stored on Google Cloud servers in the United States (Iowa). BlockID is an Australian business and handles personal information under the Privacy Act 1988 (Cth). The Privacy Policy at /legal/privacy lists where data is processed and by which providers.",
   },
   {
     q: "Do I need technical knowledge?",

@@ -455,7 +455,7 @@ export const PITCH_3MIN: ScriptLine[] = [
     endTime: 165,
     text: "Built for Australian compliance from day one.",
     visual:
-      `Compliance badges appear: Australian flag + 'AU-Native'. List: 'ASIC Registration' checkmark, 'ESIC Tax Incentives' checkmark, 'R&D Tax Offset' checkmark, 'AU Data Residency' checkmark. Company details: '${LEGAL_ENTITY.operator} (${LEGAL_ENTITY_ACN_LABEL}) | Sydney, NSW'.`,
+      `Compliance badges appear: Australian flag + 'AU-Native'. List: 'ASIC Registration' checkmark, 'ESIC Tax Incentives' checkmark, 'R&D Tax Offset' checkmark. Company details: '${LEGAL_ENTITY.operator} (${LEGAL_ENTITY_ACN_LABEL}) | Sydney, NSW'.`,
     emotion: "inspiring",
   },
   {

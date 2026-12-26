@@ -21,6 +21,11 @@ export interface GA4Report {
   topPages: { page: string; views: number }[];
 }
 
+/** blockid.au and its subdomains only. */
+export const BLOCKID_HOST_FILTER = {
+  filter: { fieldName: "hostName", stringFilter: { matchType: "FULL_REGEXP", value: "([a-z0-9-]+\\.)*blockid\\.au", caseSensitive: false } },
+};
+
 export function isGAConfigured(): boolean {
   return !!(
     process.env.GA_PROPERTY_ID &&
@@ -45,12 +50,16 @@ export async function getGA4Report(days = 1): Promise<GA4Report | null> {
     const property = `properties/${propertyId}`;
     const startDate = `${days}daysAgo`;
     const endDate = "yesterday";
+    // The property is shared with startupvalueindex.com, which is mostly
+    // bot-like traffic (G42: 778 of 821 "users" in 28 days).
+    const dimensionFilter = BLOCKID_HOST_FILTER;
 
     const [core, sources, pages] = await Promise.all([
       analyticsdata.properties.runReport({
         property,
         requestBody: {
           dateRanges: [{ startDate, endDate }],
+          dimensionFilter,
           metrics: [
             { name: "activeUsers" },
             { name: "newUsers" },
@@ -63,6 +72,7 @@ export async function getGA4Report(days = 1): Promise<GA4Report | null> {
         property,
         requestBody: {
           dateRanges: [{ startDate, endDate }],
+          dimensionFilter,
           dimensions: [{ name: "sessionDefaultChannelGroup" }],
           metrics: [{ name: "activeUsers" }],
           orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
@@ -73,6 +83,7 @@ export async function getGA4Report(days = 1): Promise<GA4Report | null> {
         property,
         requestBody: {
           dateRanges: [{ startDate, endDate }],
+          dimensionFilter,
           dimensions: [{ name: "pagePath" }],
           metrics: [{ name: "screenPageViews" }],
           orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],

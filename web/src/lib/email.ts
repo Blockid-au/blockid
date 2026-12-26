@@ -440,7 +440,7 @@ export async function sendScoreReady(args: {
             <a href="${url}" style="display:inline-block;background:#1B2A5E;color:#ffffff;font-weight:600;text-decoration:none;padding:12px 24px;border-radius:10px;font-size:15px;">View full report</a>
           </p>
           <hr style="border:none;border-top:1px solid #e5e7eb;margin:32px 0 16px 0;">
-          <p style="margin:0;color:#6b7280;font-size:12px;line-height:1.6;">BlockID &mdash; Persistent Identity &amp; Trust Infrastructure for Private Capital Markets. AU data residency. Not financial advice.</p>
+          <p style="margin:0;color:#6b7280;font-size:12px;line-height:1.6;">BlockID &mdash; Persistent Identity &amp; Trust Infrastructure for Private Capital Markets. Not financial advice.</p>
         </td></tr>
       </table>
     </td></tr>
