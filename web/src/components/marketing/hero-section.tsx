@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { trackEvent } from "@/lib/analytics";
+import { intakeKindOf, reportIntake } from "@/lib/analytics/visit-beacon";
 import { SmartIntake, type SmartIntakeSubmission } from "@/components/analyze/smart-intake";
 import { pendingIntakeQuery, setPendingIntake } from "@/lib/analyze/pending-intake";
 import { HOMEPAGE_COPY_VERSION, HOMEPAGE_HERO, HOMEPAGE_SAMPLE_HREF } from "@/lib/marketing/homepage-hero";
@@ -26,6 +27,7 @@ export function HeroSection({ locale = "en" }: { locale?: "en" | "vi" }) {
       has_file: !!payload.file,
       arm: HOMEPAGE_COPY_VERSION,
     });
+    reportIntake({ surface: "home_hero", kind: intakeKindOf(payload), outcome: "started" });
     setPendingIntake(payload);
     router.push(pendingIntakeQuery(payload));
   }

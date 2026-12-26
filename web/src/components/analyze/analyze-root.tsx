@@ -61,6 +61,7 @@ import { IntakeProgressCard, LiveRunTimeline, mergeLiveView } from "./tbr-stage-
 import type { LiveViewUpdate } from "./full-report-panel";
 import type { IntakeUploadProgress } from "@/lib/analyses/first-analysis/stage-timeline";
 import { AiReportNotice } from "@/components/legal/ai-report-notice";
+import { intakeKindOf, reportIntake } from "@/lib/analytics/visit-beacon";
 
 const DeckReaderPanel = dynamic(
   () => import("./deck-reader-panel").then((m) => m.DeckReaderPanel),
@@ -593,6 +594,7 @@ export function AnalyzeRoot({
     }
     // AF11: a file over the cap is refused here, before minutes of upload.
     if (sub.file && sub.file.size > FILE_MAX_MB * 1024 * 1024) {
+      reportIntake({ surface: "analyze", kind: "deck", outcome: "rejected", reason: "file_too_large" });
       setErrorMsg(`That file is too large — the maximum is ${FILE_MAX_MB} MB. Try a compressed PDF or paste the deck text instead.`);
       setPhase("intake");
       return;
@@ -1068,7 +1070,10 @@ export function AnalyzeRoot({
         )}
         <SmartIntake
           key={editSeed?.nonce ?? "fresh"}
-          onSubmit={(sub) => void handleSubmit(sub)}
+          onSubmit={(sub) => {
+            reportIntake({ surface: "analyze", kind: intakeKindOf(sub), outcome: "started" });
+            void handleSubmit(sub);
+          }}
           busy={intakeLoading}
           initialValue={editSeed ? smartIntakeSeed(editSeed.submission) : undefined}
           autoFocus={Boolean(editSeed)}

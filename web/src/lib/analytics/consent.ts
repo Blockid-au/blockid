@@ -8,6 +8,9 @@
 
 "use client";
 
+import { sendVisit } from "./visit-beacon";
+import { clearVisitorCookie } from "./visitor-id";
+
 const STORAGE_KEY = "blockid_analytics_consent_v1";
 const COOKIE_KEY = "blockid_consent";
 const COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 365; // 1y
@@ -89,10 +92,15 @@ export function grantConsent(): void {
   const state: ConsentState = { granted: true, timestamp: new Date().toISOString() };
   writeStorage(state);
   callGtagConsent("granted");
+  // The server answers with the `blockid_vid` cookie (./visitor-id.ts).
+  sendVisit({ k: "consent" });
 }
 
 export function denyConsent(): void {
   const state: ConsentState = { granted: false, timestamp: new Date().toISOString() };
   writeStorage(state);
   callGtagConsent("denied");
+  try {
+    document.cookie = clearVisitorCookie();
+  } catch { /* SSR / hostile env — non-fatal */ }
 }

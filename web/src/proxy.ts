@@ -71,6 +71,7 @@ import { getMiddlewareClient } from "@/lib/supabase/server-anon";
  */
 
 const JUR_COOKIE = "bid_jur";
+const VISIT_PATH = "/api/visit";
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
 // Path → bucket mapping. Order matters: first match wins. Kept as a
@@ -578,6 +579,11 @@ export async function proxy(request: NextRequest) {
   // token, and before any handler so no route needs its own guard. ─────
   const crossSite = crossSiteApiGate(request);
   if (crossSite) return applySecurityHeaders(crossSite);
+
+  // ── Visit beacon (G42-A) — the handler has its own origin check and
+  // limiter. Skipping the rest keeps a page view from refreshing the session
+  // or seeding `bid_jur`: counting a visit must not itself set a cookie. ──
+  if (request.nextUrl.pathname === VISIT_PATH) return applySecurityHeaders(NextResponse.next());
 
   const pathname = request.nextUrl.pathname;
   const locale = detectLocale(request);

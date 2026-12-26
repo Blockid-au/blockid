@@ -54,6 +54,10 @@
       "reason": "Health / status endpoints have no mutating handlers; listed so a future POST there is a conscious decision."
     },
     {
+      "pattern": "api/visit/**",
+      "reason": "First-party visit beacon (G42): telemetry rows in analytics_events and the consent-gated browser id; no state of record, one call per page view."
+    },
+    {
       "pattern": "api/healthz/**",
       "reason": "Health / status endpoints have no mutating handlers; listed so a future POST there is a conscious decision."
     },

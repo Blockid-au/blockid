@@ -5,6 +5,7 @@ import { Inter, IBM_Plex_Mono, Space_Grotesk } from "next/font/google";
 import { GoogleAnalytics, GTMNoScript } from "@/components/analytics/google-analytics";
 import { ConsentBanner } from "@/components/analytics/consent-banner";
 import { UtmCapture } from "@/components/analytics/utm-capture";
+import { VisitBeacon } from "@/components/analytics/visit-beacon";
 import {
   OrganizationJsonLd,
   SoftwareApplicationJsonLd,
@@ -263,6 +264,11 @@ export default async function RootLayout({
               reads useSearchParams(). */}
           <Suspense fallback={null}>
             <UtmCapture />
+          </Suspense>
+          {/* Our own visit count (G42): page views + time on page, sent to
+              /api/visit after hydration. Sets no cookie itself. */}
+          <Suspense fallback={null}>
+            <VisitBeacon />
           </Suspense>
           <OrganizationJsonLd />
           <SoftwareApplicationJsonLd />

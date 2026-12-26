@@ -15,6 +15,7 @@
 
 import { useRouter } from "next/navigation";
 import { trackEvent } from "@/lib/analytics";
+import { intakeKindOf, reportIntake } from "@/lib/analytics/visit-beacon";
 import { SmartIntake, type SmartIntakeSubmission } from "@/components/analyze/smart-intake";
 import { pendingIntakeQuery, setPendingIntake } from "@/lib/analyze/pending-intake";
 
@@ -27,6 +28,7 @@ export function ViHeroSearch({ placeholder }: { placeholder: string }) {
       has_file: !!payload.file,
       arm: "E1",
     });
+    reportIntake({ surface: "home_hero", kind: intakeKindOf(payload), outcome: "started" });
     setPendingIntake(payload);
     router.push(pendingIntakeQuery(payload));
   }
