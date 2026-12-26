@@ -25,6 +25,7 @@
 //      in-process claim so concurrent renders cannot race past the log).
 
 import { createHash } from "node:crypto";
+import { AUTOMATION_UA_RE, isInternalIp } from "@/lib/analytics/bot-ua";
 import { clientIpFromHeaders } from "@/lib/iphash";
 import { cleanReportEmail, isDisposableReportEmail } from "@/lib/reports/free-grants-rules";
 import { getSupabaseAdmin } from "@/lib/supabase";
@@ -37,12 +38,9 @@ export const SCORE_VIEWED_FLOW = "score-viewed";
 
 export const SCORE_VIEWED_DEDUPE_MS = 24 * 60 * 60 * 1000;
 
-type HeaderBag = Pick<Headers, "get">;
+export { isInternalIp };
 
-// Crawlers, unfurlers, monitors, HTTP libraries and browser automation.
-// Real browsers never carry any of these tokens.
-const AUTOMATION_UA_RE =
-  /bot\b|bot\/|crawler|spider|slurp|preview|fetch|curl|wget|httpclient|http-client|headless|playwright|puppeteer|selenium|webdriver|phantomjs|lighthouse|pagespeed|node(\.js|-fetch)?\/|\bnode\b|undici|axios|python|go-http-client|java\/|okhttp|libwww|scrapy|linkcheck|link-check|monitor|uptime|pingdom|facebookexternalhit|whatsapp|telegram|discord|embedly|skypeuripreview|bitlybot|vkshare|postman|insomnia/i;
+type HeaderBag = Pick<Headers, "get">;
 
 export type AutomatedReason = "head" | "prefetch" | "no_client_ip" | "internal_ip" | "automation_ua";
 
@@ -51,28 +49,6 @@ function isPrefetch(h: HeaderBag): boolean {
   if (h.get("next-router-segment-prefetch")) return true;
   const purpose = `${h.get("purpose") ?? ""} ${h.get("sec-purpose") ?? ""} ${h.get("x-purpose") ?? ""} ${h.get("x-moz") ?? ""}`;
   return /prefetch|prerender|preview/i.test(purpose);
-}
-
-/** Loopback, RFC 1918 / ULA / link-local, or unparseable — never a public visitor. */
-export function isInternalIp(ip: string): boolean {
-  let v = ip.trim().toLowerCase();
-  if (v.startsWith("[") && v.includes("]")) v = v.slice(1, v.indexOf("]"));
-  if (v.startsWith("::ffff:")) v = v.slice(7);
-  if (v === "::1" || v === "::" || v === "localhost" || v === "unknown") return true;
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(:\d+)?$/.exec(v);
-  if (m) {
-    const a = Number(m[1]);
-    const b = Number(m[2]);
-    return (
-      a === 127 || a === 10 || a === 0 ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 169 && b === 254) ||
-      (a === 100 && b >= 64 && b <= 127)
-    );
-  }
-  if (v.includes(":")) return /^(fc|fd|fe8|fe9|fea|feb)/.test(v);
-  return true;
 }
 
 /**
