@@ -40,7 +40,7 @@ Mục tiêu: biết ai vào, ai quay lại, đã làm gì, đã nhập gì.
 3. `day`: còn lại → chỉ `session_id` theo ngày như mục 2.
 `params.identity` = `account|visitor|day`. Khi khách đăng nhập hoặc gửi email, nối `visitor_id` với tài khoản/email để xem lại các lượt trước của chính cookie đó. Không fingerprint, không nối mức `day` qua ngày.
 
-**Bảng mới (một migration, chỉ thêm, RLS chỉ service_role; founder duyệt trước khi áp dụng)**
+**Bảng mới (một migration, chỉ thêm, RLS chỉ service_role; founder ĐÃ DUYỆT 26/12/2026 cho đúng 2 bảng dưới đây, sao lưu trước khi áp dụng)**
 - `customer_identities`: `id, visitor_id, user_id, email, first_seen_at, last_seen_at, created_at`.
 - `intake_records`: `id, created_at, surface, input_kind, outcome, reason, visitor_id, user_id, email, session_id, content jsonb, analysis_id, guest_analysis_id, traffic`. `content` = trường khách **đã bấm gửi** (mô tả, URL, tên file, văn bản trích từ deck nếu có), tối đa 64 KB; lượt thành công trỏ tới `analyses`/`guest_analyses` thay vì chép lại. Sự kiện `intake_attempt` vẫn không chứa nội dung.
 - Không bao giờ lưu: phím gõ chưa gửi, mật khẩu, mã đăng nhập, dữ liệu thẻ, token.
