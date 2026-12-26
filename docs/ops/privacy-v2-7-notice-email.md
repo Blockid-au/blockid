@@ -8,7 +8,7 @@
   17 January 2027. The policy page and the in-product notice must be live first.
 - Sending late does not break the promise, because nothing starts by itself.
   If it goes out later, put a day at least 14 days after sending in the
-  subject and in "What changes from" below. The policy says "at the earliest"
+  subject and in the first paragraph below. The policy says "at the earliest"
   and stays true.
 - After sending, and not before the day the e-mail names: set
   `G42_IDENTITY_CAPTURE=on` in `web/.env` and restart. The code refuses to start
@@ -31,7 +31,7 @@ Hi,
 We are updating the BlockID Privacy Policy. Version 2.7 takes effect on
 17 January 2027. Until then, version 2.6 applies.
 
-What changes from 17 January 2027:
+What changes from that day:
 
 - **What you submit.** We will keep a record of what you send through our
   forms, including a submission that was refused or failed, so we can support

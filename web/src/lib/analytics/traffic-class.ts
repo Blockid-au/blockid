@@ -107,7 +107,7 @@ const PRIVATE_SEGMENTS: readonly RegExp[] = [
   /^(\/(?:id|invites|apply|startup|analyze)\/)[^/]+/,
   /^(\/startup-package\/)(?!interview(?:\/|$))[^/]+/,
   /^(\/funding\/report\/)[^/]+/,
-  /^(\/admin\/(?:accelerator|resellers|users|verified-reviews)\/)[^/]+/,
+  /^(\/admin\/(?:accelerator|customers|resellers|users|verified-reviews)\/)[^/]+/,
   /^(\/workspace\/evaluations\/cohort\/)[^/]+/,
   /^(\/workspace\/evaluations\/)(?!cohort(?:\/|$))[^/]+/,
   /^(\/workspace\/(?:projects|exit\/strategy|investor\/startup|raise\/round|score\/history|valuation\/forecast)\/)[^/]+/,

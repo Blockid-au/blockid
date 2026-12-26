@@ -462,11 +462,11 @@ describe("writeGa4 — sink 2 (measurement protocol)", () => {
 
   it("server-source events carry no user or session identity to GA4", async () => {
     const mod = await loadModule();
-    await mod.emitEvent({ name: "subscription_created", params: { plan: "growth", user_id: "u-1" }, userId: "u-1", sessionId: "s-1", consentGranted: true });
+    await mod.emitEvent({ name: "subscription_created", params: { plan: "growth", user_id: "11111111-1111-4111-8111-111111111111" }, userId: "11111111-1111-4111-8111-111111111111", sessionId: "s-1", consentGranted: true });
     await mod.flush();
-    expect(JSON.stringify(state.fetchCalls[0].body)).not.toMatch(/u-1|s-1/);
+    expect(JSON.stringify(state.fetchCalls[0].body)).not.toMatch(/11111111-1111-4111-8111-111111111111|s-1/);
     // The first-party row keeps both.
-    expect(state.upserts[0].rows[0]).toMatchObject({ user_id: "u-1", session_id: "s-1" });
+    expect(state.upserts[0].rows[0]).toMatchObject({ user_id: "11111111-1111-4111-8111-111111111111", session_id: "s-1" });
   });
 
   it("logs but does NOT throw when the GA4 fetch returns a non-2xx response", async () => {
