@@ -27,6 +27,7 @@
 
 import "server-only";
 
+import { linkCurrentBrowser } from "@/lib/analytics/identity";
 import { readAnonKey, clearAnonCookie } from "./anon-key";
 import { claimAnalyses, type ClaimResult } from "./store";
 
@@ -35,6 +36,8 @@ export async function claimForCurrentBrowser(params: {
   email?: string | null;
   emailVerified?: boolean;
 }): Promise<ClaimResult> {
+  // G42 § 5: if this browser agreed to analytics, remember whose it is.
+  void linkCurrentBrowser({ userId: params.userId, email: params.email });
   try {
     const anonKey = await readAnonKey();
     const result = await claimAnalyses({

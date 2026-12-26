@@ -1,12 +1,15 @@
 // First-party visit rows (G42-A): `page_view`, `page_engaged`,
-// `intake_attempt` in analytics_events with `source = 'web'`, `user_id` null,
+// `intake_attempt` in analytics_events with `source = 'web'` and
 // `consent_granted` false. The param shapes below are the data contract the
-// reports read (docs/plans/g42-real-traffic-full-review-2026-12-25.md § 2).
+// reports read (docs/plans/g42-real-traffic-full-review-2026-12-25.md § 2, 5).
+// Every row also gets `identity` (account | visitor | day), and `visitor_id`
+// when the visitor agreed to analytics.
 //
 // Not part of the AnalyticsEvent union on purpose: those names are audited
 // against GA4, and these never leave our database (server.ts WEB_SOURCE).
 
 import "server-only";
+import { identityLevel } from "./identity";
 import { WEB_SOURCE, emitEventSafe } from "./server";
 import type { Traffic } from "./traffic-class";
 import { visitSessionId } from "./visit-session";
@@ -51,12 +54,20 @@ type WebEvent =
   | { name: "page_engaged"; params: PageEngagedParams }
   | { name: "intake_attempt"; params: IntakeAttemptParams };
 
+export interface WebIdentity {
+  /** The signed-in account. */
+  userId: string | null;
+  /** From visitorIdFromHeaders() — never the raw cookie, which may lack consent. */
+  visitorId: string | null;
+}
+
 /** Queue one row. Fire-and-forget; empty params are left out. */
-export function emitWebEvent(event: WebEvent, headers: Headers): void {
+export function emitWebEvent(event: WebEvent, headers: Headers, who: WebIdentity): void {
+  const params = { ...event.params, identity: identityLevel(who.userId, who.visitorId), visitor_id: who.visitorId };
   emitEventSafe({
     name: event.name,
-    params: Object.fromEntries(Object.entries(event.params).filter(([, v]) => v !== null && v !== undefined)),
-    userId: null,
+    params: Object.fromEntries(Object.entries(params).filter(([, v]) => v !== null && v !== undefined)),
+    userId: who.userId,
     sessionId: visitSessionId(headers),
     consentGranted: false,
     source: WEB_SOURCE,

@@ -1,0 +1,119 @@
+// Who a visit row belongs to (G42 § 5): `account` (signed in), `visitor`
+// (agreed to analytics, so carries `blockid_vid`), or `day` (everyone else —
+// only the daily visit code). No fingerprinting; `day` is never linked
+// across days.
+//
+// `customer_identities` remembers which account / e-mail a consented browser
+// belongs to. It is written here and only when there is a visitor id: with no
+// consent there is nothing to link. The table ships in a migration the
+// founder approves separately, so every write tolerates it missing.
+
+import "server-only";
+import { getSupabaseAdmin } from "@/lib/supabase";
+import { normaliseUserId } from "./event-id";
+import { cookieValue, hasOptOutSignal } from "./traffic-class";
+import { CONSENT_COOKIE, VISITOR_COOKIE, isVisitorId } from "./visitor-id";
+import { sydneyDay } from "./visit-session";
+
+export type IdentityLevel = "account" | "visitor" | "day";
+
+export function identityLevel(userId: string | null, visitorId: string | null): IdentityLevel {
+  return userId ? "account" : visitorId ? "visitor" : "day";
+}
+
+/** Analytics consent on file, and no browser signal that overrides it. */
+export function hasVisitorConsent(headers: Headers): boolean {
+  return cookieValue(headers, CONSENT_COOKIE) === "granted" && !hasOptOutSignal(headers);
+}
+
+/** The visitor id we may use for this request; null without consent, whatever cookie was sent. */
+export function visitorIdFromHeaders(headers: Headers): string | null {
+  if (!hasVisitorConsent(headers)) return null;
+  const v = cookieValue(headers, VISITOR_COOKIE);
+  return isVisitorId(v) ? v : null;
+}
+
+/** Lower-cased address, or null when it is not one. */
+export function cleanEmail(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const v = raw.trim().toLowerCase();
+  return v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : null;
+}
+
+// ── Tables that may not exist yet ───────────────────────────────────────
+
+const RETRY_MISSING_MS = 10 * 60_000;
+const missingUntil = new Map<string, number>();
+
+/** Postgres 42P01 / PostgREST "not in the schema cache". */
+export function isMissingTable(error: { code?: string; message?: string } | null | undefined): boolean {
+  return !!error && (error.code === "42P01" || error.code === "PGRST205" || /could not find the table/i.test(error.message ?? ""));
+}
+
+/** Run one write; a missing table switches it off for ten minutes. Never throws, never logs row values. */
+export async function writeOptional(
+  table: "customer_identities" | "intake_records",
+  write: (admin: NonNullable<ReturnType<typeof getSupabaseAdmin>>) => PromiseLike<{ error: { code?: string; message?: string } | null }>,
+): Promise<boolean> {
+  if ((missingUntil.get(table) ?? 0) > Date.now()) return false;
+  try {
+    const admin = getSupabaseAdmin();
+    if (!admin) return false;
+    const { error } = await write(admin);
+    if (!error) return true;
+    if (isMissingTable(error)) missingUntil.set(table, Date.now() + RETRY_MISSING_MS);
+    else console.warn(`[${table}] write failed: ${error.code ?? "unknown"}`);
+  } catch {
+    console.warn(`[${table}] write threw`);
+  }
+  return false;
+}
+
+// ── customer_identities ─────────────────────────────────────────────────
+
+export interface IdentityLink {
+  visitorId: string | null;
+  userId?: string | null;
+  email?: string | null;
+}
+
+const touched = new Set<string>();
+let touchedDay = "";
+
+/** Tests only. */
+export function resetIdentityState(): void {
+  missingUntil.clear();
+  touched.clear();
+}
+
+/**
+ * Remember that this browser belongs to this account / e-mail, and that it was
+ * seen now. One row per (visitor, account, e-mail); a repeat only moves
+ * `last_seen_at`, at most once a day per server process.
+ */
+export async function linkIdentity(link: IdentityLink, now: Date = new Date()): Promise<void> {
+  if (!link.visitorId) return;
+  const row = { visitor_id: link.visitorId, user_id: normaliseUserId(link.userId ?? null), email: cleanEmail(link.email) };
+  const day = sydneyDay(now);
+  if (day !== touchedDay || touched.size > 20_000) {
+    touched.clear();
+    touchedDay = day;
+  }
+  const key = `${row.visitor_id}|${row.user_id ?? ""}|${row.email ?? ""}`;
+  if (touched.has(key)) return;
+  touched.add(key);
+  const ok = await writeOptional("customer_identities", (admin) =>
+    admin.from("customer_identities").upsert({ ...row, last_seen_at: now.toISOString() }, { onConflict: "visitor_id,user_id,email" }),
+  );
+  if (!ok) touched.delete(key);
+}
+
+/** Called by every sign-in path (lib/analyses/claim.ts). Fire-and-forget. */
+export async function linkCurrentBrowser(params: { userId: string; email?: string | null }): Promise<void> {
+  try {
+    const { headers } = await import("next/headers");
+    await linkIdentity({ visitorId: visitorIdFromHeaders(await headers()), userId: params.userId, email: params.email });
+  } catch {
+    /* outside a request, or the lookup failed: signing in matters more */
+  }
+}

@@ -12,13 +12,18 @@
 //
 // `reason` is an error CODE: a snake_case code from the response, else a name
 // for the status. Prose is never copied — some messages quote the input.
-// The row is written after the response and can never affect it.
+// Both rows are written after the response and can never affect it: the event
+// (no content, ever) and, once its table exists, `intake_records` with what
+// was submitted (./intake-records.ts).
 
 import "server-only";
 import { isStreamingResponse, statusFromNextDigest } from "@/lib/audit/api-route";
 import { SESSION_COOKIE } from "@/lib/auth-cookie";
+import { linkIdentity, visitorIdFromHeaders } from "./identity";
+import { writeIntakeRecord } from "./intake-records";
 import type { IntakeKind, IntakeSurface } from "./intake-surfaces";
 import { classifyTraffic, cookieValue, type Actor } from "./traffic-class";
+import { visitSessionId } from "./visit-session";
 import { emitWebEvent, type IntakeAttemptParams, type IntakeOutcome } from "./web-events";
 
 export interface IntakeMeta {
@@ -28,13 +33,23 @@ export interface IntakeMeta {
   success?: Extract<IntakeOutcome, "started" | "submitted" | "completed">;
 }
 
-interface IntakeNote {
+/** What the row says about the submitter and the submission. Goes to `intake_records`, never to the event or a log. */
+export interface IntakeDetail {
+  /** The address the visitor submitted, or that of the account just signed in. */
+  email?: string | null;
+  /** The account, when the handler created or resolved it. */
+  userId?: string | null;
+  /** The fields the visitor submitted. Never a password, sign-in code, token or card field. */
+  content?: Record<string, unknown> | null;
+  analysisId?: string | null;
+  guestAnalysisId?: string | null;
+}
+
+interface IntakeNote extends IntakeDetail {
   surface?: IntakeSurface;
   kind?: IntakeKind;
   outcome?: IntakeOutcome;
   reason?: string;
-  /** Used to recognise a staff account, then thrown away. Never stored. */
-  email?: string | null;
   /** The form's hidden field was filled. */
   honeypot?: boolean;
   /** Not an intake after all (e.g. a plain sign-in). */
@@ -43,9 +58,11 @@ interface IntakeNote {
 
 const notes = new WeakMap<Request, IntakeNote>();
 
-/** Attach what the response cannot say. Callable any number of times; no-op outside the wrapper. */
+/** Attach what the response cannot say. Callable any number of times (`content` merges); no-op outside the wrapper. */
 export function noteIntake(request: Request, patch: IntakeNote): void {
-  notes.set(request, { ...notes.get(request), ...patch });
+  const before = notes.get(request);
+  const content = patch.content ? { ...before?.content, ...patch.content } : before?.content;
+  notes.set(request, { ...before, ...patch, content });
 }
 
 const CODE_RE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
@@ -87,8 +104,12 @@ async function jsonBody(response: Response): Promise<Record<string, unknown> | n
   }
 }
 
-/** The signed-in account, only to tell staff from visitors. */
-async function sessionActor(headers: Headers): Promise<Actor | null> {
+interface SessionActor extends Actor {
+  id?: string;
+}
+
+/** The signed-in account. */
+async function sessionActor(headers: Headers): Promise<SessionActor | null> {
   if (!cookieValue(headers, SESSION_COOKIE)) return null;
   try {
     const { getCurrentUser } = await import("@/lib/auth");
@@ -98,7 +119,7 @@ async function sessionActor(headers: Headers): Promise<Actor | null> {
   }
 }
 
-type Sink = (params: IntakeAttemptParams, headers: Headers) => void;
+type Sink = (params: IntakeAttemptParams, headers: Headers, detail: IntakeDetail) => void;
 let testSink: Sink | null = null;
 
 /** Tests only. Without a sink nothing is recorded under vitest — the route suites must not gain a hidden insert. */
@@ -110,15 +131,30 @@ function enabled(): boolean {
   return testSink !== null || !(process.env.VITEST || process.env.NODE_ENV === "test");
 }
 
-/** Record one attempt from a place that has no response to read (e.g. an auth callback). */
-export function recordIntake(params: Omit<IntakeAttemptParams, "traffic">, headers: Headers, actor: Actor | null = null): void {
-  if (!enabled()) return;
-  const row = { ...params, traffic: classifyTraffic(headers, { actor }).traffic };
-  if (testSink) testSink(row, headers);
-  else emitWebEvent({ name: "intake_attempt", params: row }, headers);
+async function store(row: IntakeAttemptParams, headers: Headers, actor: SessionActor | null, detail: IntakeDetail): Promise<void> {
+  const userId = detail.userId ?? actor?.id ?? null;
+  const email = detail.email ?? actor?.email ?? null;
+  if (testSink) return testSink(row, headers, { ...detail, userId, email });
+  const visitorId = visitorIdFromHeaders(headers);
+  emitWebEvent({ name: "intake_attempt", params: row }, headers, { userId, visitorId });
+  await Promise.all([
+    writeIntakeRecord({ ...detail, row, visitorId, userId, email, sessionId: visitSessionId(headers) }),
+    linkIdentity({ visitorId, userId, email }),
+  ]);
 }
 
-async function finish(meta: IntakeMeta, request: Request, status: number, copy: Response | null, actorPromise: Promise<Actor | null>): Promise<void> {
+/** Record one attempt from a place that has no response to read (e.g. an auth callback). */
+export function recordIntake(
+  params: Omit<IntakeAttemptParams, "traffic">,
+  headers: Headers,
+  detail: IntakeDetail = {},
+): void {
+  if (!enabled()) return;
+  const row = { ...params, traffic: classifyTraffic(headers, { actor: detail.email ? { email: detail.email } : null }).traffic };
+  track(store(row, headers, null, detail));
+}
+
+async function finish(meta: IntakeMeta, request: Request, status: number, copy: Response | null, actorPromise: Promise<SessionActor | null>): Promise<void> {
   const body = copy ? await jsonBody(copy) : null;
   const note = notes.get(request) ?? {};
   if (note.skip) return;
@@ -133,14 +169,23 @@ async function finish(meta: IntakeMeta, request: Request, status: number, copy: 
     reason: bad ? (note.reason ?? reasonFor(status, body)) : null,
     traffic: "human",
   };
-  const actor = (await actorPromise) ?? (note.email ? { email: note.email } : null);
-  row.traffic = classifyTraffic(request.headers, { actor }).traffic;
+  const actor = await actorPromise;
+  row.traffic = classifyTraffic(request.headers, { actor: actor ?? { email: note.email } }).traffic;
   if (note.honeypot && row.traffic === "human") row.traffic = "bot";
-  if (testSink) testSink(row, request.headers);
-  else emitWebEvent({ name: "intake_attempt", params: row }, request.headers);
+  const { email, userId, content, analysisId, guestAnalysisId } = note;
+  await store(row, request.headers, actor, { email, userId, content, analysisId, guestAnalysisId });
 }
 
 const inflight = new Set<Promise<void>>();
+
+function track(work: Promise<void>): void {
+  const p = work.catch((err: unknown) => {
+    // The error name only: a message could quote what was submitted.
+    console.warn("[intake-attempt] not recorded:", err instanceof Error ? err.name : "unknown");
+  });
+  inflight.add(p);
+  void p.then(() => inflight.delete(p));
+}
 
 /** Wait for rows still being classified (tests). */
 export async function flushIntakeAttempts(): Promise<void> {
@@ -156,13 +201,7 @@ export function withIntakeAttempt<Req extends Request, A extends unknown[], R ex
     // Started before the handler: cookies are only readable inside the request,
     // and a handler that signs the visitor in would change the answer.
     const actor = sessionActor(request.headers);
-    const record = (status: number, copy: Response | null) => {
-      const p = finish(meta, request, status, copy, actor).catch((err: unknown) => {
-        console.warn("[intake-attempt] not recorded:", err instanceof Error ? err.message : String(err));
-      });
-      inflight.add(p);
-      void p.then(() => inflight.delete(p));
-    };
+    const record = (status: number, copy: Response | null) => track(finish(meta, request, status, copy, actor));
     let response: R;
     try {
       response = await handler(request, ...rest);
