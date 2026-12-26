@@ -30,3 +30,22 @@ Bảng `analytics_events`, `source='web'`, `user_id` luôn null:
 
 ## 4. Giới hạn
 Không đổi giá, không gửi email khách hàng, không charge thật, không migration production khi founder chưa duyệt. Deploy bằng `deploy-auto.sh`, mỗi lần một bản, sau đó qa:live.
+
+## 5. Sửa đổi 26/12 — nhận diện khách và lưu nội dung đã nhập (founder yêu cầu; thay phần tương ứng ở mục 2)
+Mục tiêu: biết ai vào, ai quay lại, đã làm gì, đã nhập gì.
+
+**Nhận diện (3 mức)**
+1. `account`: đã đăng nhập → `analytics_events.user_id` = tài khoản (bỏ quy tắc "luôn null").
+2. `visitor`: khách bấm đồng ý analytics → cookie bên thứ nhất `blockid_vid` (uuid ngẫu nhiên, 13 tháng, SameSite=Lax, Secure), ghi `params.visitor_id`. Từ chối, rút đồng ý hoặc GPC → không đặt / xoá cookie.
+3. `day`: còn lại → chỉ `session_id` theo ngày như mục 2.
+`params.identity` = `account|visitor|day`. Khi khách đăng nhập hoặc gửi email, nối `visitor_id` với tài khoản/email để xem lại các lượt trước của chính cookie đó. Không fingerprint, không nối mức `day` qua ngày.
+
+**Bảng mới (một migration, chỉ thêm, RLS chỉ service_role; founder duyệt trước khi áp dụng)**
+- `customer_identities`: `id, visitor_id, user_id, email, first_seen_at, last_seen_at, created_at`.
+- `intake_records`: `id, created_at, surface, input_kind, outcome, reason, visitor_id, user_id, email, session_id, content jsonb, analysis_id, guest_analysis_id, traffic`. `content` = trường khách **đã bấm gửi** (mô tả, URL, tên file, văn bản trích từ deck nếu có), tối đa 64 KB; lượt thành công trỏ tới `analyses`/`guest_analyses` thay vì chép lại. Sự kiện `intake_attempt` vẫn không chứa nội dung.
+- Không bao giờ lưu: phím gõ chưa gửi, mật khẩu, mã đăng nhập, dữ liệu thẻ, token.
+- Khi bảng chưa tồn tại, mọi luồng khách vẫn chạy bình thường và báo cáo ghi "chưa bật".
+
+**Quyền khách:** Privacy, banner và ghi chú tại form nói rõ việc lưu, mục đích (cung cấp dịch vụ, hiểu và hỗ trợ khách, cải thiện sản phẩm), không dùng để huấn luyện AI, không bán. Xoá/xuất tài khoản phải gồm hai bảng này. Giữ `intake_records` 24 tháng, `customer_identities` 24 tháng kể từ lần cuối, page view 180 ngày. Mọi lần admin mở nội dung khách đều ghi `audit_events`.
+
+**Báo cáo:** `/admin/customers` (danh sách: mới / quay lại, số ngày hoạt động, lần đầu, lần cuối, nguồn, lượt nhập, đã trả tiền) và trang chi tiết với dòng thời gian từng khách. Email chỉ có số tổng và email đã che, không có nội dung khách nhập.
