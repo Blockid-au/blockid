@@ -69,7 +69,7 @@ export default function SamplesPage() {
       <Section
         id="dossiers"
         eyebrow="What you get"
-        title="The dossier, the report, the funding plan."
+        title="The report, the funding plan, the method."
         lede="Each of these is a live page, rendered from a real (anonymised or demo) run. Open one to see exactly what an evaluator receives and what a founder is emailed."
       >
         <FeatureGrid

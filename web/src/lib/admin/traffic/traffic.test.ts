@@ -156,6 +156,18 @@ describe("payments", () => {
   });
 });
 
+describe("refund rows in the ledger", () => {
+  const sale = { id: 1, ts: "2026-12-20T00:00:05Z", user_id: null, stripe_event_id: "evt_1ABC", gross_aud_cents: 999, kind: "report_full", session_id: "cs_live_1", email: "k@acme.io", original_created: null };
+  const back = (id: number, cents: number) => ({ ...sale, id, stripe_event_id: `refund_pi_1_${id}`, gross_aud_cents: -cents, kind: "refund", session_id: null, email: null, sale_session_id: "cs_live_1" });
+  const totals = (...rows: Parameters<typeof buildPayments>[0]["revenue"]) => paymentTotals(buildPayments({ revenue: rows, guests: [], orders: [], emailOf: () => null, flag: (e) => flagForEmail(e) }));
+  it("a partial refund keeps the sale and takes its part out of the revenue", () => {
+    expect(totals(sale, back(2, 300))).toMatchObject({ paid: 1, revenueCents: 699, refunded: 0, refundedCents: 300 });
+  });
+  it("partial refunds that add up to the sale make it refunded", () => {
+    expect(totals(sale, back(2, 300), back(3, 699))).toMatchObject({ paid: 0, revenueCents: 0, refunded: 1, refundedCents: 999 });
+  });
+});
+
 describe("readAll", () => {
   it("pages past the 1000-row cap", async () => {
     const db = fakeDb({ t: Array.from({ length: 2345 }, (_, i) => ({ id: i })) });

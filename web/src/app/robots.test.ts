@@ -30,7 +30,6 @@ const ALLOW_EXPECTED = [
   "/id/",
   "/insights",
   "/insights/",
-  "/sample-business-report",
   "/funding/grants",
   "/funding/programs",
 ];

@@ -448,7 +448,7 @@ export default async function IndexExchangePage() {
             {/* Wave 25B — sample TBR CTA for visitors who want to preview
                 the deliverable before starting a real analysis. */}
             <Link
-              href="/sample-business-report"
+              href="/tbr/demo"
               className="inline-flex min-h-11 items-center gap-1.5 border border-line bg-surface text-primary px-5 py-3 rounded-xl font-semibold text-sm hover:bg-surface-hover transition-colors"
             >
               See a sample report

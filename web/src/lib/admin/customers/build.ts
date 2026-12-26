@@ -341,7 +341,7 @@ export function buildCustomers(input: CustomerInput, opts: { adminEmail?: string
     add(d, { at: p.at, kind: "payment", title: `${p.state === "paid" ? "Paid" : "Paid, then refunded"} A$${(p.amountCents / 100).toFixed(2)}`, detail: p.product, content: null });
     if (p.state === "paid") {
       d.payments += 1;
-      d.paidCents += p.amountCents;
+      d.paidCents += p.amountCents - p.refundedCents;
     }
   }
 

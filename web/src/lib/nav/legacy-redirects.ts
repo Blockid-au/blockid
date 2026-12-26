@@ -62,6 +62,7 @@ export const NEVER_REDIRECT: readonly string[] = Object.freeze([
 ]);
 
 export const LEGACY_REDIRECTS: readonly LegacyRedirect[] = Object.freeze([
+  { source: "/sample-business-report", destination: "/tbr/demo", permanent: true, note: "G42: a second, weaker sample of the same report" },
   // D10 route renames — the page directories moved in S-IA1.
   { source: "/workspace/evaluation", destination: "/workspace/score/criteria", permanent: true, note: "founder 13-criteria rubric → Score › Criteria (collision with /workspace/evaluations)" },
   { source: "/workspace/investor/preferences", destination: "/workspace/investor/mandate", permanent: true, note: "investor Preferences → Mandate" },

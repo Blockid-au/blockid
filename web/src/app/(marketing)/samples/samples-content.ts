@@ -19,19 +19,11 @@ export interface SampleCard {
 export const SAMPLE_DOSSIERS: readonly SampleCard[] = [
   {
     icon: "file",
-    title: "Investor Dossier (demo)",
-    body: "The evaluator-side report: score, eight dimensions with evidence, valuation range, cohort table and the verification badge — for a fixture company.",
+    title: "Trusted Business Report (demo)",
+    body: "The full report for a fictional company: score, eight dimensions with evidence, valuation range, a prioritised action list and a 90-day plan.",
     href: "/tbr/demo",
-    cta: "Open the dossier",
+    cta: "Open the sample report",
     ctaId: "samples_dossier",
-  },
-  {
-    icon: "scroll",
-    title: "Trusted Business Report (sample)",
-    body: "The written report a founder is emailed as a PDF: the same eight readings, a prioritised action list and a 90-day plan.",
-    href: "/sample-business-report",
-    cta: "Read the sample report",
-    ctaId: "samples_tbr",
   },
   {
     icon: "landmark",

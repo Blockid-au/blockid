@@ -82,7 +82,7 @@ export async function loadSales(db: AdminDb, adminEmail: string | null): Promise
     readAll<RevenueRow>((c) =>
       db
         .from("revenue_events")
-        .select("id, ts, user_id, stripe_event_id, gross_aud_cents, kind, session_id:detail->>session_id, email:detail->>email, original_created:detail->>original_created", c)
+        .select("id, ts, user_id, stripe_event_id, gross_aud_cents, kind, session_id:detail->>session_id, email:detail->>email, original_created:detail->>original_created, sale_session_id:detail->>sale_session_id", c)
         .order("id", { ascending: true }),
     ),
     readAll<GuestSaleRow>((c) =>

@@ -25,7 +25,7 @@ import { cohortBandsForRun, cohortStageLabel, runById, type SampleRun } from "./
 
 export const SAMPLE_CARD_LINKS = {
   dossier: { href: "/tbr/demo", label: "Open the Investor Dossier", ctaId: "home_sample_dossier" },
-  report: { href: "/sample-business-report", label: "Read the written report", ctaId: "home_sample_report" },
+  report: { href: "/samples", label: "More sample reports", ctaId: "home_sample_more" },
 } as const;
 
 /** "A$850K" → "$850K" — the unit is rendered once, separately. */

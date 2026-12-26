@@ -52,7 +52,7 @@ Mục tiêu: biết ai vào, ai quay lại, đã làm gì, đã nhập gì.
 
 ## 6. Kết quả (26/12)
 - **LIVE `aa2af80a3`** 26/12 01:54 UTC, 10/10 gate; unit 45.323 đạt trước khi gộp lane A, bộ test đầy đủ chạy lại trong gate 4. Lần deploy đầu bị gate link chặn (anchor `/startup-package#cap-table`).
-- **qa:live** sau deploy: 308 đạt / 1 lỗi / 15 bỏ qua. Lỗi: bấm radio ở `/funding` trước khi hydrate bị mất → form mở khi sẵn sàng (sửa trong đợt sau).
+- **qa:live** sau deploy: 308 đạt / 1 lỗi / 15 bỏ qua. Lỗi ở `/funding`: chẩn đoán đầu (mất click trước hydrate) SAI; nguyên nhân thật là banner cookie desktop cao 190 px che ô "stage" và test dùng `force: true` nên bấm trúng banner. Người dùng cuộn thêm là bấm được.
 - **Database:** 0489 (2 bảng) đã áp dụng sau khi sao lưu; anon/authenticated bị từ chối. 0490 và 0491 CHƯA áp dụng.
 - **robots.txt:** nginx có "cầu tạm G30" trả bản đóng băng từ 22/09 → đã gỡ, bản lưu `/etc/nginx/blockid-live.pre-g42-robots`.
 - **Số thật:** 32 tài khoản khách (443 nội bộ/thử/đã xoá); 4 thanh toán của 3 khách, A$18; GA4 28 ngày của riêng blockid.au khoảng 41 người (property gộp cả startupvalueindex.com).
@@ -61,3 +61,10 @@ Mục tiêu: biết ai vào, ai quay lại, đã làm gì, đã nhập gì.
 ### Còn mở
 - Founder: duyệt email Privacy (`docs/ops/privacy-v2-7-notice-email.md`), duyệt 0491, quyền Editor GA4 + Admin API, `GA4_API_SECRET`.
 - Hoàn tiền một phần chưa trừ trên `/admin/traffic`; mentor grants gọi route không tồn tại; hoàn tiền credit pack/subscription chưa ghi sổ.
+
+### Đợt 3 và 4 (26/12/2026)
+
+- **Đợt 3 LIVE `d70abb605`** 03:18 UTC, 10/10 gate; qa:live 308/1/15 (cùng lỗi `/funding` ở trên).
+- **Đợt 4:** banner cookie desktop 190 → 114 px và `scroll-padding-bottom` khi banner mở; test `/funding` bấm như người thật; `/sample-business-report` 308 → `/tbr/demo` (hai trang mẫu của cùng một báo cáo); hoàn tiền một phần được trừ khỏi doanh thu ở `/admin/traffic` và `/admin/customers` (hiện chưa có dòng hoàn tiền nào).
+- **`/tbr/demo` giữ nguyên độ dài:** đó là báo cáo thật mà khách nhận.
+- **Còn mở, cần thiết kế riêng: quyền cố vấn (mentor).** UI gọi `/api/mentor/grants*` (không tồn tại); route và loader đọc các cột không có trong `mentor_access_grants` (`status`, `mentor_user_id`, `subject_user_id`, `requested_tier`). Bảng có 0 dòng nên chưa ai bị ảnh hưởng; không mời reseller dùng tính năng này trước khi sửa.

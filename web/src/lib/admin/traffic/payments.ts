@@ -10,7 +10,9 @@
 //              with no `pi_…` payment intent (Stripe always sends one)
 //   test       `cs_test_…` sessions
 //   internal   the buyer is a QA / team address (lib/admin/identity.ts)
-//   refunded   the order is refunded — shown on its own line
+//   refunded   the order is refunded, or its refund rows cover the whole sale —
+//              shown on its own line. A partial refund leaves the sale paid and
+//              takes only the refunded part out of the revenue.
 // Credit grants (credit_transactions) are never payments.
 
 import type { IdentityFlag } from "@/lib/admin/identity";
@@ -25,6 +27,8 @@ export interface RevenueRow {
   session_id: string | null;
   email: string | null;
   original_created: string | null;
+  /** On refund / chargeback rows: the session of the sale (lib/stripe/refund-revenue.ts). */
+  sale_session_id?: string | null;
 }
 export interface GuestSaleRow {
   id: string;
@@ -53,6 +57,8 @@ export interface Payment {
   at: string;
   product: string;
   amountCents: number;
+  /** The part of amountCents that went back to the buyer. */
+  refundedCents: number;
   customer: string | null;
   state: PaymentState;
 }
@@ -92,7 +98,7 @@ export function buildPayments(input: {
       (!r.session_id || LIVE_SESSION.test(r.session_id)) &&
       (!order || PAYMENT_INTENT.test(order.intent ?? ""));
     const key = r.session_id ?? `revenue:${r.id}`;
-    out.set(key, { key, at: r.original_created ?? r.ts, product: r.kind ?? "payment", amountCents: cents, customer: email, state: stateOf(email, genuine, Boolean(order?.refunded)) });
+    out.set(key, { key, at: r.original_created ?? r.ts, product: r.kind ?? "payment", amountCents: cents, refundedCents: 0, customer: email, state: stateOf(email, genuine, Boolean(order?.refunded)) });
   }
 
   for (const g of input.guests) {
@@ -101,7 +107,7 @@ export function buildPayments(input: {
     if (out.has(key) || !reachedPaid) continue;
     const cents = Number(g.paid_amount_aud_cents ?? 0);
     const genuine = LIVE_SESSION.test(g.stripe_session_id ?? "") && PAYMENT_INTENT.test(g.stripe_payment_intent ?? "") && cents > 0;
-    out.set(key, { key, at: g.created_at, product: "guest report", amountCents: cents, customer: g.email, state: stateOf(g.email, genuine, g.status === "refunded") });
+    out.set(key, { key, at: g.created_at, product: "guest report", amountCents: cents, refundedCents: 0, customer: g.email, state: stateOf(g.email, genuine, g.status === "refunded") });
   }
   for (const o of input.orders) {
     const key = o.stripe_session_id ?? `order:${o.id}`;
@@ -110,7 +116,19 @@ export function buildPayments(input: {
     if (out.has(key) || !o.paid_at || !(cents > 0)) continue;
     const email = o.user_id ? input.emailOf(o.user_id) : null;
     const genuine = LIVE_SESSION.test(o.stripe_session_id ?? "") && PAYMENT_INTENT.test(o.stripe_payment_intent_id ?? "");
-    out.set(key, { key, at: o.paid_at, product: o.product_sku ?? "report order", amountCents: cents, customer: email, state: stateOf(email, genuine, o.status === "REFUNDED") });
+    out.set(key, { key, at: o.paid_at, product: o.product_sku ?? "report order", amountCents: cents, refundedCents: 0, customer: email, state: stateOf(email, genuine, o.status === "REFUNDED") });
+  }
+  // Ledger reversals are negative rows that name the sale's session.
+  const reversed = new Map<string, number>();
+  for (const r of input.revenue) {
+    if ((r.kind !== "refund" && r.kind !== "chargeback") || !r.sale_session_id) continue;
+    reversed.set(r.sale_session_id, (reversed.get(r.sale_session_id) ?? 0) - Number(r.gross_aud_cents ?? 0));
+  }
+  for (const p of out.values()) {
+    if (p.state === "refunded") p.refundedCents = p.amountCents;
+    if (p.state !== "paid") continue;
+    p.refundedCents = Math.min(Math.max(reversed.get(p.key) ?? 0, 0), p.amountCents);
+    if (p.refundedCents === p.amountCents) p.state = "refunded";
   }
   return [...out.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
@@ -135,7 +153,8 @@ export function paymentTotals(payments: readonly Payment[], window?: { from: str
     if (!(at >= from && at < until)) continue;
     if (p.state === "paid") {
       t.paid += 1;
-      t.revenueCents += p.amountCents;
+      t.revenueCents += p.amountCents - p.refundedCents;
+      t.refundedCents += p.refundedCents;
       buyers.add(p.customer?.trim().toLowerCase() || p.key);
     } else if (p.state === "refunded") {
       t.refunded += 1;

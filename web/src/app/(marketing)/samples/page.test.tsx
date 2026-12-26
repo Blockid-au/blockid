@@ -38,12 +38,12 @@ describe("/samples — the sample results gallery", () => {
     expect(d.length).toBeLessThanOrEqual(160);
   });
 
-  it("every sample card links to a page that exists (D7), hrefs unique, the dossier + TBR + Atlassian lead", () => {
+  it("every sample card links to a page that exists (D7), hrefs unique, the TBR demo + Atlassian lead", () => {
     const all = [...SAMPLE_DOSSIERS, ...SAMPLE_JOURNEYS].map((c) => c.href);
     for (const href of all) expect(pageExists(href), href).toBe(true);
     expect(new Set(all).size).toBe(all.length);
     expect(SAMPLE_DOSSIERS[0]!.href).toBe("/tbr/demo");
-    expect(SAMPLE_DOSSIERS[1]!.href).toBe("/sample-business-report");
+    expect(all).not.toContain("/sample-business-report"); // G42: 308s to /tbr/demo
     expect(SAMPLE_JOURNEYS[0]!.href).toBe("/showcase/atlassian?step=1");
   });
 
