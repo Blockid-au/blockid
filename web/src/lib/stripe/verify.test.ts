@@ -32,6 +32,7 @@ vi.mock("@/lib/supabase", () => ({
 }));
 
 import {
+  STALE_CLAIM_MINUTES,
   WEBHOOK_TOLERANCE_SECONDS,
   verifyWebhookSignature,
   claimWebhookEvent,
@@ -146,7 +147,7 @@ describe("verifyWebhookSignature", () => {
     verifyWebhookSignature("body", "sig");
     expect(errSpy).toHaveBeenCalledWith(
       "[blockid:stripe:verify] signature verification failed",
-      expect.any(Error),
+      "Timestamp outside tolerance",
     );
   });
 });
@@ -176,12 +177,50 @@ describe("claimWebhookEvent", () => {
     expect(result).toEqual({ duplicate: false });
   });
 
-  it("returns {duplicate:true} when error.code === '23505' (unique_violation on concurrent delivery)", async () => {
-    supabaseFromMock.mockReturnValue(
-      makeInsertChain({ data: null, error: { code: "23505", message: "duplicate key" } }),
-    );
-    const result = await claimWebhookEvent({ id: "evt_dup", type: "invoice.paid" });
-    expect(result).toEqual({ duplicate: true });
+  // An event id we already hold: only a PROCESSED one is a duplicate (G42).
+  function existingClaim(row: { data: unknown; error?: unknown }, takeOver: { data: unknown; error?: unknown } = { data: [] }) {
+    const update = vi.fn();
+    supabaseFromMock.mockImplementation(() => ({
+      insert: () => ({ select: async () => ({ data: null, error: { code: "23505", message: "duplicate key" } }) }),
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ error: null, ...row }) }) }),
+      update: (patch: unknown) => {
+        const filters: unknown[] = [];
+        update(patch, filters);
+        const c = {
+          eq: (...a: unknown[]) => (filters.push(["eq", ...a]), c),
+          is: (...a: unknown[]) => (filters.push(["is", ...a]), c),
+          lt: (...a: unknown[]) => (filters.push(["lt", ...a]), c),
+          select: async () => ({ error: null, ...takeOver }),
+        };
+        return c;
+      },
+    }));
+    return update;
+  }
+
+  it("23505 on a processed event → {duplicate:true}, nothing taken over", async () => {
+    const update = existingClaim({ data: { processed_at: "2026-12-25T00:00:00Z" } });
+    expect(await claimWebhookEvent({ id: "evt_dup", type: "invoice.paid" })).toEqual({ duplicate: true });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("23505 on a fresh unprocessed claim → inProgress (the caller asks Stripe to retry, never acks)", async () => {
+    existingClaim({ data: { processed_at: null } }, { data: [] });
+    expect(await claimWebhookEvent({ id: "evt_busy", type: "invoice.paid" })).toEqual({ duplicate: false, inProgress: true });
+  });
+
+  it("23505 on a stale unprocessed claim (its process died) → taken over and processed", async () => {
+    const update = existingClaim({ data: { processed_at: null } }, { data: [{ id: "evt_dead" }] });
+    expect(await claimWebhookEvent({ id: "evt_dead", type: "invoice.paid" })).toEqual({ duplicate: false });
+    const filters = update.mock.calls[0][1] as unknown[][];
+    expect(filters).toContainEqual(["is", "processed_at", null]);
+    const cutoff = Date.parse(String(filters.find((f) => f[0] === "lt")![2]));
+    expect(Date.now() - cutoff).toBeGreaterThanOrEqual(STALE_CLAIM_MINUTES * 60_000 - 1_000);
+  });
+
+  it("23505 with an unreadable row → inProgress, never a silent duplicate", async () => {
+    existingClaim({ data: null, error: { message: "timeout" } });
+    expect(await claimWebhookEvent({ id: "evt_unk", type: "invoice.paid" })).toEqual({ duplicate: false, inProgress: true });
   });
 
   it("fails open with {duplicate:false} on non-23505 errors (never drop a real event)", async () => {
@@ -206,9 +245,7 @@ describe("claimWebhookEvent", () => {
 
   it("does NOT log to console.error on 23505 (duplicate is expected concurrent-delivery path, not a bug)", async () => {
     const errSpy = consoleErrorSpy;
-    supabaseFromMock.mockReturnValue(
-      makeInsertChain({ data: null, error: { code: "23505", message: "duplicate key" } }),
-    );
+    existingClaim({ data: { processed_at: "2026-12-25T00:00:00Z" } });
     await claimWebhookEvent({ id: "evt_dup", type: "invoice.paid" });
     expect(errSpy).not.toHaveBeenCalled();
   });

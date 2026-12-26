@@ -36,7 +36,9 @@ import type { RunStrikeSink } from "@/lib/ai/run-strikes";
 
 // ── Tunables ─────────────────────────────────────────────────────────────────
 
-export const REVIEWER_TIMEOUT_MS_DEFAULT = 45_000;
+/** 800 tokens at ~19 tok/s plus ~6 s to the first token is ~48 s, so the old
+ *  45 s cut off every full-length answer and the report shipped unreviewed (G42). */
+export const REVIEWER_TIMEOUT_MS_DEFAULT = 75_000;
 /** Below this much run wall clock the reviewer does not start. */
 export const REVIEWER_MIN_WINDOW_MS = 15_000;
 /** Kept between the reviewer's hard timeout and the run deadline. */

@@ -1270,7 +1270,7 @@ describe("S32-C — MIN_REPORT_MODEL allow-list for report classes", () => {
       "liquid/lfm-2.5-2.6b:free", "google/gemma-4-26b-a4b-it:free", "gemini-2.5-flash-lite",
       "deepseek-r1-distill-llama-70b", "google/lyria-3-pro-preview",
       // W1: strong OpenRouter :free candidates are admitted for NON-report free paths only.
-      "nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3-super-120b-a12b:free", "google/gemma-4-31b-it:free",
+      "nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free",
     ]) expect(isReportGradeModel(bad), bad).toBe(false);
   });
 
@@ -1285,7 +1285,7 @@ describe("S32-C — MIN_REPORT_MODEL allow-list for report classes", () => {
     expect(modelsForClass(["llama-3.1-8b-instant"], "report")).toEqual([]);
     expect(modelsForClass(["allam-2-7b", "canopylabs/orpheus-v1-english"], "classify")).toEqual([]);
     // the W1 OpenRouter candidates serve classify but not report
-    expect(modelsForClass(["nvidia/nemotron-3-super-120b-a12b:free", "google/gemma-4-31b-it:free"], "classify")).toEqual(["nvidia/nemotron-3-super-120b-a12b:free", "google/gemma-4-31b-it:free"]);
+    expect(modelsForClass(["nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free"], "classify")).toEqual(["nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free"]);
   });
 
   it("readyModels never ranks a 0-failure Allam model above qwen3.8-27b for classify (demoteFlaky cannot resurrect it)", async () => {
@@ -1773,7 +1773,7 @@ describe("G29-A — dead rungs are skipped at runtime without spending a call", 
     process.env.SAMBANOVA_API_KEY = "sn-test";
     process.env.CEREBRAS_API_KEY = "cb-test";
     fsMock.files.set(STRIKES, JSON.stringify({
-      "sambanova::DeepSeek-V3.2": dead(undefined, "payment_required"),
+      "sambanova::gpt-oss-120b": dead(undefined, "payment_required"),
       "cerebras::qwen-3.8-27b": dead(undefined, "model_archived"),
     }));
     const { providerBlockReason, getProviderHealthSnapshot, _resetDispatcherForTests } = await loadClient();
@@ -1784,7 +1784,7 @@ describe("G29-A — dead rungs are skipped at runtime without spending a call", 
     expect(snap.providers.find((p) => p.name === "sambanova")).toEqual({ name: "sambanova", state: "blocked", cooldown_until: null, reason: "unfunded" });
     expect(snap.unfunded).toEqual(["sambanova"]);
     expect(snap.healthy_providers).toBe(1);
-    expect(snap.dead_rungs.sambanova).toMatchObject({ state: "unfunded", reason: "payment_required", dead: ["DeepSeek-V3.2"], total: 6 });
+    expect(snap.dead_rungs.sambanova).toMatchObject({ state: "unfunded", reason: "payment_required", dead: ["gpt-oss-120b"], total: 4 });
     expect(snap.dead_rungs.cerebras).toMatchObject({ state: "degraded", dead: ["qwen-3.8-27b"], total: 2 });
     // Only SambaNova configured + unfunded → nothing usable, no dial, the blocked error (not a 402 from the wire).
     delete process.env.CEREBRAS_API_KEY;
@@ -1883,10 +1883,10 @@ describe("W1 — OpenRouter credit floor exempts :free models (pricing v5 §7.2 
     expect(openRouterDialList(list, false)).toEqual(list);
     expect(isOpenRouterFreeModel("openrouter/free")).toBe(false);
     const ladder = ladderFor("openrouter");
-    for (const id of ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3-super-120b-a12b:free", "google/gemma-4-31b-it:free"]) expect(ladder).toContain(id);
+    for (const id of ["nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free"]) expect(ladder).toContain(id);
     expect(ladder.every(isOpenRouterFreeModel)).toBe(true);
     // the dead 404 "unavailable for free" ids are gone from the curated list
-    for (const dead of ["deepseek/deepseek-r1:free", "qwen/qwen3-235b-a22b:free", "deepseek/deepseek-chat-v3.1:free"]) expect(ladder).not.toContain(dead);
+    for (const dead of ["nvidia/nemotron-3-super-120b-a12b:free", "minimax/minimax-m3.1-flash:free", "deepseek/deepseek-r1:free", "qwen/qwen3-235b-a22b:free", "deepseek/deepseek-chat-v3.1:free"]) expect(ladder).not.toContain(dead);
   });
 });
 
@@ -2084,6 +2084,19 @@ describe("G30 BlockID report policy", () => {
     expect(client.deepInfraLadderFor({ policy: "blockid-report-v1", deepinfraModels: ["moonshotai/Kimi-K2.6"] }, "synthesis")).toEqual([]);
     expect(client.deepInfraLadderFor({ policy: "blockid-report-v1" }, "classify")).toEqual(["deepseek-ai/DeepSeek-V4-Flash-0731", "deepseek-ai/DeepSeek-V4-Flash"]);
     expect(client.deepInfraLadderFor({ policy: "blockid-report-v1" }, "synthesis")).toEqual(["tencent/Hy4-flash", "zai-org/GLM-5.3-Flash", "deepseek-ai/DeepSeek-V4-Flash"]);
+  });
+  it("G42: a pinned model that times out does not put DeepInfra itself on cooldown; an unpinned timeout still does", async () => {
+    const client = await loadClient();
+    client._resetDispatcherForTests();
+    fetchMock.mockImplementation(async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const state = () => client.getProviderHealthSnapshot().providers.find((p) => p.name === "deepinfra")?.state;
+    try {
+      await client.callAI({ ...request, taskClass: "classify", maxTokens: 800, deepinfraModels: ["meta-llama/Llama-3.3-70B-Instruct-Turbo"] }).catch(() => {});
+      expect(state()).toBe("ok");
+      await client.callAI({ ...request, taskClass: "classify", maxTokens: 800 }).catch(() => {});
+      expect(state()).toBe("cooldown");
+    } finally { warn.mockRestore(); client._resetDispatcherForTests(); }
   });
   it("G37 D35 (revised): the report scope stays DeepInfra-only even with ANTHROPIC_API_KEY set — no Anthropic call", async () => {
     const client = await loadClient();

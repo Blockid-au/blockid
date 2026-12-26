@@ -73,7 +73,7 @@ export async function GET(request: Request) {
       if (s.status !== "complete" || s.payment_status !== "paid") continue;
 
       const md = s.metadata ?? {};
-      // Report + SVI analysis handled by their own reconcilers; skip.
+      // report_order: recovered by lib/stripe/paid-session-recovery.ts (report-order-drain).
       if (md.bid_scope === "report_order") continue;
       if (md.blockid_type === "svi_analysis") continue;
       // Startup Package auto-grant needs project seed — skip auto-grant, alert only.
