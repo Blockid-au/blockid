@@ -5,6 +5,7 @@
 // human-readable half of the "S&P 500 for Australian startups" dataset
 // moat — the JSON/CSV API at /api/index/svi is the machine-readable half.
 
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import { LEGAL_ENTITY, LEGAL_ENTITY_ACN_LABEL } from "@/lib/site/legal-entity";
 import { ArrowRight, Database, Download, Info, ShieldCheck } from "lucide-react";
@@ -42,6 +43,7 @@ export const metadata: Metadata = {
     },
   },
   openGraph: {
+    images: [OG_IMAGE],
     title: TITLE,
     description: DESCRIPTION,
     type: "website",

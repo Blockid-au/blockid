@@ -27,6 +27,10 @@ describe("the v2.7 effective date", () => {
     expect(policy).toContain(`effective ${PRIVACY_V2_7_DATE_EN}**`);
     expect(read("supabase", "pending-authority", "0490_g42_privacy_v2_7_registry.sql")).toContain(`timestamptz '${iso} 00:00:00+11'`);
     expect(read("src", "components", "analytics", "consent-banner.tsx").match(new RegExp(PRIVACY_V2_7_DATE_EN, "g"))).toHaveLength(2);
+    // Capture may start later than the date, so no text promises the day itself.
+    expect(read("src", "components", "analytics", "consent-banner.tsx").match(/2027 at the earliest/g)).toHaveLength(2);
+    for (const line of [DATA_PURPOSE_COPY.en.analysis, DATA_PURPOSE_COPY.en.account, NOTICE_COPY.en.body]) expect(line).toContain("at the earliest");
+    for (const line of [DATA_PURPOSE_COPY.vi.analysis, DATA_PURPOSE_COPY.vi.account, NOTICE_COPY.vi.body]) expect(line).toMatch(/sớm nhất/i);
     for (const line of [DATA_PURPOSE_COPY.en.analysis, DATA_PURPOSE_COPY.en.account, NOTICE_COPY.en.title]) expect(line).toContain(PRIVACY_V2_7_DATE_EN);
     for (const line of [DATA_PURPOSE_COPY.vi.analysis, DATA_PURPOSE_COPY.vi.account, NOTICE_COPY.vi.title]) expect(line).toContain(PRIVACY_V2_7_DATE_VI);
     expect(read("..", "docs", "ops", "privacy-v2-7-notice-email.md")).toContain(`takes effect on\n${PRIVACY_V2_7_DATE_EN}`);
@@ -38,8 +42,8 @@ describe("the v2.7 effective date", () => {
     expect(getCurrentVersion("privacy")).toBe("v2.6-2026-12-14");
     expect(DISCLAIMER_SURFACES.general_all!.body_md).toContain("(v2.6-2026-12-14)");
     vi.setSystemTime(AT);
-    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.7-2027-01-10");
-    expect(DISCLAIMER_SURFACES.general_all!.body_md).toContain("(v2.7-2027-01-10)");
+    expect(DISCLAIMER_VERSIONS.privacy).toBe("v2.7-2027-01-17");
+    expect(DISCLAIMER_SURFACES.general_all!.body_md).toContain("(v2.7-2027-01-17)");
   });
 
   it("the in-product notice shows until it is closed or a month after the date, and never in server HTML", () => {

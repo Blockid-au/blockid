@@ -9,7 +9,7 @@
 "use client";
 
 import { sendVisit } from "./visit-beacon";
-import { clearVisitorCookie } from "./visitor-id";
+import { CONSENT_VERSION, CONSENT_VERSION_COOKIE, clearVisitorCookie } from "./visitor-id";
 
 const STORAGE_KEY = "blockid_analytics_consent_v1";
 const COOKIE_KEY = "blockid_consent";
@@ -18,6 +18,8 @@ const COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 365; // 1y
 export interface ConsentState {
   granted: boolean;
   timestamp?: string;
+  /** May we recognise this browser? Absent = accepted before the banner asked (G42). */
+  recognise?: boolean;
 }
 
 // Window.gtag is declared in web/src/lib/analytics.ts as
@@ -49,6 +51,14 @@ function writeStorage(state: ConsentState): void {
   try {
     const value = state.granted ? "granted" : "denied";
     document.cookie = `${COOKIE_KEY}=${value}; path=/; max-age=${COOKIE_MAX_AGE_SEC}; SameSite=Lax`;
+  } catch { /* SSR / hostile env — non-fatal */ }
+}
+
+function writeRecognitionCookies(allowed: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    document.cookie = `${CONSENT_VERSION_COOKIE}=${allowed ? CONSENT_VERSION : ""}; path=/; max-age=${allowed ? COOKIE_MAX_AGE_SEC : 0}; SameSite=Lax`;
+    if (!allowed) document.cookie = clearVisitorCookie();
   } catch { /* SSR / hostile env — non-fatal */ }
 }
 
@@ -89,18 +99,43 @@ export function hasResponded(): boolean {
 }
 
 export function grantConsent(): void {
-  const state: ConsentState = { granted: true, timestamp: new Date().toISOString() };
+  const state: ConsentState = { granted: true, timestamp: new Date().toISOString(), recognise: true };
   writeStorage(state);
+  writeRecognitionCookies(true);
   callGtagConsent("granted");
   // The server answers with the `blockid_vid` cookie (./visitor-id.ts).
   sendVisit({ k: "consent" });
 }
 
 export function denyConsent(): void {
-  const state: ConsentState = { granted: false, timestamp: new Date().toISOString() };
+  const state: ConsentState = { granted: false, timestamp: new Date().toISOString(), recognise: false };
   writeStorage(state);
+  writeRecognitionCookies(false);
   callGtagConsent("denied");
+}
+
+/**
+ * Should we ask an earlier accepter about recognition? Only when they have not
+ * answered it yet and the server says it is in use (G42).
+ */
+export async function needsRecognitionAnswer(): Promise<boolean> {
+  const state = readStorage();
+  if (!state?.granted || state.recognise !== undefined) return false;
   try {
-    document.cookie = clearVisitorCookie();
-  } catch { /* SSR / hostile env — non-fatal */ }
+    const res = await fetch("/api/visit", { cache: "no-store" });
+    return res.ok && ((await res.json()) as { ask?: unknown }).ask === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Their answer. The Google analytics choice stays exactly as it was. */
+export function answerRecognition(allowed: boolean): void {
+  const state = readStorage();
+  if (!state?.granted) return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, recognise: allowed }));
+  } catch { /* private mode / storage full — non-fatal */ }
+  writeRecognitionCookies(allowed);
+  if (allowed) sendVisit({ k: "consent" });
 }

@@ -10,12 +10,15 @@
 // a row may hold is decided in lib/analytics/traffic-class.ts.
 //
 // This is also the one place that sets or removes `blockid_vid`
-// (lib/analytics/visitor-id.ts): set on consent once Privacy v2.7 is in
-// effect (identityCaptureOn), removed on refusal or GPC at any time.
+// (lib/analytics/visitor-id.ts): set on consent once identityCaptureOn(),
+// removed on refusal or GPC at any time.
+//
+// GET /api/visit → {ask}: should the banner ask somebody who accepted under
+// the old wording whether we may recognise their browser? Records nothing.
 
 import { z } from "zod";
 import { SESSION_COOKIE } from "@/lib/auth-cookie";
-import { hasVisitorConsent, identityCaptureOn, linkIdentity, visitorIdFromHeaders } from "@/lib/analytics/identity";
+import { hasVisitorConsent, identityCaptureOn, linkIdentity, shouldAskRecognition, visitorIdFromHeaders } from "@/lib/analytics/identity";
 import { CLIENT_INTAKE_KINDS, CLIENT_INTAKE_OUTCOMES, CLIENT_INTAKE_REASONS, CLIENT_INTAKE_SURFACES } from "@/lib/analytics/intake-surfaces";
 import {
   classifyTraffic,
@@ -76,6 +79,10 @@ function isSameOrigin(headers: Headers, host: string): boolean {
 function pathOnHost(hostname: string, path: string): string {
   const customer = hostname.endsWith(".blockid.au") && hostname !== "www.blockid.au";
   return customer && path.startsWith("/") ? `/startup/x${path}` : path;
+}
+
+export async function GET(request: Request): Promise<Response> {
+  return Response.json({ ask: shouldAskRecognition(request.headers) }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request): Promise<Response> {

@@ -6,10 +6,14 @@
 // failure is swallowed — analytics must never break a founder surface — and
 // `keepalive` lets the beacon survive a navigation to Stripe.
 //
-// Also pushes the same event onto the GA4 dataLayer through the existing
-// client helper so the GA funnel sees it too. Event names are typed loosely
+// Also sends the same event to GA4 as a gtag `event` command (G42-C: until
+// then it only pushed a plain `{ event }` object, which gtag.js ignores — that
+// shape is for a GTM container — so no paywall / checkout step ever reached
+// GA4). Consent Mode still decides what gtag.js sends. Event names are typed loosely
 // here on purpose: `paywall_view` / `checkout` are defined in
 // `lib/analytics/events.ts` by lane A; the merge reconciles the union.
+
+import { gtagOrQueue } from "@/lib/analytics";
 
 export type FunnelClientEventName =
   | "paywall_view"
@@ -102,16 +106,19 @@ function compact(params: Record<string, unknown>): Record<string, string | numbe
 export function emitClientEvent(
   name: FunnelClientEventName,
   params: PaywallViewParams | CheckoutClientParams | CheckoutReviewParams | PaygClientParams,
-  deps: { fetch?: FetchLike; dataLayer?: unknown[] | null; sessionId?: string | null } = {},
+  deps: { fetch?: FetchLike; dataLayer?: unknown[] | null; sessionId?: string | null; gtag?: (...args: unknown[]) => void } = {},
 ): Promise<void> {
+  const flat = compact(params as unknown as Record<string, unknown>);
   const body = JSON.stringify({
     name,
-    params: compact(params as unknown as Record<string, unknown>),
+    params: flat,
     ...(deps.sessionId ? { session_id: deps.sessionId } : {}),
   });
   const dl = deps.dataLayer === undefined ? (typeof window !== "undefined" ? ((window as unknown as { dataLayer?: unknown[] }).dataLayer ??= []) : null) : deps.dataLayer;
   try {
-    dl?.push({ event: name, ...compact(params as unknown as Record<string, unknown>) });
+    const gtag = deps.gtag ?? (typeof window !== "undefined" ? gtagOrQueue : null);
+    gtag?.("event", name, flat);
+    dl?.push({ event: name, ...flat });
   } catch {
     /* analytics only */
   }

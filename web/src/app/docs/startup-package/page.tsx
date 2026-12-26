@@ -399,8 +399,9 @@ export default function StartupPackageGuidePage() {
             <div>
               <p className="font-semibold mb-1">Where does my data live?</p>
               <p className="text-sm opacity-80 leading-relaxed">
-                Every answer, dataroom file and SVI snapshot is stored in the
-                Australian-hosted Supabase project behind row-level security.
+                Every answer, dataroom file and SVI snapshot is stored in a
+                private database behind row-level security, on Google Cloud in
+                the United States.
                 See <Link href="/legal/privacy" className="underline">/legal/privacy</Link>{" "}
                 for details.
               </p>

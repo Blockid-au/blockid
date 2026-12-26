@@ -1,3 +1,4 @@
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import { CheckCircle } from "lucide-react";
 import { NavV2 } from "@/components/landing/nav-v2";
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
     "founder decision tool",
   ],
   openGraph: {
+    images: [OG_IMAGE],
     title: TITLE,
     description: DESCRIPTION,
     type: "website",

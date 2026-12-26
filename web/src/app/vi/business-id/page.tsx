@@ -8,6 +8,7 @@
  * Server component. Nothing on this page is legal or financial advice.
  */
 
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import { getMessages, t } from "@/lib/i18n/t";
 import { BusinessIdBody } from "../../(marketing)/business-id/business-id-shared";
@@ -33,6 +34,7 @@ export async function generateMetadata(): Promise<Metadata> {
       },
     },
     openGraph: {
+      images: [OG_IMAGE],
       title,
       description,
       url: CANONICAL_VI,

@@ -34,7 +34,9 @@ export function verifyWebhookSignature(
       WEBHOOK_TOLERANCE_SECONDS,
     );
   } catch (err) {
-    console.error("[blockid:stripe:verify] signature verification failed", err);
+    // Message only: the Stripe error object carries the full payload and
+    // signature header, i.e. buyer details, into the log.
+    console.error("[blockid:stripe:verify] signature verification failed", err instanceof Error ? err.message.split("\n")[0] : String(err));
     return null;
   }
 }
@@ -44,12 +46,19 @@ export function verifyWebhookSignature(
  *  - { duplicate: true }  – event.id already exists (caller should ack + return).
  *  - { duplicate: false } – row inserted; caller should process the event.
  *
- * Uses INSERT … ON CONFLICT DO NOTHING so two concurrent deliveries can't both
- * claim the event.
+ *  - { duplicate: false, inProgress: true } – claimed by another delivery that
+ *    has not finished; the caller answers 5xx so Stripe tries again.
+ *
+ * The primary key stops two concurrent deliveries both claiming the event. A
+ * claim left unprocessed for STALE_CLAIM_MINUTES belongs to a process that died
+ * mid-handler, and the next delivery takes it over (G42) — before that, its
+ * retry was acked as a duplicate and the paid event was lost.
  */
+export const STALE_CLAIM_MINUTES = 10;
+
 export async function claimWebhookEvent(
   event: Pick<Stripe.Event, "id" | "type">,
-): Promise<{ duplicate: boolean }> {
+): Promise<{ duplicate: boolean; inProgress?: boolean }> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { duplicate: false };
 
@@ -59,14 +68,39 @@ export async function claimWebhookEvent(
     .select("id");
 
   if (error) {
-    // 23505 = unique_violation → duplicate delivery.
-    if (error.code === "23505") return { duplicate: true };
+    // 23505 = unique_violation → this event was claimed before.
+    if (error.code === "23505") return resolveExistingClaim(supabase, event.id);
     console.error("[blockid:stripe:verify] claimWebhookEvent failed", error);
     // Fail open so we don't drop a real event on a transient DB error.
     return { duplicate: false };
   }
 
   return { duplicate: !data || data.length === 0 };
+}
+
+async function resolveExistingClaim(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  eventId: string,
+): Promise<{ duplicate: boolean; inProgress?: boolean }> {
+  const { data: row, error } = await supabase.from("stripe_webhook_events").select("processed_at").eq("id", eventId).maybeSingle();
+  if (error) {
+    console.error("[blockid:stripe:verify] claim look-up failed", { eventId, message: error.message });
+    return { duplicate: false, inProgress: true };
+  }
+  if (row?.processed_at) return { duplicate: true };
+  const now = Date.now();
+  const { data: taken, error: takeErr } = await supabase
+    .from("stripe_webhook_events")
+    .update({ received_at: new Date(now).toISOString() })
+    .eq("id", eventId)
+    .is("processed_at", null)
+    .lt("received_at", new Date(now - STALE_CLAIM_MINUTES * 60_000).toISOString())
+    .select("id");
+  if (!takeErr && Array.isArray(taken) && taken.length > 0) {
+    console.warn("[blockid:stripe:verify] re-running an event whose first handler never finished", { eventId });
+    return { duplicate: false };
+  }
+  return { duplicate: false, inProgress: true };
 }
 
 /** Mark a webhook event as fully processed (or failed with an error). */

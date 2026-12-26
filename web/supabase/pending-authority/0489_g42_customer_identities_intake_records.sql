@@ -12,9 +12,9 @@
 --
 -- Neither table has an FK on purpose: a customer's submission must never fail,
 -- or be lost, because of a race with a deleted account. RLS on, service_role
--- only. The app writes nothing here before Privacy v2.7 takes effect
--- (10 January 2027, lib/analytics/identity.ts identityCaptureOn) and works
--- unchanged without the tables.
+-- only. The app writes nothing here until G42_IDENTITY_CAPTURE=on, and never
+-- before 17 January 2027 (lib/analytics/identity.ts identityCaptureOn); it
+-- works unchanged without the tables.
 -- Retention: lib/privacy/retention.ts (24 months; identities from last_seen_at).
 -- Erasure: lib/privacy/erase-visitor-records.ts, with or without 0491.
 --

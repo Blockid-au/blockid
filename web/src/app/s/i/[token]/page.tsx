@@ -309,7 +309,7 @@ export default async function InvestorViewLinkPage({
                   </dt>
                   <dd className="mt-1 text-ink-500">
                     BlockID — Persistent Identity & Trust Infrastructure for
-                    Private Capital Markets. AU data residency.
+                    Private Capital Markets.
                   </dd>
                 </div>
               </dl>

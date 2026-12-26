@@ -5,6 +5,15 @@ import { getAIBudgetStatus } from "@/lib/ai-client";
 import { sendEmail } from "@/lib/email";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 import { readAgentUpgradeActivity } from "@/lib/agents/upgrade-summary";
+import { flagForEmail } from "@/lib/admin/identity";
+import { maskEmail } from "@/lib/admin/submissions-report";
+import { headline, internalLine, numbersRows } from "@/lib/admin/traffic/email";
+import { n, show } from "@/lib/admin/traffic/format";
+import { loadTrafficReport } from "@/lib/admin/traffic/load";
+import { reportCutoff, resolveTrafficPeriod, trafficHref } from "@/lib/admin/traffic/period";
+import { ok, readAll, type AdminDb, type Read } from "@/lib/admin/traffic/query";
+
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@blockid.au";
 
 export const dynamic = "force-dynamic";
 
@@ -59,8 +68,29 @@ function collectDiskUsage(): DiskRow[] {
   return rows;
 }
 
+/** Credits customers used in the window (team and QA accounts left out). */
+async function customerCreditsSpent(db: AdminDb, from: string, until: string): Promise<Read<number>> {
+  const rows = await readAll<{ amount: number | string; account: { email: string | null } | null }>((c) =>
+    db
+      .from("credit_transactions")
+      .select("id, amount, account:app_users(email)", c)
+      .lt("amount", 0)
+      .gte("created_at", from)
+      .lt("created_at", until)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true }),
+  );
+  if (rows.state !== "ok") return rows;
+  return ok(rows.value.filter((r) => !flagForEmail(r.account?.email, ADMIN_EMAIL)).reduce((s, r) => s + Math.abs(Number(r.amount) || 0), 0));
+}
+
 /**
- * Daily admin dashboard email — sends platform KPIs to admin@blockid.au.
+ * Daily operations e-mail: AI budget, disks, agents, feedback.
+ *
+ * G42-B: visitor / customer / revenue numbers live in the daily numbers e-mail
+ * (/api/cron/traffic-report) and on /admin/traffic. This one opens with their
+ * headline — same loader, same window (reportCutoff) — and does not repeat them.
+ * ?dry=1 answers with the rendered e-mail and sends nothing.
  *
  * Trigger: GET /api/cron/daily-admin-report  (Authorization: Bearer CRON_SECRET)
  * Schedule: 22:00 UTC daily (= 8:00 AM AEST next day)
@@ -90,117 +120,36 @@ export async function GET(request: Request) {
       timeZone: "Australia/Sydney",
     });
 
-    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
-
-    // ── Gather metrics from Supabase ──────────────────────────────────
-
-    const [
-      newUsersRes,
-      totalUsersRes,
-      analysesTodayRes,
-      totalAnalysesRes,
-      creditsDataRes,
-      checkoutsRes,
-      planDataRes,
-      pageViewsRes,
-      topAnalysesRes,
-    ] = await Promise.all([
-      // 1. New users (last 24h)
-      supabase
-        .from("app_users")
-        .select("*", { count: "exact", head: true })
-        .gte("created_at", yesterday),
-      // 2. Total users
-      supabase
-        .from("app_users")
-        .select("*", { count: "exact", head: true }),
-      // 3. Analyses run (last 24h)
-      supabase
-        .from("svi_analyses")
-        .select("*", { count: "exact", head: true })
-        .gte("created_at", yesterday),
-      // 4. Total analyses
-      supabase
-        .from("svi_analyses")
-        .select("*", { count: "exact", head: true }),
-      // 5. Credits spent (last 24h) — negative amounts = spent
-      supabase
-        .from("credit_transactions")
-        .select("amount")
-        .lt("amount", 0)
-        .gte("created_at", yesterday),
-      // 6. Purchases (last 24h) — positive credits, excluding signup_bonus
-      supabase
-        .from("credit_transactions")
-        .select("*", { count: "exact", head: true })
-        .gt("amount", 0)
-        .gte("created_at", yesterday)
-        .not("reason", "eq", "signup_bonus"),
-      // 7. Active plans breakdown
-      supabase
-        .from("app_users")
-        .select("plan")
-        .not("plan", "is", null),
-      // 8. Page views (last 24h)
-      supabase
-        .from("user_actions")
-        .select("*", { count: "exact", head: true })
-        .gte("created_at", yesterday),
-      // 9. Top analyses today
-      supabase
-        .from("svi_analyses")
-        .select("total_svi, created_at, email")
-        .gte("created_at", yesterday)
-        .order("total_svi", { ascending: false })
-        .limit(5),
+    // ── Customer numbers: the loader of /admin/traffic, same cut-off as the numbers e-mail ──
+    const db = supabase as unknown as AdminDb;
+    const until = reportCutoff(now).toISOString();
+    const period = resolveTrafficPeriod({ range: "24h", until, now });
+    const [day, week, creditsSpent] = await Promise.all([
+      loadTrafficReport(db, { period, adminEmail: ADMIN_EMAIL, now }),
+      loadTrafficReport(db, { period: resolveTrafficPeriod({ range: "7d", until, now }), adminEmail: ADMIN_EMAIL, now }),
+      customerCreditsSpent(db, period.from, period.until),
     ]);
+    const yesterday = period.from;
 
     // Feedback (24h) — separate so it doesn't block the main batch if table missing.
     const feedbackRes = await supabase
       .from("user_feedback")
-      .select("id, email, feedback, category, ai_score, ai_summary, credits_awarded")
+      .select("id, email, category, ai_score, credits_awarded")
       .gte("created_at", yesterday)
+      .lt("created_at", until)
       .order("ai_score", { ascending: false })
       .limit(5);
 
     // ── Parse results ──────────────────────────────────────────────────
 
-    const newUsers = newUsersRes.count ?? 0;
-    const totalUsers = totalUsersRes.count ?? 0;
-    const analysesToday = analysesTodayRes.count ?? 0;
-    const totalAnalyses = totalAnalysesRes.count ?? 0;
-
-    const creditsSpent =
-      (creditsDataRes.data as { amount: number }[] | null)?.reduce(
-        (sum, t) => sum + Math.abs(t.amount),
-        0,
-      ) ?? 0;
-
-    const checkouts = checkoutsRes.count ?? 0;
-    const pageViews = pageViewsRes.count ?? 0;
-
-    // Plan distribution
-    const planCounts: Record<string, number> = {};
-    for (const row of (planDataRes.data ?? []) as { plan: string }[]) {
-      const p = row.plan ?? "free";
-      planCounts[p] = (planCounts[p] ?? 0) + 1;
-    }
-
-    const topAnalyses = (topAnalysesRes.data ?? []) as {
-      total_svi: number;
-      created_at: string;
-      email: string;
-    }[];
-
     const feedbackRows = (feedbackRes.data ?? []) as {
       id: string;
       email: string | null;
-      feedback: string;
       category: string | null;
       ai_score: number;
-      ai_summary: string | null;
       credits_awarded: number;
     }[];
+    const feedbackFailed = Boolean(feedbackRes.error);
     const feedbackCount = feedbackRows.length;
     const feedbackCreditsGranted = feedbackRows.reduce(
       (s, r) => s + Number(r.credits_awarded || 0),
@@ -225,14 +174,11 @@ export async function GET(request: Request) {
     try {
       const { callAIForUpgrade } = await import("@/lib/ai-client");
       const recResult = await withTimeout(callAIForUpgrade({
-        system: "You are the COO of BlockID.au, an AI-powered startup valuation platform. Write a brief daily operational summary (3-5 bullet points) with improvement recommendations based on today's metrics. Be specific and actionable. Format as markdown bullet list.",
-        user: `Today's metrics (${dateStr}):
-- New users: ${newUsers} (total: ${totalUsers})
-- Analyses run: ${analysesToday} (total: ${totalAnalyses})
-- Credits spent: ${creditsSpent}
-- Purchases: ${checkouts}
-- Page views: ${pageViews}
-- Plans: ${Object.entries(planCounts).map(([p, c]) => `${p}=${c}`).join(", ")}
+        system: "You are the COO of BlockID.au, an AI-powered startup valuation platform. Write a brief daily operational summary (3-5 bullet points) with improvement recommendations based on the metrics given. Be specific and actionable. Format as markdown bullet list.",
+        user: `Metrics for the 24 hours / 7 days before the report (${dateStr}). They count real customers only. "Unavailable" and "Not enabled yet" mean there is no measurement: do not read them as zero.
+${numbersRows({ day, week }).map(([l, a, b]) => `- ${l}: ${a} / ${b}`).join("\n")}
+- Customer credits spent (24 hours): ${show(creditsSpent, n)}
+- Customer plans: ${show(day.accounts, (a) => a.plans.map((x) => `${x.plan}=${x.count}`).join(", ") || "none")}
 - AI budget: $${aiBudget.spent}/$${aiBudget.limit} (${aiBudget.percent}%)
 - Agent results: ${agentResults.map(r => `[${r.agent}] ${r.result}`).join("; ")}
 
@@ -252,23 +198,7 @@ Write 3-5 concise recommendations. Focus on growth, conversion, and operational 
 
     // ── Build HTML email ───────────────────────────────────────────────
 
-    const planDistHtml = Object.entries(planCounts)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([plan, count]) => `${plan}: <strong>${fmt(count)}</strong>`)
-      .join(" &nbsp;|&nbsp; ");
-
-    const topAnalysesRows = topAnalyses.length > 0
-      ? topAnalyses
-          .map(
-            (a) =>
-              `<tr>
-              <td style="padding: 6px 12px; border-bottom: 1px solid #eee; font-size: 14px;">${escapeHtml(a.email)}</td>
-              <td style="padding: 6px 12px; border-bottom: 1px solid #eee; font-size: 14px; text-align: right;"><strong>${a.total_svi}</strong>/200</td>
-              <td style="padding: 6px 12px; border-bottom: 1px solid #eee; font-size: 14px; color: #666;">${new Date(a.created_at).toLocaleTimeString("en-AU", { timeZone: "Australia/Sydney", hour: "2-digit", minute: "2-digit" })}</td>
-            </tr>`,
-          )
-          .join("\n")
-      : `<tr><td style="padding: 12px; color: #999; font-style: italic;" colspan="3">No analyses in the last 24 hours</td></tr>`;
+    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://blockid.au").replace(/\/+$/, "");
 
     const budgetColor =
       aiBudget.percent >= 90
@@ -285,56 +215,15 @@ Write 3-5 concise recommendations. Focus on growth, conversion, and operational 
 
   <!-- Header -->
   <div style="background: linear-gradient(135deg, #1e293b 0%, #334155 100%); padding: 32px 24px; text-align: center;">
-    <h1 style="margin: 0; color: #ffffff; font-size: 22px; font-weight: 700;">BlockID.au Daily Report</h1>
+    <h1 style="margin: 0; color: #ffffff; font-size: 22px; font-weight: 700;">BlockID.au Operations</h1>
     <p style="margin: 8px 0 0; color: #94a3b8; font-size: 14px;">${dateStr} AEST</p>
   </div>
 
-  <!-- KPI Cards -->
+  <!-- Headline from the shared traffic loader -->
   <div style="padding: 24px;">
-    <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;">
-      <tr>
-        <td style="padding: 12px; background: #f8fafc; border-radius: 8px; width: 50%; vertical-align: top;">
-          <div style="font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">New Users (24h)</div>
-          <div style="font-size: 28px; font-weight: 700; color: #1e293b; margin-top: 4px;">${fmt(newUsers)}</div>
-          <div style="font-size: 12px; color: #94a3b8;">Total: ${fmt(totalUsers)}</div>
-        </td>
-        <td style="width: 12px;"></td>
-        <td style="padding: 12px; background: #f8fafc; border-radius: 8px; width: 50%; vertical-align: top;">
-          <div style="font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Analyses (24h)</div>
-          <div style="font-size: 28px; font-weight: 700; color: #1e293b; margin-top: 4px;">${fmt(analysesToday)}</div>
-          <div style="font-size: 12px; color: #94a3b8;">Total: ${fmt(totalAnalyses)}</div>
-        </td>
-      </tr>
-      <tr><td colspan="3" style="height: 12px;"></td></tr>
-      <tr>
-        <td style="padding: 12px; background: #f8fafc; border-radius: 8px; width: 50%; vertical-align: top;">
-          <div style="font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Credits Spent (24h)</div>
-          <div style="font-size: 28px; font-weight: 700; color: #1e293b; margin-top: 4px;">${fmt(creditsSpent)}</div>
-          <div style="font-size: 12px; color: #94a3b8;">credits used</div>
-        </td>
-        <td style="width: 12px;"></td>
-        <td style="padding: 12px; background: #f8fafc; border-radius: 8px; width: 50%; vertical-align: top;">
-          <div style="font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Purchases (24h)</div>
-          <div style="font-size: 28px; font-weight: 700; color: #1e293b; margin-top: 4px;">${fmt(checkouts)}</div>
-          <div style="font-size: 12px; color: #94a3b8;">credit purchases</div>
-        </td>
-      </tr>
-      <tr><td colspan="3" style="height: 12px;"></td></tr>
-      <tr>
-        <td colspan="3" style="padding: 12px; background: #f8fafc; border-radius: 8px; vertical-align: top;">
-          <div style="font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Page Views / Actions (24h)</div>
-          <div style="font-size: 28px; font-weight: 700; color: #1e293b; margin-top: 4px;">${fmt(pageViews)}</div>
-        </td>
-      </tr>
-    </table>
-  </div>
-
-  <!-- Plan Distribution -->
-  <div style="padding: 0 24px 24px;">
-    <h2 style="margin: 0 0 12px; font-size: 16px; color: #1e293b; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px;">Plan Distribution</h2>
-    <p style="margin: 0; font-size: 14px; color: #475569;">
-      ${planDistHtml || '<span style="color: #94a3b8; font-style: italic;">No plan data available</span>'}
-    </p>
+    <p style="margin: 0; font-size: 15px; color: #1e293b;"><strong>Last 24 hours:</strong> ${escapeHtml(headline(day))}.</p>
+    <p style="margin: 6px 0 0; font-size: 13px; color: #475569;">Real customers only. Credits customers used: ${escapeHtml(show(creditsSpent, n))}. The full numbers are in the daily numbers e-mail and on the <a href="${escapeHtml(`${siteUrl}${trafficHref("24h", until)}`)}" style="color: #1d4ed8;">traffic page</a>.</p>
+    <p style="margin: 6px 0 0; font-size: 13px; color: #475569;">Not counted: ${escapeHtml(internalLine(day))}.</p>
   </div>
 
   <!-- AI Budget -->
@@ -379,20 +268,8 @@ Write 3-5 concise recommendations. Focus on growth, conversion, and operational 
     ${diskRows.some((d) => d.pct >= 80) ? `<p style="margin:8px 0 0;font-size:12px;color:#b45309;">⚠ One drive ≥80% — guardian will auto-cleanup; review largest tenants on the over-threshold drive.</p>` : ""}
   </div>
 
-  <!-- Top Analyses -->
-  <div style="padding: 0 24px 24px;">
-    <h2 style="margin: 0 0 12px; font-size: 16px; color: #1e293b; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px;">Top Analyses (24h)</h2>
-    <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;">
-      <tr style="background: #f8fafc;">
-        <th style="padding: 8px 12px; text-align: left; font-size: 12px; color: #64748b; text-transform: uppercase;">Email</th>
-        <th style="padding: 8px 12px; text-align: right; font-size: 12px; color: #64748b; text-transform: uppercase;">SVI Score</th>
-        <th style="padding: 8px 12px; text-align: left; font-size: 12px; color: #64748b; text-transform: uppercase;">Time</th>
-      </tr>
-      ${topAnalysesRows}
-    </table>
-  </div>
-
   <!-- User Feedback (24h) -->
+  ${feedbackFailed ? `<p style="margin: 0; padding: 0 24px 24px; font-size: 13px; color: #475569;">User feedback: unavailable.</p>` : ""}
   ${feedbackCount > 0 ? `
   <div style="padding: 0 24px 24px;">
     <h2 style="margin: 0 0 12px; font-size: 16px; color: #1e293b; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px;">User Feedback (24h) — ${feedbackCount} item${feedbackCount === 1 ? "" : "s"}, ${feedbackCreditsGranted.toFixed(2)} credits granted</h2>
@@ -403,12 +280,11 @@ Write 3-5 concise recommendations. Focus on growth, conversion, and operational 
           <span style="display: inline-block; background: ${Number(r.ai_score) >= 20 ? "#dcfce7" : "#f1f5f9"}; color: ${Number(r.ai_score) >= 20 ? "#166534" : "#475569"}; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px;">${Number(r.ai_score) || 0}/30</span>
         </td>
         <td style="padding: 8px 12px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #475569;">
-          <strong style="color: #1e293b;">${escapeHtml((r.email ?? "anon").slice(0, 32))}</strong>
+          <strong style="color: #1e293b;">${escapeHtml(maskEmail(r.email) ?? "anonymous")}</strong>
           <span style="color: #94a3b8; font-size: 11px;"> · ${escapeHtml(r.category ?? "general")}</span>
           ${Number(r.credits_awarded) > 0 ? `<span style="color: #15803d; font-size: 11px; margin-left: 6px;">+${Number(r.credits_awarded).toFixed(2)} cr</span>` : ""}
           <br>
-          <span style="color: #475569;">${escapeHtml(r.feedback.slice(0, 240))}${r.feedback.length > 240 ? "…" : ""}</span>
-          ${r.ai_summary ? `<br><span style="color: #6366f1; font-style: italic; font-size: 12px;">↳ ${escapeHtml(r.ai_summary)}</span>` : ""}
+          <a href="${escapeHtml(`${siteUrl}/admin/feedback`)}" style="color: #1d4ed8;">Read it in admin</a>
         </td>
       </tr>`).join("")}
     </table>
@@ -455,31 +331,24 @@ Write 3-5 concise recommendations. Focus on growth, conversion, and operational 
 
     // ── Send email ─────────────────────────────────────────────────────
 
-    const subject = `BlockID Daily \u2014 ${dateStr} | ${fmt(newUsers)} new users, ${fmt(analysesToday)} analyses`;
+    const subject = `BlockID operations, ${dateStr}: ${headline(day)}`;
+    const metrics = {
+      until,
+      numbers: numbersRows({ day, week }),
+      aiBudget,
+      agentTasks: agentResults.length,
+      hasRecommendations: !!aiRecommendations,
+    };
+    if (new URL(request.url).searchParams.get("dry") === "1") {
+      return NextResponse.json({ ok: true, dry: true, date: dateStr, metrics, subject, html: emailHtml });
+    }
 
-    const emailResult = await sendEmail({
-      to: "admin@blockid.au",
-      subject,
-      html: emailHtml,
-    });
+    const emailResult = await sendEmail({ to: ADMIN_EMAIL, subject, html: emailHtml });
 
     return NextResponse.json({
       ok: true,
       date: dateStr,
-      metrics: {
-        newUsers,
-        totalUsers,
-        analysesToday,
-        totalAnalyses,
-        creditsSpent,
-        checkouts,
-        pageViews,
-        planCounts,
-        aiBudget,
-        topAnalyses: topAnalyses.length,
-        agentTasks: agentResults.length,
-        hasRecommendations: !!aiRecommendations,
-      },
+      metrics,
       emailResult,
     });
   } catch (err) {

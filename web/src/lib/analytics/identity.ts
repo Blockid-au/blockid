@@ -8,14 +8,14 @@
 // consent there is nothing to link. The table ships in a migration the
 // founder approves separately, so every write tolerates it missing.
 //
-// None of this runs before Privacy v2.7 takes effect: see identityCaptureOn().
+// None of this runs until identityCaptureOn() says so.
 
 import "server-only";
 import { isPrivacyV27Effective } from "@/lib/legal/privacy-effective";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { normaliseUserId } from "./event-id";
 import { cookieValue, hasOptOutSignal } from "./traffic-class";
-import { CONSENT_COOKIE, VISITOR_COOKIE, isVisitorId } from "./visitor-id";
+import { CONSENT_COOKIE, CONSENT_VERSION, CONSENT_VERSION_COOKIE, VISITOR_COOKIE, isVisitorId } from "./visitor-id";
 import { sydneyDay } from "./visit-session";
 
 export type IdentityLevel = "account" | "visitor" | "day";
@@ -25,22 +25,32 @@ export function identityLevel(userId: string | null, visitorId: string | null): 
 }
 
 /**
- * May we recognise anybody at all? Off until Privacy v2.7 takes effect, then
- * on — decided per request, so nothing is deployed on the day. While off: no
- * `blockid_vid`, no customer_identities / intake_records rows, and every visit
- * row is `day` with neither user_id nor visitor_id.
- *
- * `G42_IDENTITY_CAPTURE` is a kill switch: `off` (or any value other than
- * on / true / 1) stops capture. No value starts it before the date.
+ * May we recognise anybody at all? Decided per request, OFF by default, and on
+ * only when BOTH hold:
+ *   · Privacy v2.7 is in effect (lib/legal/privacy-effective.ts), and
+ *   · `G42_IDENTITY_CAPTURE` is exactly `on` — set by an operator once the
+ *     notice e-mail went out at least 14 days earlier (Privacy clause 10;
+ *     docs/ops/privacy-v2-7-notice-email.md). Any other value is off.
+ * While off: no `blockid_vid`, no customer_identities / intake_records rows,
+ * and every visit row is `day` with neither user_id nor visitor_id.
  */
 export function identityCaptureOn(now: Date = new Date()): boolean {
-  const flag = (process.env.G42_IDENTITY_CAPTURE ?? "").trim().toLowerCase();
-  return isPrivacyV27Effective(now) && ["", "on", "true", "1"].includes(flag);
+  return process.env.G42_IDENTITY_CAPTURE === "on" && isPrivacyV27Effective(now);
 }
 
-/** Analytics consent on file, and no browser signal that overrides it. */
-export function hasVisitorConsent(headers: Headers): boolean {
+/** Analytics accepted, and no browser signal that overrides it. Says nothing about being recognised. */
+function hasAnalyticsConsent(headers: Headers): boolean {
   return cookieValue(headers, CONSENT_COOKIE) === "granted" && !hasOptOutSignal(headers);
+}
+
+/** Accepted on wording that described recognition and linking — an older Accept did not. */
+export function hasVisitorConsent(headers: Headers): boolean {
+  return hasAnalyticsConsent(headers) && cookieValue(headers, CONSENT_VERSION_COOKIE) === CONSENT_VERSION;
+}
+
+/** Someone who accepted under the old wording, now that the answer matters. */
+export function shouldAskRecognition(headers: Headers): boolean {
+  return identityCaptureOn() && hasAnalyticsConsent(headers) && !hasVisitorConsent(headers);
 }
 
 /** The visitor id we may use for this request; null without consent or before v2.7, whatever cookie was sent. */

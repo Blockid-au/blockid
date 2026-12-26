@@ -126,8 +126,8 @@ export const GA4_CUSTOM_DIMENSIONS: readonly Ga4DimensionSpec[] = Object.freeze(
 
 /**
  * The events S23-B must see arriving (all shipped in G11/G12 and the hero
- * test). The weekly audit reports `missing:<list>` when any are absent from
- * the last 7 days.
+ * test). The weekly audit reports `missing:<list>` only for those a customer did
+ * in the last 7 days that did not reach GA4 (ga4-event-occurrence.ts, G42-C).
  *
  * G14-S33 added the server-emitted money events (lib/analytics/server.ts
  * emitEvent → GA4 Measurement Protocol): trust_report_purchased,

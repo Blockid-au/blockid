@@ -364,18 +364,15 @@ describe("buildIntakeCalendar", () => {
 });
 
 describe("JSON-LD builders", () => {
-  it("grant → GovernmentService with A$ price spec, official sameAs and state areaServed", () => {
+  it("grant → GovernmentService with the A$ range as serviceOutput, official sameAs and state areaServed", () => {
     const data = buildGrantJsonLd(grant({ id: "mvp-ventures", state: "NSW", amount_min_aud: 25000, amount_max_aud: 200000, closes_at: "2027-04-10" }));
     expect(data["@type"]).toBe("GovernmentService");
     expect(data.url).toBe("https://blockid.au/funding/grants/mvp-ventures");
     expect(data.sameAs).toBe("https://example.gov.au/grant");
     expect(data.areaServed).toEqual(expect.objectContaining({ "@type": "State", name: "New South Wales" }));
-    expect(data.offers).toEqual(
-      expect.objectContaining({
-        priceSpecification: expect.objectContaining({ minPrice: 25000, maxPrice: 200000, priceCurrency: "AUD" }),
-        validThrough: "2027-04-10",
-      }),
-    );
+    // What the applicant receives — never an Offer price (G42-C).
+    expect(data.offers).toBeUndefined();
+    expect(data.serviceOutput).toEqual({ "@type": "MonetaryAmount", currency: "AUD", minValue: 25000, maxValue: 200000, validThrough: "2027-04-10" });
     expect(JSON.stringify(data)).not.toContain("undefined");
     expect(validateJsonLd(data)).toEqual({ ok: true, errors: [] });
   });

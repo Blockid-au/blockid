@@ -3,6 +3,7 @@
 // Anonymous preview of the 10-page TBR using a fictional AU SaaS startup so
 // visitors can see the deliverable before signing up. Not authenticated.
 
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BusinessReportClient } from "@/app/(app)/(founder)/workspace/reports/business/business-report-client";
@@ -28,6 +29,7 @@ export const metadata: Metadata = {
     canonical: "https://blockid.au/sample-business-report",
   },
   openGraph: {
+    images: [OG_IMAGE],
     title: TITLE,
     description: DESCRIPTION,
     type: "article",

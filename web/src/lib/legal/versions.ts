@@ -98,12 +98,12 @@ export const DISCLAIMER_VERSIONS: Readonly<Record<DisclaimerKind, string>> = {
   // v2.7 (G42): clauses 1–4 and 8 — first-party visit counts, the
   // consent-gated `blockid_vid` cookie, records of what a visitor submits
   // (24 months), export + deletion coverage. Material, so published
-  // 2026-12-26 and effective 2027-01-10 (clause 10: 14 days' notice). A
+  // 2026-12-26 and effective 2027-01-17 (clause 10: 14 days' notice). A
   // getter, because an acknowledgement given before that day is of v2.6: read
   // it when needed, never copy it at module load. Registry row:
   // supabase/pending-authority/0490_g42_privacy_v2_7_registry.sql.
   get privacy() {
-    return isPrivacyV27Effective() ? "v2.7-2027-01-10" : "v2.6-2026-12-14";
+    return isPrivacyV27Effective() ? "v2.7-2027-01-17" : "v2.6-2026-12-14";
   },
   general_advice_warning: "v1.0-2026-07-16",
   wholesale_certification: "v1.0-2026-07-16",

@@ -146,7 +146,7 @@ export function intakeRecordRow(input: IntakeRecordInput): Record<string, unknow
   };
 }
 
-/** Never throws; a missing table is silent. Nothing is stored before Privacy v2.7 takes effect. */
+/** Never throws; a missing table is silent. Nothing is stored until identityCaptureOn(). */
 export async function writeIntakeRecord(input: IntakeRecordInput): Promise<void> {
   if (!identityCaptureOn()) return;
   const row = intakeRecordRow(input);

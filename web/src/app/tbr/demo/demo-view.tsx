@@ -22,6 +22,7 @@
 //
 // Server component. No DB reads, no auth, safe to CDN-cache.
 
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RewriteAwareLink } from "@/components/site/rewrite-aware-link";
@@ -63,7 +64,7 @@ export function demoMetadata(band: InvestmentBandFixture): Metadata {
   return {
     title,
     description,
-    openGraph: { title, description, type: "website", url: canonical, siteName: "BlockID", locale: "en_AU" },
+    openGraph: { images: [OG_IMAGE], title, description, type: "website", url: canonical, siteName: "BlockID", locale: "en_AU" },
     twitter: { card: "summary_large_image", title, description },
     alternates: { canonical },
     robots: { index: true, follow: true },

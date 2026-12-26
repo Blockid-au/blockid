@@ -1,3 +1,4 @@
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { NavV2 } from "@/components/landing/nav-v2";
@@ -44,6 +45,7 @@ export const metadata: Metadata = {
     "startup pre-money calculator australia",
   ],
   openGraph: {
+    images: [OG_IMAGE],
     title: TITLE,
     description: DESCRIPTION,
     type: "website",

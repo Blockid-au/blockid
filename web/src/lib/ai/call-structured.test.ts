@@ -514,3 +514,16 @@ describe("callStructured — prompt_version_id integrity (G24-B)", () => {
     expect(inserted[0]!.status).toBe("model_error");
   });
 });
+
+describe("ai_runs evidence_ids (G42)", () => {
+  it("keeps uuids and drops readable ids, so the uuid[] column never rejects the row", async () => {
+    const ev = "11111111-2222-4333-8444-555555555555";
+    const before = inserted.length;
+    await callStructured({
+      ...baseArgs,
+      evidenceIds: ["ev-12", ev],
+      modelCaller: async () => ({ ok: true, text: JSON.stringify({ answer: "42", score: 72 }), tokensIn: 1, tokensOut: 1 }),
+    });
+    expect(inserted.slice(before).at(-1)?.evidence_ids).toEqual([ev]);
+  });
+});

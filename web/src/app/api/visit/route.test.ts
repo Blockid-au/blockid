@@ -8,7 +8,7 @@ vi.mock("@/lib/analytics/identity", async (orig) => ({ ...(await orig<typeof imp
 vi.mock("@/lib/auth", () => ({ getCurrentUser: () => user() }));
 vi.mock("@/lib/supabase", () => ({ getSupabaseAdmin: () => null }));
 
-import { MAX_BODY_BYTES, POST, RATE_MAX } from "./route";
+import { GET, MAX_BODY_BYTES, POST, RATE_MAX } from "./route";
 
 const VID = "3f1c1c1e-1111-4111-8111-111111111111";
 const USER = "22222222-2222-4222-8222-222222222222";
@@ -26,9 +26,13 @@ const post = (body: unknown, extra: Record<string, string> = {}) =>
   POST(new Request("https://blockid.au/api/visit", { method: "POST", headers: headers(extra), body: typeof body === "string" ? body : JSON.stringify(body) }));
 const row = () => emit.mock.calls[0]![0] as { name: string; params: Record<string, unknown>; userId: string | null; sessionId: string | null; source: string; consentGranted: boolean };
 
-afterEach(() => void vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 beforeEach(() => {
-  // After Privacy v2.7 took effect, unless a test says otherwise.
+  // Capture is on, unless a test says otherwise.
+  vi.stubEnv("G42_IDENTITY_CAPTURE", "on");
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-02-01T00:00:00Z") });
   ip += 1;
   emit.mockReset();
@@ -69,7 +73,7 @@ describe("POST /api/visit — page views", () => {
 
 describe("POST /api/visit — blockid_vid", () => {
   it("is set once consent is granted, for 13 months, and tags the row", async () => {
-    const res = await post({ k: "view", p: "/" }, { cookie: "blockid_consent=granted" });
+    const res = await post({ k: "view", p: "/" }, { cookie: "blockid_consent=granted; blockid_consent_v=2" });
     const c = res.headers.get("set-cookie")!;
     const id = /^blockid_vid=([0-9a-f-]{36}); /.exec(c)![1];
     expect(c).toContain("Max-Age=34128000");
@@ -80,20 +84,20 @@ describe("POST /api/visit — blockid_vid", () => {
   });
 
   it("the Accept button alone sets it and records no visit", async () => {
-    const res = await post({ k: "consent" }, { cookie: "blockid_consent=granted" });
+    const res = await post({ k: "consent" }, { cookie: "blockid_consent=granted; blockid_consent_v=2" });
     expect(res.headers.get("set-cookie")).toMatch(/^blockid_vid=/);
     expect(emit).not.toHaveBeenCalled();
   });
 
   it("an existing id is kept and its life is not extended", async () => {
-    const res = await post({ k: "view", p: "/" }, { cookie: `blockid_consent=granted; blockid_vid=${VID}` });
+    const res = await post({ k: "view", p: "/" }, { cookie: `blockid_consent=granted; blockid_consent_v=2; blockid_vid=${VID}` });
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(row().params.visitor_id).toBe(VID);
   });
 
   it.each([
     ["refused", { cookie: `blockid_consent=denied; blockid_vid=${VID}` }],
-    ["GPC", { cookie: `blockid_consent=granted; blockid_vid=${VID}`, "sec-gpc": "1" }],
+    ["GPC", { cookie: `blockid_consent=granted; blockid_consent_v=2; blockid_vid=${VID}`, "sec-gpc": "1" }],
   ] as [string, Record<string, string>][])("%s: removed and not used", async (_n, extra) => {
     const res = await post({ k: "view", p: "/" }, extra);
     expect(res.headers.get("set-cookie")).toMatch(/^blockid_vid=; .*Max-Age=0/);
@@ -102,22 +106,22 @@ describe("POST /api/visit — blockid_vid", () => {
   });
 
   it("GPC also drops the daily code", async () => {
-    await post({ k: "view", p: "/" }, { "sec-gpc": "1", cookie: "blockid_consent=granted" });
+    await post({ k: "view", p: "/" }, { "sec-gpc": "1", cookie: "blockid_consent=granted; blockid_consent_v=2" });
     expect(row().sessionId).toBeNull();
   });
 
   it("a bot that copies the consent cookie gets no id", async () => {
-    const res = await post({ k: "view", p: "/", w: 1 }, { cookie: "blockid_consent=granted" });
+    const res = await post({ k: "view", p: "/", w: 1 }, { cookie: "blockid_consent=granted; blockid_consent_v=2" });
     expect(res.headers.get("set-cookie")).toBeNull();
   });
 });
 
 describe("POST /api/visit — before Privacy v2.7 takes effect", () => {
-  beforeEach(() => void vi.setSystemTime(new Date("2027-01-09T12:59:59Z")));
+  beforeEach(() => void vi.setSystemTime(new Date("2027-01-16T12:59:59Z")));
 
   it("counts the visit, but sets no cookie and names nobody", async () => {
     user.mockResolvedValue({ id: USER, email: "a@example.com", role: "user" });
-    const res = await post({ k: "view", p: "/dashboard" }, { cookie: `blockid_session=t; blockid_consent=granted; blockid_vid=${VID}` });
+    const res = await post({ k: "view", p: "/dashboard" }, { cookie: `blockid_session=t; blockid_consent=granted; blockid_consent_v=2; blockid_vid=${VID}` });
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(row()).toMatchObject({ userId: null, sessionId: expect.stringMatching(/^[0-9a-f]{32}$/), params: { signed_in: true, identity: "day" } });
     expect(row().params.visitor_id).toBeUndefined();
@@ -125,10 +129,30 @@ describe("POST /api/visit — before Privacy v2.7 takes effect", () => {
   });
 
   it("Accept sets nothing yet; the next visit after the date does", async () => {
-    const c = { cookie: "blockid_consent=granted" };
+    const c = { cookie: "blockid_consent=granted; blockid_consent_v=2" };
     expect((await post({ k: "consent" }, c)).headers.get("set-cookie")).toBeNull();
-    vi.setSystemTime(new Date("2027-01-09T13:00:00Z"));
+    vi.setSystemTime(new Date("2027-01-16T13:00:00Z"));
     expect((await post({ k: "view", p: "/" }, c)).headers.get("set-cookie")).toMatch(/^blockid_vid=/);
+  });
+});
+
+describe("an Accept from the old banner", () => {
+  const old = { cookie: "blockid_consent=granted" };
+  const ask = async (extra: Record<string, string>) => (await GET(new Request("https://blockid.au/api/visit", { headers: headers(extra) }))).json();
+
+  it("sets no cookie, and the browser is told to ask", async () => {
+    const res = await post({ k: "view", p: "/" }, old);
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(row().params).toMatchObject({ identity: "day" });
+    expect(await ask(old)).toEqual({ ask: true });
+    expect(await ask({})).toEqual({ ask: false });
+  });
+
+  it("nobody is asked while capture is off, whatever the date", async () => {
+    vi.stubEnv("G42_IDENTITY_CAPTURE", "");
+    expect(await ask(old)).toEqual({ ask: false });
+    const res = await post({ k: "view", p: "/" }, { cookie: "blockid_consent=granted; blockid_consent_v=2" });
+    expect(res.headers.get("set-cookie")).toBeNull();
   });
 });
 

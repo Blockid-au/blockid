@@ -214,22 +214,10 @@ export const MODEL_CATALOG: readonly CatalogModel[] = [
     notes: "Outside the report scope.",
   },
   {
-    id: "nvidia/nemotron-3-super-120b-a12b:free", provider: "openrouter", family: "nemotron", paramsB: 120, sizeClass: "large",
-    contextTokens: 262_144, capabilities: ["text", "json"],
-    roles: [],
-    billing: "free", admitted: false, priceFeed: "openrouter", source: OR("nvidia/nemotron-3-super-120b-a12b:free"), verifiedAt: "2026-10-20",
-  },
-  {
     id: "google/gemma-4-31b-it:free", provider: "openrouter", family: "gemma", paramsB: 31, sizeClass: "medium",
     contextTokens: 262_144, capabilities: ["text", "vision", "json"],
     roles: [],
     billing: "free", admitted: false, priceFeed: "openrouter", source: OR("google/gemma-4-31b-it:free"), verifiedAt: "2026-10-20",
-  },
-  {
-    id: "minimax/minimax-m3.1-flash:free", provider: "openrouter", family: "minimax", paramsB: null, sizeClass: "unknown",
-    contextTokens: 1_000_000, capabilities: ["text", "vision", "json", "tools"],
-    roles: [],
-    billing: "free", admitted: false, priceFeed: "openrouter", source: OR("minimax/minimax-m3.1-flash:free"), verifiedAt: "2026-10-20",
   },
   {
     id: "nvidia/nemotron-3.5-super-vl:free", provider: "openrouter", family: "nemotron", paramsB: null, sizeClass: "large",

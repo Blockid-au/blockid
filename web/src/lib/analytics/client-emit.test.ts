@@ -16,6 +16,13 @@ describe("emitClientEvent (G16-B)", () => {
     expect(dataLayer).toEqual([{ event: "paywall_view", surface: "tbr_free_cut", sku: "sku_trust_report_5aud", amount_cents: 300 }]);
   });
 
+  it("sends the gtag event command GA4 needs, not only the GTM-shaped dataLayer object (G42-C)", async () => {
+    const gtag = vi.fn();
+    await emitClientEvent("checkout_started", { plan: "growth", kind: "plan", interval: "monthly", trial: false, entry: "billing", amount_cents: 6900 }, { fetch: vi.fn(async () => ({ ok: true })), dataLayer: null, gtag });
+    expect(gtag).toHaveBeenCalledTimes(1);
+    expect(gtag).toHaveBeenCalledWith("event", "checkout_started", { plan: "growth", kind: "plan", interval: "monthly", trial: false, entry: "billing", amount_cents: 6900 });
+  });
+
   it("keeps project_id when present", async () => {
     const fetch = vi.fn(async () => ({ ok: true }));
     await emitClientEvent("checkout", { sku: "sku_trust_report_5aud", amount_cents: 300, project_id: "p-1" }, { fetch, dataLayer: null });

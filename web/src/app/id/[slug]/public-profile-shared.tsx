@@ -12,7 +12,7 @@
 
 import type { Metadata } from "next";
 import { LEGAL_ENTITY, LEGAL_ENTITY_ABN_LABEL } from "@/lib/site/legal-entity";
-import { brandedOrAbsolute } from "@/lib/seo/page-meta";
+import { DESCRIPTION_MAX, OG_IMAGE, truncateAtWord, brandedOrAbsolute } from "@/lib/seo/page-meta";
 import Script from "next/script";
 import Link from "next/link";
 import { MarketingShell } from "@/components/marketing/marketing-shell";
@@ -98,11 +98,11 @@ export function buildProfileMetadata({
   const chrome = profileChromeKeys(profile.profileKind);
   const suffix = t(m, chrome.metaTitleSuffixKey);
   const title = brandedOrAbsolute(`${profile.legalName} — ${suffix}`);
-  const description = interpolate(t(m, chrome.metaDescriptionKey), {
+  const description = truncateAtWord(interpolate(t(m, chrome.metaDescriptionKey), {
     name: profile.legalName,
     level: profile.verificationLevel,
     score: profile.trustScore,
-  });
+  }), DESCRIPTION_MAX);
 
   const canonical =
     locale === "vi"
@@ -123,6 +123,7 @@ export function buildProfileMetadata({
       },
     },
     openGraph: {
+      images: [OG_IMAGE],
       title,
       description,
       url: canonical,

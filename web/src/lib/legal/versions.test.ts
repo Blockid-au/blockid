@@ -8,7 +8,7 @@ import {
 
 import { isPrivacyV27Effective } from "./privacy-effective";
 
-const PRIVACY_NOW = isPrivacyV27Effective() ? "v2.7-2027-01-10" : "v2.6-2026-12-14";
+const PRIVACY_NOW = isPrivacyV27Effective() ? "v2.7-2027-01-17" : "v2.6-2026-12-14";
 
 // Canonical list mirrors the DisclaimerKind union in versions.ts. If a new
 // kind is added or an existing one is renamed this list is the single point
@@ -138,11 +138,11 @@ describe("DISCLAIMER_VERSIONS registry integrity", () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const sql = readFileSync(join(process.cwd(), "supabase", "pending-authority", "0490_g42_privacy_v2_7_registry.sql"), "utf8");
-    expect(sql).toContain("('privacy_au_v2_7', '2.7', 'AU', 'privacy', timestamptz '2027-01-10 00:00:00+11'");
+    expect(sql).toContain("('privacy_au_v2_7', '2.7', 'AU', 'privacy', timestamptz '2027-01-17 00:00:00+11'");
     expect((sql.match(/on conflict \(id\) do nothing/g) ?? []).length).toBe(1);
     expect(sql).toMatch(/Privacy Policy v2\.7/);
     const mdx = readFileSync(join(process.cwd(), "content", "legal", "privacy-v2.mdx"), "utf8");
-    expect(mdx).toMatch(/^version: 2\.7\neffective_from: 2027-01-10$/m);
+    expect(mdx).toMatch(/^version: 2\.7\neffective_from: 2027-01-17$/m);
   });
 
   it("history: tos v2.3 (G37 D31, 2026-12-12) was newer than privacy v2.4 (2026-09-26)", () => {

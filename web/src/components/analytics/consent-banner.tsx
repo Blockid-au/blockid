@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { denyConsent, grantConsent, hasResponded } from "@/lib/analytics/consent";
+import { answerRecognition, denyConsent, grantConsent, hasResponded, needsRecognitionAnswer } from "@/lib/analytics/consent";
 import { FLOATING_SLOT, FloatingSlot } from "@/components/ui/floating-stack";
 
 const HIDDEN_PREFIXES = ["/dashboard", "/workspace", "/admin", "/portal"];
@@ -29,11 +29,13 @@ export function ConsentBanner() {
   const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
   const [showPrefs, setShowPrefs] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mounted flag flipped after hydration so the server render stays deterministic
     setMounted(true);
     if (!hasResponded()) setVisible(true);
+    else void needsRecognitionAnswer().then((ask) => ask && setAsking(true));
   }, []);
 
   if (!mounted || !shouldShowOnRoute(pathname)) return null;
@@ -41,11 +43,53 @@ export function ConsentBanner() {
   const accept = () => {
     grantConsent();
     setVisible(false);
+    setAsking(false);
   };
   const reject = () => {
     denyConsent();
     setVisible(false);
+    setAsking(false);
   };
+  const answer = (allowed: boolean) => {
+    answerRecognition(allowed);
+    setAsking(false);
+  };
+
+  // Accepted before the banner mentioned being recognised: one question about
+  // that alone (G42). Google analytics stays as they left it either way.
+  if (asking && !visible) {
+    return (
+      <div role="dialog" aria-label="Recognise this browser" aria-live="polite" className="consent-banner fixed inset-x-0 bottom-0 z-[80] px-4 pb-4 sm:px-6 sm:pb-6">
+        <div className="mx-auto flex max-w-4xl flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-2xl sm:flex-row sm:items-center sm:gap-6 sm:p-5">
+          <div className="flex-1 text-sm leading-6 text-secondary">
+            <p className="font-semibold text-primary">May we recognise this browser when you return?</p>
+            <p className="mt-1">
+              A cookie would do this for up to 13 months and link your visits to your account or email. Your analytics choice stays as it is either way.{" "}
+              <Link href="/legal/privacy#cookies" prefetch={false} className="underline underline-offset-2 hover:text-action">
+                Learn more
+              </Link>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+            <button
+              type="button"
+              onClick={() => answer(false)}
+              className="inline-flex min-h-11 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-primary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy"
+            >
+              No, thanks
+            </button>
+            <button
+              type="button"
+              onClick={() => answer(true)}
+              className="inline-flex min-h-11 items-center rounded-lg bg-action px-4 text-xs font-semibold text-on-action shadow-sm transition hover:bg-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy focus-visible:ring-offset-2"
+            >
+              Yes, recognise it
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Always render the small "Cookie prefs" pill on public routes so users
   // can revoke or re-open the banner at any time (OAIC APP 6 — revocable
@@ -83,7 +127,7 @@ export function ConsentBanner() {
           <div className="flex-1 text-sm leading-6 text-brand-900/90 dark:text-ink-100">
             <p className="font-semibold">We use analytics to improve BlockID.</p>
             <p className="mt-1 text-brand-900/75 dark:text-ink-200">
-              Optional analytics cookies stay off until you agree. We count visits ourselves without them; Google may receive measurement signals without cookies. From 10 January 2027, accepting also lets a cookie recognise this browser when you return and link it to your account or email.{" "}
+              Optional analytics cookies stay off until you agree. We count visits ourselves without them; Google may receive measurement signals without cookies. From 17 January 2027 at the earliest, accepting also lets a cookie recognise this browser when you return and link it to your account or email.{" "}
               <Link href="/legal/privacy#cookies" className="underline underline-offset-2 hover:text-action">
                 Learn more
               </Link>
@@ -91,7 +135,7 @@ export function ConsentBanner() {
             </p>
             {showPrefs && (
               <ul className="mt-3 space-y-1 text-xs text-brand-900/70 dark:text-ink-300">
-                <li>Analytics storage — page views, feature usage, conversion funnels and, from 10 January 2027, a 13-month cookie that recognises this browser</li>
+                <li>Analytics storage — page views, feature usage, conversion funnels and, from 17 January 2027 at the earliest, a 13-month cookie that recognises this browser</li>
                 <li>Ad storage — off by default; only used for paid-campaign attribution</li>
                 <li>You can change this at any time with the Cookie prefs button</li>
               </ul>

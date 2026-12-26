@@ -53,6 +53,7 @@ import { sendGuestCheckoutRecovery } from "@/lib/email";
 import { sendOpsAlert } from "@/lib/ops-alert";
 import { isCronAuthorised } from "@/lib/security/cron-auth";
 import { paidPatchFromSession, isSessionPaid } from "@/lib/guest-analysis/paid-sweep";
+import { recordGuestSale } from "@/lib/guest-analysis/guest-revenue";
 import { startGuestAnalysisRunner } from "@/lib/guest-analysis/start-runner";
 
 export const dynamic = "force-dynamic";
@@ -320,6 +321,9 @@ async function recoverMissedWebhook(
     // The webhook landed between our SELECT and our UPDATE. Nothing to do.
     return { id: row.id, outcome: "still_open", stripe_status: stripeStatus, detail: "claim_lost_to_webhook" };
   }
+
+  // The webhook never booked this sale (G42).
+  await recordGuestSale(supabase, { session, guestAnalysisId: row.id, eventKey: `guest_sweep_${session.id}`, source: "cron:guest_reconcile" });
 
   // Tracked (G37 F1-1) so deploy retirement waits for the run.
   const result = await startGuestAnalysisRunner(row.id, "guest_reconcile");

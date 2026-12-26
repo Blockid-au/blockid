@@ -20,12 +20,16 @@ import Link from "next/link";
 import type { AnchorHTMLAttributes } from "react";
 import { needsDocumentNavigation } from "@/lib/routing/internal-route";
 
-export type RewriteAwareLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { href: string };
+export type RewriteAwareLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
+  href: string;
+  /** Passed to next/link; irrelevant (and dropped) for a plain document load. */
+  prefetch?: boolean;
+};
 
-export function RewriteAwareLink({ href, ...rest }: RewriteAwareLinkProps) {
+export function RewriteAwareLink({ href, prefetch, ...rest }: RewriteAwareLinkProps) {
   // Attribute order matches next/link (props, then href) so the markup is unchanged.
   if (needsDocumentNavigation(href)) return <a {...rest} href={href} />;
-  return <Link href={href} {...rest} />;
+  return <Link href={href} prefetch={prefetch} {...rest} />;
 }
 
 export default RewriteAwareLink;

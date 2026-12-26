@@ -27,6 +27,7 @@
 // analyses.public_visible = true, so withdrawal takes effect on the very next
 // request — there is no cache to wait out and no "hidden but reachable" state.
 
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
@@ -103,6 +104,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     robots: { index: true, follow: true },
     alternates: { canonical },
     openGraph: {
+      images: [OG_IMAGE],
       title,
       description,
       url: canonical,

@@ -83,7 +83,7 @@ export const ABOUT_APPROACH: readonly AboutCard[] = [
   {
     icon: "scale",
     title: "Australian regulatory compliance",
-    body: "Built for ABN, ASIC, ESIC, R&D Tax Incentive and ESOP structures under Australian law. Your data is hosted with Australian residency.",
+    body: "Built for ABN, ASIC, ESIC, R&D Tax Incentive and ESOP structures under Australian law. Personal information is handled under the Privacy Act 1988 (Cth).",
   },
   {
     icon: "bot",
@@ -101,7 +101,7 @@ export const ABOUT_APPROACH: readonly AboutCard[] = [
 export const ABOUT_PROOF = [
   { label: LEGAL_ENTITY.operator, sub: `${LEGAL_ENTITY_ACN_LABEL} · ${LEGAL_ENTITY_ABN_LABEL}` },
   { label: "Sydney NSW", sub: "Australian-owned HQ" },
-  { label: "Australian data residency", sub: "Hosted in Australia" },
+  { label: "Australian-operated", sub: "AU law, AUD, GST-inclusive" },
   { label: "ASIC · ESIC · R&D", sub: "Compliance-first tooling" },
   { label: "8 SVI dimensions", sub: "Evidence-linked scoring" },
 ] as const;
@@ -109,7 +109,6 @@ export const ABOUT_PROOF = [
 export const ABOUT_AU_NATIVE: readonly string[] = [
   legalLine(),
   "Headquartered in Sydney, NSW, Australia",
-  "Data hosted with Australian residency",
   "Compliance frameworks built for ASIC and ATO requirements",
   "Tools built for Australian regulations: ESOP structures, SAFE notes under local law, R&D Tax Incentive, ESIC",
 ];

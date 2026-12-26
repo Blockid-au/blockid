@@ -363,8 +363,7 @@ export function FounderPackPDF({ data }: { data: FounderPackPdfData }) {
         <View style={styles.footer} fixed>
           <Text>{shareUrl}</Text>
           <Text>
-            Generated {ymd(pack.createdAt)} · BlockID Founder Pack v0 · AU
-            data residency
+            Generated {ymd(pack.createdAt)} · BlockID Founder Pack v0
           </Text>
         </View>
       </Page>
@@ -597,8 +596,7 @@ export function FounderPackPDF({ data }: { data: FounderPackPdfData }) {
           <View style={styles.footer} fixed>
             <Text>{shareUrl}</Text>
             <Text>
-              Generated {ymd(pack.createdAt)} · BlockID Founder Pack v0 · AU
-              data residency
+              Generated {ymd(pack.createdAt)} · BlockID Founder Pack v0
             </Text>
           </View>
         </Page>

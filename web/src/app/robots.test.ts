@@ -13,6 +13,8 @@
 import { describe, expect, it } from "vitest";
 
 import robots from "./robots";
+import { FILTER_CRAWL_DISALLOW } from "@/lib/seo/route-index-policy";
+import { parseRobots, robotsAllows } from "../../scripts/lib/link-check-core.mjs";
 
 const SITE_URL = "https://blockid.au";
 
@@ -49,6 +51,7 @@ const DISALLOW_EXPECTED = [
   "/admin",
   "/admin/",
   "/apply/",
+  ...FILTER_CRAWL_DISALLOW,
 ];
 
 function firstRule() {
@@ -188,4 +191,31 @@ describe("robots() — sitemap", () => {
     expect(url.host).toBe("blockid.au");
     expect(url.pathname).toBe("/sitemap.xml");
   });
+});
+
+describe("robots() — directory filter combinations are not crawled (G42-C)", () => {
+  const { allow, disallow } = firstRule();
+  const rules = parseRobots(["User-agent: *", ...allow.map((p) => `Allow: ${p}`), ...disallow.map((p) => `Disallow: ${p}`)].join("\n"));
+
+  it.each([
+    "/funding/grants?state=NSW&type=grant",
+    "/funding/grants?stage=mvp",
+    "/funding/programs?capital=sydney&type=accelerator",
+    "/funding?program=syd-startmate",
+    "/funding?grant=esic",
+    "/startup-index/listings?sector=saas&sort=svi&order=desc&page=1",
+  ])("blocks %s", (url) => expect(robotsAllows(url, rules)).toBe(false));
+
+  it.each([
+    "/funding",
+    "/funding?utm_source=linkedin",
+    "/funding/grants",
+    "/funding/grants?state=NSW",
+    "/funding/grants/esic",
+    "/funding/programs",
+    "/funding/programs/sydney/syd-startmate",
+    "/startup-index/listings",
+    "/startup-index/listings?page=2",
+    "/startup-index/listings/SAAS-ABC",
+  ])("keeps %s crawlable", (url) => expect(robotsAllows(url, rules)).toBe(true));
 });

@@ -2,14 +2,24 @@
 // it comes back (G42 § 5, level `visitor`). Isomorphic, no imports.
 //
 // It is an optional analytics cookie, so it exists only after the visitor
-// pressed Accept and Privacy v2.7 is in effect: POST /api/visit sets it (server-set, because Safari caps a
-// script-written cookie at 7 days) and only while `blockid_consent=granted`
-// and the browser sends no Global Privacy Control / Do Not Track. Reject,
+// pressed Accept on wording that mentions it, while identityCaptureOn():
+// POST /api/visit sets it (server-set, because Safari caps a script-written
+// cookie at 7 days), and only while `blockid_consent=granted`, the consent
+// version is current, and the browser sends no Global Privacy Control / Do Not
+// Track. Reject,
 // withdrawal and those signals remove it. It is not HttpOnly so that the
 // Reject button works without a round trip; the value grants no access.
 
 export const VISITOR_COOKIE = "blockid_vid";
 export const CONSENT_COOKIE = "blockid_consent";
+/**
+ * Which wording was accepted. `blockid_consent=granted` alone may date from the
+ * banner that spoke of analytics only; `2` = the G42 wording, which says we may
+ * recognise the browser and link it to an account or e-mail. Raise it whenever
+ * the banner starts to ask for more.
+ */
+export const CONSENT_VERSION_COOKIE = "blockid_consent_v";
+export const CONSENT_VERSION = "2";
 /** 13 months, counted from the day it is set — it is not renewed on each visit. */
 export const VISITOR_COOKIE_MAX_AGE_SEC = 395 * 24 * 60 * 60;
 

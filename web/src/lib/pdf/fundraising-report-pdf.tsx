@@ -3,6 +3,7 @@
 // Server-side rendering only — @react-pdf/renderer, no headless browser.
 // Uses built-in Helvetica family for offline container compatibility.
 
+import { LEGAL_ENTITY, legalLine } from "@/lib/site/legal-entity";
 import * as React from "react";
 import {
   Document,
@@ -699,7 +700,7 @@ function CoverPage({ data }: { data: FundraisingReportData }) {
         <View style={s.coverLogoSquare} />
         <View>
           <Text style={s.coverBrandText}>BlockID</Text>
-          <Text style={s.coverBrandSub}>Startup Value Index · AU Data Residency</Text>
+          <Text style={s.coverBrandSub}>Startup Value Index</Text>
         </View>
       </View>
 
@@ -1195,10 +1196,10 @@ function ProofPage({ data }: { data: FundraisingReportData }) {
           BlockID. It is not a credit rating, valuation, or guarantee of investment
           suitability. Investors and founders should conduct their own independent
           due diligence before making any investment or business decision.{"\n\n"}
-          BlockID Pty Ltd (ABN — see blockid.au) accepts no liability for decisions
-          made on the basis of this report. All data is stored in Australian data
-          centres in compliance with Australian Privacy Act 1988 obligations.{"\n\n"}
-          BlockID Startup Index™ is a proprietary methodology of BlockID Pty Ltd.
+          {legalLine()} accepts no liability for decisions
+          made on the basis of this report. Personal information is
+          handled under the Privacy Act 1988 (Cth); see blockid.au/legal/privacy.{"\n\n"}
+          BlockID Startup Index™ is a proprietary methodology of {LEGAL_ENTITY.operator}.
           Unauthorised reproduction or distribution of this report is prohibited.
         </Text>
       </View>

@@ -397,7 +397,7 @@ declare global {
  * automatic events for the whole week. gtag.js only treats a real
  * `arguments` object as a command, hence the classic `function`.
  */
-function gtagOrQueue(...args: any[]): void {
+export function gtagOrQueue(...args: any[]): void {
   if (typeof window.gtag === "function") {
     window.gtag(...args);
     return;

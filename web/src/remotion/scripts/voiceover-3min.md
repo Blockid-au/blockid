@@ -200,7 +200,7 @@ Built the full platform in **nineteen days.** ↘
 
 [pause 0.3s]
 And we're built for **Australian compliance.** ↘
-*ASIC registration. ESIC tax incentives. R-and-D tax offset. AU data residency.* ↘
+*ASIC registration. ESIC tax incentives. R-and-D tax offset.* ↘
 
 ---
 

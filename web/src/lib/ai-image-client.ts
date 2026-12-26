@@ -106,9 +106,7 @@ async function callOpenRouterImage(req: ImageGenerationRequest): Promise<ImageGe
 
   // Image generation models on OpenRouter, ordered by cost (free → cheap)
   const IMAGE_MODELS = [
-    { id: "google/gemini-2.5-flash-preview-image-generation", cost: 0 },
     { id: "google/gemini-3.1-flash-image-preview", cost: 0.0001 },
-    { id: "x-ai/grok-imagine-image-quality", cost: 0.05 },
     { id: "openai/gpt-4o", cost: 0.04 },
   ];
 

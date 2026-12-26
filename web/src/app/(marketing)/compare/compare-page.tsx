@@ -26,6 +26,7 @@
  */
 
 import Link from "next/link";
+import { RelatedLinks } from "@/components/seo/related-links";
 import {
   Database,
   FileCheck2,
@@ -53,7 +54,14 @@ import { PageViewTracker } from "@/components/site/page-view-tracker";
 import { BreadcrumbListJsonLd } from "@/components/seo/breadcrumb-json-ld";
 import { FAQJsonLd } from "@/components/seo/json-ld";
 import { EvaluatorReportDisclaimer } from "@/components/legal/evaluator-report-disclaimer";
-import { COMPARE_CTA_HREF, type ComparePageProps, type CompareVariant } from "./compare-content";
+import { COMPARE_CTA_HREF, comparePath, type ComparePageProps, type CompareVariant } from "./compare-content";
+
+/** The three EN comparison pages, cross-linked so none is reachable from the sitemap only (G42-C). */
+const COMPARE_PAGES: ReadonlyArray<{ variant: CompareVariant; href: string; label: string }> = [
+  { variant: "all", href: comparePath("all"), label: "All three side by side" },
+  { variant: "chatgpt", href: comparePath("chatgpt"), label: "BlockID and ChatGPT" },
+  { variant: "valuers", href: comparePath("valuers"), label: "BlockID and a valuer" },
+];
 
 /** Which comparison column the alias route is about; `all` highlights none. */
 function highlighted(variant: CompareVariant): "chatgpt" | "valuer" | null {
@@ -197,6 +205,14 @@ export function ComparePage(props: ComparePageProps) {
         <Section id="faq" title={props.faqTitle} tone="sunken">
           <Faq className="max-w-3xl" items={faqs.map((f) => ({ question: f.q, answer: f.a }))} />
         </Section>
+
+        {lang === "en" ? (
+          <RelatedLinks
+            label="Compare in detail"
+            className="mx-auto max-w-6xl px-6 py-6"
+            links={COMPARE_PAGES.filter((p) => p.variant !== variant)}
+          />
+        ) : null}
 
         <CtaBand
           title={cta.trial}

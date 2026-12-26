@@ -284,7 +284,7 @@ const FOUNDER: Plan[] = [
     // Moved to the contact-sales row below the public 3-rung ladder.
     public: false,
     features: [
-      "Audit log + data residency in Australia",
+      "Audit log",
       "Dedicated CSM + SLA 99.9%",
       "Unlimited AI credits",
       "Custom deployment options by agreement",

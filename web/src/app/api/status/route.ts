@@ -177,7 +177,8 @@ type StatusResponse = {
   /**
    * S23-B — whether the G11/G12 + hero-test GA4 events arrived in the last
    * 7 days, as last checked by /api/cron/ga4-event-audit (weekly Mon 04:30
-   * UTC): `ok` | `missing:<event,event>` | `blocked` (Data API disabled /
+   * UTC): `ok` | `missing:<event,event>` (a customer did it, GA4 has not
+   * received it — a quiet week is `ok`, G42-C) | `blocked` (Data API disabled /
    * no access — operator steps in content/reports/ga4-event-audit.json) |
    * `unknown` (never run or stale > 8 days). Trusted callers only.
    */

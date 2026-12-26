@@ -27,11 +27,11 @@ const DATA_PRINCIPLE =
   "Your data belongs to your startup. We store it so every report builds on your own evidence and the AI reasons on your case. Founder-consented access tiers control who sees what.";
 
 describe("/legal/privacy — the one privacy policy (T0275)", () => {
-  it("renders version 2.7, published 26 December 2026 and effective 10 January 2027", async () => {
+  it("renders version 2.7, published 26 December 2026 and effective 17 January 2027", async () => {
     const html = await render("privacy");
     expect(html).toContain("This version 2.7 takes effect on");
     expect(html).toContain("Last updated: 26 December 2026");
-    expect(html).toContain("10 January 2027");
+    expect(html).toContain("17 January 2027");
     expect(html).not.toContain("This version 2.6 takes effect on");
     expect(html).not.toContain("This version 2.5 takes effect on");
     expect(html).not.toContain("This version 2.4 takes effect on");
@@ -117,8 +117,8 @@ describe("/legal/privacy — the one privacy policy (T0275)", () => {
     expect(html).toContain('id="cookies"');
     // The before / after table: the page is cached, so its text names the day and holds on both sides of it.
     expect(html).toContain('id="v2-7"');
-    expect(html).toMatch(/until 10 January\s+2027, version 2\.6 applies/);
-    expect(html).toMatch(/Before 10 January 2027<\/th>.*From 10 January 2027<\/th>/);
+    expect(html).toMatch(/until 17 January\s+2027, version 2\.6 applies/);
+    expect(html).toMatch(/Until the new practices start<\/th>.*Once they start \(17 January 2027 at the earliest\)<\/th>/);
     expect(html).toContain('href="/legal/privacy#v2-7"');
     expect(html).toContain("blockid_vid");
     expect(html).toContain("We set no analytics cookie");

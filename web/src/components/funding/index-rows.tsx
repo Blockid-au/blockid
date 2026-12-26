@@ -11,6 +11,7 @@
  * Server components; semantic tokens only.
  */
 
+import { filterLinkProps } from "@/lib/seo/route-index-policy";
 import Link from "next/link";
 import type { AuGrantRow, AuProgramRow } from "@/lib/funding/seed-map";
 import {
@@ -90,7 +91,7 @@ export function ProgramRow({ program: p, showCity = true, today }: ProgramRowPro
       <div className={ASIDE}>
         <DeadlineChip opens_at={p.applications_open} closes_at={p.applications_close} catalogue_status={p.status} today={today} />
         {p.status === "closed" ? null : (
-          <Link data-cta href={`/funding?program=${encodeURIComponent(p.id)}`}>
+          <Link data-cta {...filterLinkProps(`/funding?program=${encodeURIComponent(p.id)}`)}>
             Add to my plan
           </Link>
         )}
@@ -128,7 +129,7 @@ export function GrantRow({ grant: g, today }: GrantRowProps) {
           catalogue_status={g.status}
           today={today}
         />
-        <Link data-cta href={`/funding?grant=${encodeURIComponent(g.id)}`}>
+        <Link data-cta {...filterLinkProps(`/funding?grant=${encodeURIComponent(g.id)}`)}>
           Am I eligible?
         </Link>
       </div>

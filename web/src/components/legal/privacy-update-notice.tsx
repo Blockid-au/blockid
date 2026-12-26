@@ -19,13 +19,13 @@ export const NOTICE_ENDS_MS = Date.parse(PRIVACY_V2_7_EFFECTIVE_AT) + 30 * 24 * 
 export const NOTICE_COPY = {
   en: {
     title: `Privacy Policy changes on ${PRIVACY_V2_7_DATE_EN}`,
-    body: "From that day we keep a record of what you submit, link visits to your account, and can recognise your browser if you accept analytics cookies.",
+    body: "From that day at the earliest, we keep a record of what you submit, link visits to your account, and can recognise your browser if you accept that.",
     link: "See what changes",
     close: "Close privacy notice",
   },
   vi: {
     title: `Chính sách quyền riêng tư thay đổi từ ${PRIVACY_V2_7_DATE_VI}`,
-    body: "Từ ngày đó, chúng tôi lưu lại nội dung bạn gửi, gắn lượt truy cập với tài khoản của bạn và có thể nhận ra trình duyệt của bạn nếu bạn chấp nhận cookie phân tích.",
+    body: "Sớm nhất từ ngày đó, chúng tôi lưu lại nội dung bạn gửi, gắn lượt truy cập với tài khoản của bạn và có thể nhận ra trình duyệt của bạn nếu bạn đồng ý.",
     link: "Xem nội dung thay đổi",
     close: "Đóng thông báo quyền riêng tư",
   },

@@ -15,6 +15,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { normaliseEventId, normaliseUserId } from "./event-id";
+import { buildGa4Payloads } from "./ga4-mirror";
 
 const GA4_ENDPOINT = "https://www.google-analytics.com/mp/collect";
 const FLUSH_INTERVAL_MS = 5_000;
@@ -193,38 +194,15 @@ async function writeSupabase(batch: QueuedEvent[]): Promise<void> {
 // ── Sink 2: GA4 Measurement Protocol ───────────────────────────────────
 
 async function writeGa4(batch: QueuedEvent[]): Promise<void> {
-  const measurementId = process.env.GA4_MEASUREMENT_ID;
+  // The measurement id is public (it is in the page source), so the one the
+  // browser tag uses is a valid fallback; the API secret is the real switch.
+  const measurementId = process.env.GA4_MEASUREMENT_ID || process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
   const apiSecret = process.env.GA4_API_SECRET;
   if (!measurementId || !apiSecret) return; // GA4 disabled
 
-  // GA4 groups events under a single client_id, so group by session_id.
-  const grouped = new Map<string, QueuedEvent[]>();
-  for (const e of batch) {
-    if (e.source === WEB_SOURCE) continue; // first-party only, never GA4
-    // Only forward consented events to GA4; server-generated system events
-    // without a user still count as consented (server-source telemetry).
-    if (!e.consent_granted && e.source === "client") continue;
-    const key = e.session_id || e.user_id || `sys-${e.event_id}`;
-    if (!grouped.has(key)) grouped.set(key, []);
-    grouped.get(key)!.push(e);
-  }
-
+  const url = `${GA4_ENDPOINT}?measurement_id=${encodeURIComponent(measurementId)}&api_secret=${encodeURIComponent(apiSecret)}`;
   await Promise.allSettled(
-    Array.from(grouped.entries()).map(async ([clientId, events]) => {
-      const url = `${GA4_ENDPOINT}?measurement_id=${encodeURIComponent(measurementId)}&api_secret=${encodeURIComponent(apiSecret)}`;
-      const body = {
-        client_id: clientId,
-        user_id: events[0].user_id ?? undefined,
-        // MP hard-caps 25 events per payload; batches ≤20 always fit.
-        events: events.map((e) => ({
-          name: e.event_name,
-          params: {
-            ...e.params,
-            engagement_time_msec: 1,
-            session_id: e.session_id ?? undefined,
-          },
-        })),
-      };
+    buildGa4Payloads(batch.filter((e) => e.source !== WEB_SOURCE)).map(async (body) => {
       try {
         const res = await fetch(url, {
           method: "POST",

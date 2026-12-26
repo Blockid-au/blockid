@@ -15,6 +15,8 @@ export interface Ga4ServiceAccount {
 export interface Ga4Env {
   GA4_PROPERTY_ID?: string;
   GA_PROPERTY_ID?: string;
+  /** Measurement Protocol secret — read for presence only (is the server mirror on?). */
+  GA4_API_SECRET?: string;
   GOOGLE_DRIVE_SERVICE_ACCOUNT_EMAIL?: string;
   GOOGLE_DRIVE_PRIVATE_KEY?: string;
   GOOGLE_APPLICATION_CREDENTIALS_JSON?: string;

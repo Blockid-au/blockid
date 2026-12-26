@@ -185,13 +185,18 @@ GA4 or BigQuery (the Privacy Policy, clause 3, says so).
 | `page_engaged` | browser → `POST /api/visit` | one per **visible stretch**: SUM `seconds`, MAX `scroll_pct` (0 = never measured) |
 | `intake_attempt` | `withIntakeAttempt()` around each submit route; `home_hero` / `analyze` `started` and `file_too_large` come from the browser | no content, ever. `reason` is a code |
 
-- **Identity starts on 10 January 2027, 00:00 Sydney** (Privacy v2.7;
-  `PRIVACY_V2_7_EFFECTIVE_AT`), decided per request — no deploy on the day.
-  Before it every row is `identity = 'day'` with neither `user_id` nor
-  `visitor_id` (`signed_in` still says whether there was a session), there is
-  no `blockid_vid` cookie, and `customer_identities` / `intake_records` stay
-  empty. Kill switch: `G42_IDENTITY_CAPTURE=off` in `web/.env` + restart. It
-  can only stop capture; no value starts it early.
+- **Identity is OFF by default.** `identityCaptureOn()` needs both the date
+  (`PRIVACY_V2_7_EFFECTIVE_AT`, 17 January 2027, 00:00 Sydney) and
+  `G42_IDENTITY_CAPTURE=on` in `web/.env` + restart. Set `on` **only after the
+  notice e-mail was sent at least 14 days earlier**
+  (`docs/ops/privacy-v2-7-notice-email.md`). Unset or any other value is off,
+  which is also how to stop it. While off every row is `identity = 'day'` with
+  neither `user_id` nor `visitor_id` (`signed_in` still says whether there was a
+  session), there is no `blockid_vid` cookie, and `customer_identities` /
+  `intake_records` stay empty.
+- `blockid_vid` also needs `blockid_consent_v=2`: an Accept on the wording that
+  mentions recognition. Earlier accepters are asked about that alone, once, when
+  capture is on; their Google Analytics choice does not change.
 - `ts` is when the event was queued, not when its batch was written, so rows of
   one `session_id` sort into the path a visitor took.
 - `params.traffic`: `human` / `bot` / `internal`; reports count `human`.

@@ -9,7 +9,7 @@
 // capture point never paraphrases the approved wording. No training claim
 // either way. G42: "used only to …" stopped being true once submissions are
 // kept for support and product improvement (Privacy v2.7 clause 1–2). The
-// lines name the start date, so a page rendered before it stays true after it.
+// lines say "at the earliest", so a cached page stays true whenever capture starts.
 // Kept as a tiny TS table rather than catalogue keys so client
 // components do not pull the whole i18n JSON into their bundle; the
 // colocated test pins the VI twin against the catalogue.
@@ -35,8 +35,8 @@ export interface DataPurposeCopy {
 
 export const DATA_PURPOSE_COPY: Readonly<Record<DataPurposeLocale, DataPurposeCopy>> = {
   en: {
-    analysis: "We use what you submit to analyse this business and prepare your report. From 10 January 2027 we also keep a record of it to support you and improve BlockID. Your data belongs to your startup.",
-    account: "We use this to run your account and prepare your reports and, from 10 January 2027, to support you and improve BlockID. Your data belongs to your startup.",
+    analysis: "We use what you submit to analyse this business and prepare your report. From 17 January 2027 at the earliest we also keep a record of it to support you and improve BlockID. Your data belongs to your startup.",
+    account: "We use this to run your account and prepare your reports and, from 17 January 2027 at the earliest, to support you and improve BlockID. Your data belongs to your startup.",
     privacyLink: "Privacy policy",
     privacyHref: "/legal/privacy",
     save: {
@@ -47,8 +47,8 @@ export const DATA_PURPOSE_COPY: Readonly<Record<DataPurposeLocale, DataPurposeCo
     },
   },
   vi: {
-    analysis: "Chúng tôi dùng nội dung bạn gửi để phân tích doanh nghiệp này và chuẩn bị báo cáo. Từ 10/01/2027, chúng tôi cũng lưu lại nội dung đó để hỗ trợ bạn và cải thiện BlockID. Dữ liệu của bạn thuộc về startup của bạn.",
-    account: "Chúng tôi dùng thông tin này để vận hành tài khoản, chuẩn bị báo cáo và, từ 10/01/2027, để hỗ trợ bạn và cải thiện BlockID. Dữ liệu của bạn thuộc về startup của bạn.",
+    analysis: "Chúng tôi dùng nội dung bạn gửi để phân tích doanh nghiệp này và chuẩn bị báo cáo. Sớm nhất từ 17/01/2027, chúng tôi cũng lưu lại nội dung đó để hỗ trợ bạn và cải thiện BlockID. Dữ liệu của bạn thuộc về startup của bạn.",
+    account: "Chúng tôi dùng thông tin này để vận hành tài khoản, chuẩn bị báo cáo và, sớm nhất từ 17/01/2027, để hỗ trợ bạn và cải thiện BlockID. Dữ liệu của bạn thuộc về startup của bạn.",
     privacyLink: "Chính sách quyền riêng tư",
     // The policy is English; its Vietnamese twin of the AI-analysis clause
     // (2E) is the part written for Vietnamese readers.

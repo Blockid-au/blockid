@@ -13,6 +13,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  answerRecognition,
+  needsRecognitionAnswer,
   getConsent,
   hasResponded,
   grantConsent,
@@ -221,7 +223,8 @@ describe("grantConsent", () => {
 
   it("writes the first-party `blockid_consent=granted` cookie with SameSite=Lax + 1y max-age", () => {
     grantConsent();
-    expect(doc.cookieWrites).toHaveLength(1);
+    expect(doc.cookieWrites).toHaveLength(2);
+    expect(doc.cookieWrites[1]).toMatch(/^blockid_consent_v=2; /); // which wording was accepted
     const c = doc.cookieWrites[0];
     expect(c.startsWith(`${COOKIE_KEY}=granted`)).toBe(true);
     expect(c).toContain("path=/");
@@ -301,7 +304,8 @@ describe("denyConsent", () => {
 
   it("writes the first-party `blockid_consent=denied` cookie", () => {
     denyConsent();
-    expect(doc.cookieWrites).toHaveLength(2);
+    expect(doc.cookieWrites).toHaveLength(3);
+    expect(doc.cookieWrites[1]).toMatch(/^blockid_consent_v=; .*max-age=0/);
     expect(doc.cookieWrites[0].startsWith(`${COOKIE_KEY}=denied`)).toBe(true);
   });
 
@@ -405,5 +409,55 @@ describe("the returning-browser cookie follows the choice", () => {
       vi.unstubAllGlobals();
       ctx.restore();
     }
+  });
+});
+
+describe("someone who accepted before the banner mentioned recognition", () => {
+  const OLD = JSON.stringify({ granted: true, timestamp: "2026-10-01T00:00:00.000Z" });
+  let ctx: ReturnType<typeof install>;
+  let doc: FakeDocument;
+  const gtag = vi.fn();
+  const reply = vi.fn(async (..._a: unknown[]) => Response.json({ ask: true }));
+  const sendBeacon = vi.fn((..._a: unknown[]) => true);
+  beforeEach(() => {
+    doc = makeDocument();
+    ctx = install({ gtag }, doc);
+    ctx.win.localStorage.store[STORAGE_KEY] = OLD;
+    for (const f of [gtag, reply, sendBeacon]) f.mockClear();
+    vi.stubGlobal("fetch", reply);
+    vi.stubGlobal("navigator", { sendBeacon });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    ctx.restore();
+  });
+
+  it("is asked only when the server says so", async () => {
+    expect(await needsRecognitionAnswer()).toBe(true);
+    reply.mockResolvedValueOnce(Response.json({ ask: false }));
+    expect(await needsRecognitionAnswer()).toBe(false);
+    reply.mockRejectedValueOnce(new Error("offline"));
+    expect(await needsRecognitionAnswer()).toBe(false);
+  });
+
+  it.each([true, false])("answering %s is final and leaves the Google choice alone", async (yes) => {
+    answerRecognition(yes);
+    expect(getConsent()).toEqual({ ...JSON.parse(OLD), recognise: yes });
+    expect(gtag).not.toHaveBeenCalled();
+    expect(doc.cookieWrites.some((c) => c.startsWith("blockid_consent="))).toBe(false);
+    expect(doc.cookieWrites[0]).toMatch(yes ? /^blockid_consent_v=2;/ : /^blockid_consent_v=;/);
+    expect(sendBeacon).toHaveBeenCalledTimes(yes ? 1 : 0);
+    expect(await needsRecognitionAnswer()).toBe(false);
+    expect(reply).not.toHaveBeenCalled();
+  });
+
+  it("nobody else is asked: new accepters, refusers, people who never answered", async () => {
+    grantConsent();
+    expect(await needsRecognitionAnswer()).toBe(false);
+    denyConsent();
+    expect(await needsRecognitionAnswer()).toBe(false);
+    ctx.win.localStorage.store = {};
+    expect(await needsRecognitionAnswer()).toBe(false);
+    expect(reply).not.toHaveBeenCalled();
   });
 });

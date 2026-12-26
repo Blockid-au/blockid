@@ -8,6 +8,10 @@
 // 400 "is not a valid dimension" means it is not — no Admin API needed, so
 // the audit still works while analyticsadmin is disabled).
 //
+// G42-C: `missing` now means "occurred but did not reach GA4". Every unseen
+// event is checked against analytics_events first (ga4-event-occurrence.ts);
+// `findings` carries the verdict per event and `actions` what a person must do.
+//
 // Persisted to content/reports/ga4-event-audit.json; /api/status reduces it
 // to `ga4_events: ok | missing:<list> | blocked | unknown` via
 // readGa4EventAuditStatus(). Access failures never throw — they become
@@ -19,6 +23,15 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { GA4_AUDIT_EVENTS, HERO_VARIANT_DIMENSION, classifyGa4Error, type Ga4Blocked } from "./ga4-dimensions";
 import { GA4_SCOPE_READONLY, ga4PropertyId, ga4PropertyPath, ga4ServiceAccount, type Ga4Env } from "./ga4-credentials";
+import {
+  BROWSER_ONLY_EVENTS,
+  classifyEvents,
+  storedEventNames,
+  supabaseOccurrenceReader,
+  type Ga4EventFinding,
+  type OccurrenceReader,
+  type OccurrenceRow,
+} from "./ga4-event-occurrence";
 import { getRuntimeWebDir } from "@/lib/runtime-paths";
 
 export const GA4_EVENT_AUDIT_FILE = path.join("content", "reports", "ga4-event-audit.json");
@@ -36,7 +49,14 @@ export interface Ga4EventAuditReport {
   expected: string[];
   /** eventName → eventCount over the range (expected events only). */
   seen: Record<string, number>;
+  /** Occurred (first-party record) but did not reach GA4 — the only defect. `ga4_tag` = GA4 received nothing at all. */
   missing: string[];
+  /** One verdict per expected event. */
+  findings: Ga4EventFinding[];
+  /** GA4_API_SECRET present — without it no server-side event can reach GA4. */
+  mirror_configured: boolean;
+  /** Operator steps for what the code cannot fix itself. */
+  actions: string[];
   /** Total distinct event names GA4 returned (sanity: 0 means the tag is dead). */
   total_event_names: number;
   hero_variant: {
@@ -46,6 +66,8 @@ export interface Ga4EventAuditReport {
     arms: Record<string, number>;
   };
   blocked: Ga4Blocked | null;
+  /** analytics_events could not be read (the verdicts are then `unverified`). */
+  occurrence_error: string | null;
   error: string | null;
   dry: boolean;
   duration_ms: number;
@@ -83,6 +105,37 @@ export interface RunEventAuditOptions {
   now?: Date;
   expected?: readonly string[];
   dry?: boolean;
+  /** First-party occurrence source; default analytics_events, null = unavailable. */
+  occurrences?: OccurrenceReader | null;
+}
+
+interface OccurrenceData {
+  rows: OccurrenceRow[] | null;
+  pageViews?: Record<string, number>;
+  error: string | null;
+}
+
+/** Read what really happened. Never throws. */
+async function readOccurrences(expected: readonly string[], range: Ga4EventAuditReport["range"], injected: OccurrenceReader | null | undefined): Promise<OccurrenceData> {
+  // GA4 days follow the property's timezone, ours are UTC: keep to the hours
+  // that belong to the range in both UTC and Sydney, so an event on the edge
+  // is never reported as lost.
+  const from = `${range.start}T00:00:00.000Z`;
+  const to = `${range.end}T13:00:00.000Z`;
+  try {
+    const reader = injected === undefined ? await supabaseOccurrenceReader() : injected;
+    if (!reader) return { rows: null, error: "analytics_events not configured" };
+    const rows = await reader.events(storedEventNames(expected), from, to);
+    if ((await reader.humanPageViews(from, to)) === 0) return { rows, error: null };
+    const pageViews: Record<string, number> = {};
+    for (const event of expected) {
+      const patterns = BROWSER_ONLY_EVENTS[event];
+      if (patterns?.length) pageViews[event] = await reader.humanPageViews(from, to, patterns);
+    }
+    return { rows, pageViews, error: null };
+  } catch (e) {
+    return { rows: null, error: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 export async function runGa4EventAudit(opts: RunEventAuditOptions = {}): Promise<Ga4EventAuditReport> {
@@ -105,10 +158,14 @@ export async function runGa4EventAudit(opts: RunEventAuditOptions = {}): Promise
     range: { start: isoDay(start), end: isoDay(end), days },
     expected,
     seen: {},
-    missing: [...expected],
+    missing: [],
+    findings: [],
+    mirror_configured: Boolean(env.GA4_API_SECRET),
+    actions: [],
     total_event_names: 0,
     hero_variant: { parameter: HERO_VARIANT_DIMENSION.parameterName, registered: null, arms: {} },
     blocked: null,
+    occurrence_error: null,
     error: null,
     dry: opts.dry ?? false,
     duration_ms: 0,
@@ -152,7 +209,6 @@ export async function runGa4EventAudit(opts: RunEventAuditOptions = {}): Promise
       if (name && expected.includes(name)) seen[name] = (seen[name] ?? 0) + (Number.isFinite(count) ? count : 0);
     }
     report.seen = seen;
-    report.missing = expected.filter((e) => !(seen[e] > 0));
   } catch (e) {
     const blocked = classifyGa4Error(e, stepOpts);
     if (blocked) return finish({ ...report, status: "blocked", blocked });
@@ -160,12 +216,14 @@ export async function runGa4EventAudit(opts: RunEventAuditOptions = {}): Promise
   }
 
   // 2) How many distinct event names at all (0 = tag not firing).
+  let tagDead = false;
   try {
     const res = await client.properties.runReport({
       property,
       requestBody: { dateRanges, dimensions: [{ name: "eventName" }], metrics: [{ name: "eventCount" }], limit: "500" },
     });
     report.total_event_names = (res.data.rows ?? []).length;
+    tagDead = report.total_event_names === 0 && Object.keys(report.seen).length === 0;
   } catch {
     /* informational only */
   }
@@ -195,7 +253,22 @@ export async function runGa4EventAudit(opts: RunEventAuditOptions = {}): Promise
     else report.hero_variant.registered = null;
   }
 
-  const status: Ga4EventAuditState = report.missing.length === 0 ? "ok" : "missing";
+  // 4) What GA4 did not see: did it happen at all?
+  const occurrences = await readOccurrences(expected, report.range, opts.occurrences);
+  report.occurrence_error = occurrences.error;
+  report.findings = classifyEvents({ expected, seen: report.seen, rows: occurrences.rows, pageViews: occurrences.pageViews });
+  report.missing = report.findings.filter((f) => f.verdict === "not_delivered").map((f) => f.event);
+  if (tagDead) report.missing.push("ga4_tag");
+
+  if (!report.mirror_configured) {
+    report.actions.push("GA4_API_SECRET is not set: no server-side event can reach GA4. Create one in GA4 → Admin → Data streams → Measurement Protocol API secrets and add it to web/.env.");
+  }
+  if (report.hero_variant.registered === false) {
+    report.actions.push("Custom dimensions are not registered: node scripts/ga4-register-dimensions.mjs --apply");
+  }
+
+  const unverified = report.findings.some((f) => f.verdict === "unverified");
+  const status: Ga4EventAuditState = report.missing.length > 0 ? "missing" : unverified ? "unknown" : "ok";
   return finish({ ...report, ok: status === "ok", status });
 }
 

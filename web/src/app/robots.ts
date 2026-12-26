@@ -1,4 +1,4 @@
-import { PUBLIC_DEMO_ROBOTS_ALLOW } from "@/lib/seo/route-index-policy";
+import { FILTER_CRAWL_DISALLOW, PUBLIC_DEMO_ROBOTS_ALLOW } from "@/lib/seo/route-index-policy";
 /**
  * robots.txt — indexer directives for BlockID.au.
  *
@@ -58,6 +58,8 @@ export default function robots(): MetadataRoute.Robots {
           // G14 S35 — program intake links are unlisted (the URL is the
           // credential); the page is also noindex.
           "/apply/",
+          // G42-C — crawl traps: filter combinations of the public directories.
+          ...FILTER_CRAWL_DISALLOW,
         ],
       },
     ],

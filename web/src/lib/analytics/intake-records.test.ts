@@ -63,16 +63,20 @@ describe("intakeRecordRow", () => {
   });
 });
 
-it("writeIntakeRecord stores nothing before Privacy v2.7 takes effect", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-09T12:59:59Z") });
+it("writeIntakeRecord stores nothing until the date is reached and capture is switched on", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-16T12:59:59Z") });
   try {
     const input = { ...base, row: row("rejected"), content: { description: "robots" } };
     await writeIntakeRecord(input);
     expect(insert).not.toHaveBeenCalled();
-    vi.setSystemTime(new Date("2027-01-09T13:00:00Z"));
+    vi.setSystemTime(new Date("2027-01-16T13:00:00Z"));
+    await writeIntakeRecord(input);
+    expect(insert).not.toHaveBeenCalled(); // the date alone is not enough
+    vi.stubEnv("G42_IDENTITY_CAPTURE", "on");
     await writeIntakeRecord(input);
     expect(insert).toHaveBeenCalledTimes(1);
   } finally {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
   }
 });

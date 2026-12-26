@@ -12,6 +12,7 @@
  * thin. `FAQPage` JSON-LD is emitted only when ≥ 2 Q&As render.
  */
 
+import { filterLinkProps } from "@/lib/seo/route-index-policy";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RewriteAwareLink } from "@/components/site/rewrite-aware-link";
@@ -113,7 +114,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<Pa
               </span>
             ) : (
               <Link
-                href={planHref}
+                {...filterLinkProps(planHref)}
                 className="inline-flex h-10 items-center gap-2 rounded-full bg-action px-5 text-on-action hover:bg-action-hover"
               >
                 {`Add to my plan for ${view.funding}`}

@@ -479,7 +479,7 @@ export function ScorePDF({ data }: { data: ScorePdfData }) {
           <Text>{data.shareUrl}</Text>
           <Text>
             Generated {new Date(data.createdAt).toISOString().slice(0, 10)} ·
-            Score v{data.scoreVersion ?? "1.0.0"} · AU data residency
+            Score v{data.scoreVersion ?? "1.0.0"}
           </Text>
         </View>
       </Page>
