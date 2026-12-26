@@ -1537,6 +1537,17 @@ describe("POST /api/stripe/webhook — G42 paid but not recorded → Stripe retr
     expect(insertCalls.filter((c) => c.table === "revenue_events")).toHaveLength(0);
   });
 
+  it.each([
+    ["credit pack", { type: "credit_purchase", blockid_user_id: "user-1", blockid_credits: "25" }],
+    ["plan", { blockid_user_id: "user-1", blockid_plan: "founding50" }],
+  ])("a re-run after the first process died never grants %s credits twice", async (_name, metadata) => {
+    purchasePreflight.mockResolvedValue({ kind: "legacy", proof: {} });
+    selectResponses.set("credit_transactions:select", { data: [{ id: "tx-1" }], error: null });
+    verifyWebhookSignature.mockReturnValue(buildCheckoutEvent({ id: "evt_rerun", metadata: metadata as Record<string, string> }));
+    expect((await invoke()).status).toBe(200);
+    expect(grantCreditsMock).not.toHaveBeenCalled();
+  });
+
   it("an event still in progress elsewhere answers 503 and runs nothing", async () => {
     claimWebhookEvent.mockResolvedValue({ duplicate: false, inProgress: true });
     verifyWebhookSignature.mockReturnValue(guest("evt_busy"));

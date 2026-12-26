@@ -240,6 +240,16 @@ export async function POST(request: Request) {
   // -------------------------------------------------------------------------
 
   /**
+   * G42: grantCredits has no idempotency key, and an event can now run again
+   * after its first process died. The ledger row says whether it got this far.
+   */
+  async function creditsAlreadyGranted(userId: string, key: "session_id" | "stripe_event_id", value: string): Promise<boolean> {
+    const { data, error } = await supabase.from("credit_transactions").select("id").eq("user_id", userId).eq(`metadata->>${key}`, value).limit(1);
+    if (error) throw new RetryableWebhookError(`credit ledger look-up failed: ${error.message}`);
+    return Array.isArray(data) && data.length > 0;
+  }
+
+  /**
    * G42: a guest payment refunded by hand in Stripe. Close an order that has
    * no report yet, so the sweeps neither re-run nor refund it again. A
    * delivered order keeps its status: the report stays readable. Best-effort.
@@ -414,7 +424,7 @@ export async function POST(request: Request) {
     if (session.metadata?.type === "credit_purchase") {
       const creditUserId = session.metadata.blockid_user_id;
       const creditAmount = parseInt(session.metadata.blockid_credits ?? "0", 10);
-      if (creditUserId && creditAmount > 0) {
+      if (creditUserId && creditAmount > 0 && !(await creditsAlreadyGranted(creditUserId, "session_id", session.id))) {
         const grantResult = await grantCredits(
           creditUserId,
           creditAmount,
@@ -653,7 +663,7 @@ export async function POST(request: Request) {
 
     // Grant credits (legacy PLAN_CREDITS map — v2 will migrate to plans.usage_limits).
     const planCredits = PLAN_CREDITS[planId];
-    if (planCredits && userId) {
+    if (planCredits && userId && !(await creditsAlreadyGranted(userId, "stripe_event_id", e.id))) {
       const grantResult = await grantCredits(
         userId,
         planCredits.amount,
