@@ -9,6 +9,7 @@
  * map — no data fetching, no client-side state.
  */
 
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -59,6 +60,7 @@ export async function generateMetadata({
     description,
     alternates: { canonical },
     openGraph: {
+      images: [OG_IMAGE],
       title,
       description,
       url: canonical,

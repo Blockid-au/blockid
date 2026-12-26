@@ -1,3 +1,4 @@
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NavV2 } from "@/components/landing/nav-v2";
@@ -30,6 +31,7 @@ export const metadata: Metadata = {
     "australian startup resources",
   ],
   openGraph: {
+    images: [OG_IMAGE],
     title: TITLE,
     description: DESCRIPTION,
     type: "website",

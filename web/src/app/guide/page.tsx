@@ -8,6 +8,7 @@
  * 12 chapters so the entry point is real and crawlable.
  */
 
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NavV2 } from "@/components/landing/nav-v2";
@@ -29,6 +30,7 @@ export const metadata: Metadata = {
     "blockid guide",
   ],
   openGraph: {
+    images: [OG_IMAGE],
     title: "The 12-Chapter Startup Journey — BlockID Guide",
     description:
       "A step-by-step playbook for Australian founders — from Day-0 vision through fundraise to exit.",

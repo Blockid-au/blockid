@@ -5,6 +5,7 @@
  * /funding intake (T0242). Server component.
  */
 
+import { filterLinkProps } from "@/lib/seo/route-index-policy";
 import Link from "next/link";
 import { ArrowRight, ExternalLink } from "lucide-react";
 import type { AuProgramRow } from "@/lib/funding/seed-map";
@@ -89,7 +90,7 @@ export function ProgramCard({ program: p, showCity = true }: ProgramCardProps) {
         {p.status === "closed" ? (
           <span className="text-xs font-medium text-bear">Closed — do not apply</span>
         ) : (
-          <Link href={planHref} className="inline-flex items-center gap-1 text-action hover:text-action-hover">
+          <Link {...filterLinkProps(planHref)} className="inline-flex items-center gap-1 text-action hover:text-action-hover">
             Add to my plan
             <ArrowRight aria-hidden="true" className="h-4 w-4" />
           </Link>

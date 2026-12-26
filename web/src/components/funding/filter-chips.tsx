@@ -5,10 +5,15 @@
  * is no client state. Server component. Chips whose URL the proxy serves
  * from another route (`/funding/grants?state=…`) are plain `<a>` full
  * page loads — see RewriteAwareLink (G36 tick 3).
+ *
+ * G42-C: a chip whose URL robots.txt disallows (every combination except the
+ * bare page and the state-only grants landing pages) is `rel="nofollow"` and
+ * never prefetched — the combinations were the site's biggest crawl trap.
  */
 
 import { RewriteAwareLink } from "@/components/site/rewrite-aware-link";
 import { filterHref } from "@/lib/funding/directory";
+import { filterLinkProps } from "@/lib/seo/route-index-policy";
 
 export interface FilterChipGroup {
   /** The searchParams key this group patches. */
@@ -33,7 +38,7 @@ export function FilterChips({ base, current, groups }: FilterChipsProps) {
           <div key={g.param} className="flex flex-wrap items-center gap-2">
             <span className="w-16 shrink-0 text-xs font-semibold uppercase tracking-wide text-secondary">{g.label}</span>
             <RewriteAwareLink
-              href={filterHref(base, current, { [g.param]: null })}
+              {...filterLinkProps(filterHref(base, current, { [g.param]: null }))}
               aria-current={active ? undefined : "true"}
               className={chipClass(!active)}
             >
@@ -44,7 +49,7 @@ export function FilterChips({ base, current, groups }: FilterChipsProps) {
               return (
                 <RewriteAwareLink
                   key={o.value}
-                  href={filterHref(base, current, { [g.param]: isActive ? null : o.value })}
+                  {...filterLinkProps(filterHref(base, current, { [g.param]: isActive ? null : o.value }))}
                   aria-current={isActive ? "true" : undefined}
                   className={chipClass(isActive)}
                 >

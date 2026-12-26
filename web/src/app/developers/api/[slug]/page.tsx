@@ -1,3 +1,4 @@
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -37,6 +38,7 @@ export async function generateMetadata({
     robots: { index: true, follow: true },
     alternates: { canonical: url },
     openGraph: {
+      images: [OG_IMAGE],
       title,
       description: ep.summary,
       type: "article",

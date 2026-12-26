@@ -12,7 +12,7 @@
 
 import type { Metadata } from "next";
 import { LEGAL_ENTITY, LEGAL_ENTITY_ABN_LABEL } from "@/lib/site/legal-entity";
-import { brandedOrAbsolute } from "@/lib/seo/page-meta";
+import { OG_IMAGE, brandedOrAbsolute } from "@/lib/seo/page-meta";
 import Script from "next/script";
 import Link from "next/link";
 import { MarketingShell } from "@/components/marketing/marketing-shell";
@@ -123,6 +123,7 @@ export function buildProfileMetadata({
       },
     },
     openGraph: {
+      images: [OG_IMAGE],
       title,
       description,
       url: canonical,

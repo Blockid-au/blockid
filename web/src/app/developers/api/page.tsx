@@ -1,3 +1,4 @@
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Building2, Code2, Gauge, Terminal } from "lucide-react";
@@ -25,6 +26,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
   alternates: { canonical: CANONICAL },
   openGraph: {
+    images: [OG_IMAGE],
     title: TITLE,
     description: DESCRIPTION,
     type: "website",

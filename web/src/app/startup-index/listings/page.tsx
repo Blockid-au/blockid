@@ -17,6 +17,7 @@ import { formatDelta } from "@/lib/startup-index-movers";
 import { benchmarkBand } from "@/lib/benchmarks/publication-rules";
 import { getMessagesSync, t } from "@/lib/i18n/t";
 import { pageMetadata } from "@/lib/seo/page-meta";
+import { filterLinkProps } from "@/lib/seo/route-index-policy";
 import { FOCUS_RING } from "@/components/marketing/template/primitives";
 
 export const metadata: Metadata = pageMetadata({
@@ -34,6 +35,12 @@ const CHIP_OFF = "bg-surface text-secondary border-line-subtle hover:border-line
 
 const SECTOR_OPTS = ["all", "saas", "fintech", "ai", "healthtech", "marketplace", "deeptech", "ecommerce"];
 const STAGE_OPTS = ["all", "0", "1", "2", "3", "4", "5", "6", "7"];
+
+const LISTING_SORTS: readonly ListingSort[] = ["svi", "delta", "valuation", "stage", "recent"];
+const DEFAULT_SORT: ListingSort = "svi";
+const DEFAULT_ORDER = "desc" as const;
+/** Default values are left out of the URL, so the default view is one URL — the canonical one (G42-C). */
+const LISTING_DEFAULTS: Record<string, string | number> = { sort: DEFAULT_SORT, order: DEFAULT_ORDER, page: 1 };
 
 function MiniSparkline({ data }: { data: number[] }) {
   if (data.length < 2) return <span className="text-muted text-xs">—</span>;
@@ -95,9 +102,9 @@ export default async function ListingsPage({ searchParams }: PageProps) {
     publicOnly: sp.public_only === "true",
     revenueOnly: sp.revenue_only === "true",
   };
-  const sort = (sp.sort ?? "svi") as ListingSort;
-  const order = (sp.order ?? "desc") as "asc" | "desc";
-  const page = Math.max(1, Number(sp.page ?? 1));
+  const sort = LISTING_SORTS.find((s) => s === sp.sort) ?? DEFAULT_SORT;
+  const order = sp.order === "asc" ? "asc" : DEFAULT_ORDER;
+  const page = Math.max(1, Math.trunc(Number(sp.page ?? 1)) || 1);
 
   // Fail-soft: if the aggregator throws (e.g. Supabase env missing at build
   // or transient DB error) we render an empty-listings state instead of a
@@ -129,14 +136,15 @@ export default async function ListingsPage({ searchParams }: PageProps) {
     if (filter.stage !== "all") next.set("stage", String(filter.stage));
     if (filter.publicOnly) next.set("public_only", "true");
     if (filter.revenueOnly) next.set("revenue_only", "true");
-    next.set("sort", sort);
-    next.set("order", order);
-    next.set("page", String(page));
+    if (sort !== DEFAULT_SORT) next.set("sort", sort);
+    if (order !== DEFAULT_ORDER) next.set("order", order);
+    if (page > 1) next.set("page", String(page));
     for (const [k, v] of Object.entries(updates)) {
-      if (v == null || v === "" || v === "all") next.delete(k);
+      if (v == null || v === "" || v === "all" || v === LISTING_DEFAULTS[k]) next.delete(k);
       else next.set(k, String(v));
     }
-    return `/startup-index/listings?${next.toString()}`;
+    const qs = next.toString();
+    return qs ? `/startup-index/listings?${qs}` : "/startup-index/listings";
   }
 
   function sortHeader({ field, label, align = "left" }: { field: ListingSort; label: string; align?: "left" | "right" }) {
@@ -144,7 +152,7 @@ export default async function ListingsPage({ searchParams }: PageProps) {
     const nextOrder = active && order === "desc" ? "asc" : "desc";
     return (
       <th aria-sort={active ? (order === "desc" ? "descending" : "ascending") : undefined} className={`px-2 text-xs uppercase tracking-wider font-semibold ${align === "right" ? "text-right" : "text-left"}`}>
-        <Link href={urlWith({ sort: field, order: nextOrder, page: 1 })} className={`inline-flex min-h-11 items-center rounded-md hover:text-action ${active ? "text-primary" : "text-muted"} ${FOCUS_RING}`}>
+        <Link {...filterLinkProps(urlWith({ sort: field, order: nextOrder, page: 1 }))} className={`inline-flex min-h-11 items-center rounded-md hover:text-action ${active ? "text-primary" : "text-muted"} ${FOCUS_RING}`}>
           {label}{active ? (order === "desc" ? " ↓" : " ↑") : ""}
         </Link>
       </th>
@@ -194,7 +202,7 @@ export default async function ListingsPage({ searchParams }: PageProps) {
             {SECTOR_OPTS.map((s) => (
               <Link
                 key={s}
-                href={urlWith({ sector: s, page: 1 })}
+                {...filterLinkProps(urlWith({ sector: s, page: 1 }))}
                 className={`${CHIP} ${filter.sector === s ? CHIP_ON : CHIP_OFF}`}
               >
                 {s === "all" ? "All" : s}
@@ -207,7 +215,7 @@ export default async function ListingsPage({ searchParams }: PageProps) {
             {STAGE_OPTS.map((s) => (
               <Link
                 key={s}
-                href={urlWith({ stage: s, page: 1 })}
+                {...filterLinkProps(urlWith({ stage: s, page: 1 }))}
                 className={`${CHIP} ${String(filter.stage) === s ? CHIP_ON : CHIP_OFF}`}
               >
                 {s === "all" ? "All" : `S${s}`}
@@ -217,13 +225,13 @@ export default async function ListingsPage({ searchParams }: PageProps) {
 
           <div className="flex gap-1.5 ml-2">
             <Link
-              href={urlWith({ public_only: filter.publicOnly ? undefined : "true", page: 1 })}
+              {...filterLinkProps(urlWith({ public_only: filter.publicOnly ? undefined : "true", page: 1 }))}
               className={`${CHIP} ${filter.publicOnly ? CHIP_ON : CHIP_OFF}`}
             >
               Public only
             </Link>
             <Link
-              href={urlWith({ revenue_only: filter.revenueOnly ? undefined : "true", page: 1 })}
+              {...filterLinkProps(urlWith({ revenue_only: filter.revenueOnly ? undefined : "true", page: 1 }))}
               className={`${CHIP} ${filter.revenueOnly ? CHIP_ON : CHIP_OFF}`}
             >
               Revenue only
@@ -290,8 +298,8 @@ export default async function ListingsPage({ searchParams }: PageProps) {
           <div className="mt-4 flex items-center justify-between text-xs text-secondary">
             <span>Page {data.page} of {data.totalPages} · {data.total} total</span>
             <div className="flex gap-2">
-              {data.page > 1 && <Link href={urlWith({ page: data.page - 1 })} className={`inline-flex min-h-11 items-center rounded-md text-action underline-offset-2 hover:underline ${FOCUS_RING}`}>← Prev</Link>}
-              {data.page < data.totalPages && <Link href={urlWith({ page: data.page + 1 })} className={`inline-flex min-h-11 items-center rounded-md text-action underline-offset-2 hover:underline ${FOCUS_RING}`}>Next →</Link>}
+              {data.page > 1 && <Link {...filterLinkProps(urlWith({ page: data.page - 1 }))} className={`inline-flex min-h-11 items-center rounded-md text-action underline-offset-2 hover:underline ${FOCUS_RING}`}>← Prev</Link>}
+              {data.page < data.totalPages && <Link {...filterLinkProps(urlWith({ page: data.page + 1 }))} className={`inline-flex min-h-11 items-center rounded-md text-action underline-offset-2 hover:underline ${FOCUS_RING}`}>Next →</Link>}
             </div>
           </div>
         )}

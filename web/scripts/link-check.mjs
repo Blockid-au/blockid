@@ -426,7 +426,7 @@ export async function crawl(args, deps = {}) {
           const isSeed = ref.from === "(seed)" || ref.from === "(sitemap)";
           const hasQuery = Boolean(new URL(siteHref).search);
           const queryOk = shouldParseQueryPage({ url: siteHref, from: ref.from, isSeed, variantsSeen: queryVariants.get(pathname) ?? 0 });
-          const crawlable = !isAssetPath(pathname) && queryOk && robotsAllows(pathname, robots) && pagesCrawled < args.max;
+          const crawlable = !isAssetPath(pathname) && queryOk && robotsAllows(`${pathname}${new URL(siteHref).search}`, robots) && pagesCrawled < args.max;
           if (crawlable) {
             pagesCrawled += 1;
             rec.crawled = true;

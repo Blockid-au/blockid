@@ -17,7 +17,7 @@
 // thin faceted pages the profiles themselves are gated against.
 
 import type { Metadata } from "next";
-import { fitDescription, fitTitle } from "@/lib/seo/page-meta";
+import { OG_IMAGE, fitDescription, fitTitle } from "@/lib/seo/page-meta";
 import Link from "next/link";
 
 import { MarketingShell } from "@/components/marketing/marketing-shell";
@@ -73,6 +73,7 @@ export async function generateMetadata({
       : { index: true, follow: true },
     alternates: { canonical: CANONICAL },
     openGraph: {
+      images: [OG_IMAGE],
       title,
       description,
       url: CANONICAL,

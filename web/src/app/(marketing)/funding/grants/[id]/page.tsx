@@ -14,6 +14,7 @@
  * demand (dynamicParams default) and 404 when the row is missing.
  */
 
+import { filterLinkProps } from "@/lib/seo/route-index-policy";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RewriteAwareLink } from "@/components/site/rewrite-aware-link";
@@ -104,7 +105,7 @@ export default async function GrantDetailPage({ params }: { params: Promise<Para
           {g.summary ? <p className="mt-5 max-w-2xl text-lg leading-relaxed text-secondary">{g.summary}</p> : null}
           <div className="mt-6 flex flex-wrap items-center gap-3 text-sm font-semibold">
             <Link
-              href={eligibleHref}
+              {...filterLinkProps(eligibleHref)}
               className="inline-flex h-10 items-center gap-2 rounded-full bg-action px-5 text-on-action hover:bg-action-hover"
             >
               {`Check my eligibility for ${view.funding}`}

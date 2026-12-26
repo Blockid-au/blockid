@@ -12,6 +12,7 @@
  * Server component. No client state, no data fetch.
  */
 
+import { OG_IMAGE } from "@/lib/seo/page-meta";
 import type { Metadata } from "next";
 import { getMessages, t } from "@/lib/i18n/t";
 import { SolutionsPageShell } from "../../../(marketing)/solutions/solutions-shared";
@@ -38,6 +39,7 @@ export async function generateMetadata(): Promise<Metadata> {
       },
     },
     openGraph: {
+      images: [OG_IMAGE],
       title,
       description,
       url: CANONICAL_VI,
