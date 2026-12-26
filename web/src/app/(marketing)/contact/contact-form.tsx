@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
+import { useEarlyInput } from "@/lib/use-early-input";
+import { useHydrated } from "@/lib/use-hydrated";
 import { CheckCircle2, Send } from "lucide-react";
 import {
   FOLLOW_UP_CONSENT_LABEL,
@@ -68,8 +70,12 @@ export function ContactForm() {
   const [sentInterest, setSentInterest] = React.useState<FollowUpInterest>("other");
   // G37 F2-1 — the box was ticked: the confirmation e-mail carries the opt-in button.
   const [sentConsent, setSentConsent] = React.useState(false);
-  const emailRef = React.useRef<HTMLInputElement>(null);
-  const messageRef = React.useRef<HTMLTextAreaElement>(null);
+  const hydrated = useHydrated();
+  const interestRef = useEarlyInput<HTMLSelectElement>(interest, (v) => setInterest(v as FollowUpInterest));
+  const nameRef = useEarlyInput<HTMLInputElement>(name, setName);
+  const emailRef = useEarlyInput<HTMLInputElement>(email, setEmail);
+  const messageRef = useEarlyInput<HTMLTextAreaElement>(message, setMessage);
+  const consentRef = useEarlyInput<HTMLInputElement, boolean>(consent, setConsent);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -175,6 +181,7 @@ export function ContactForm() {
         </label>
         <select
           id="contact-interest"
+          ref={interestRef}
           name="interest"
           value={interest}
           onChange={(e) => setInterest(e.target.value as FollowUpInterest)}
@@ -196,6 +203,7 @@ export function ContactForm() {
         </label>
         <input
           id="contact-name"
+          ref={nameRef}
           type="text"
           name="name"
           autoComplete="name"
@@ -264,6 +272,7 @@ export function ContactForm() {
       <div className="flex items-start gap-2.5">
         <input
           id="contact-consent"
+          ref={consentRef}
           name="consent"
           type="checkbox"
           checked={consent}
@@ -283,7 +292,7 @@ export function ContactForm() {
       )}
       <button
         type="submit"
-        disabled={status === "submitting"}
+        disabled={!hydrated || status === "submitting"}
         className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-action px-5 text-sm font-semibold text-on-action hover:bg-action-hover transition-colors duration-(--dur-base) cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
       >
         {status === "submitting" ? (

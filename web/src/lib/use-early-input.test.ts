@@ -26,6 +26,7 @@ describe("the conversion forms use it, and cannot be sent before React is ready"
     ["components/analyze/smart-intake.tsx"],
     ["app/auth/login/login-form.tsx"],
     ["app/(marketing)/one-click-report/one-click-form.tsx"],
+    ["app/(marketing)/contact/contact-form.tsx"],
   ])("%s", (file) => {
     const src = read(file);
     expect(src).toContain("useEarlyInput");
