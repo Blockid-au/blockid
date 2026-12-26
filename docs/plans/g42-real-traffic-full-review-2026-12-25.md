@@ -72,6 +72,6 @@ Mục tiêu: biết ai vào, ai quay lại, đã làm gì, đã nhập gì.
 ### Quyết định founder 26/12/2026
 
 - **Không gửi gì cho khách:** e-mail báo Privacy v2.7 KHÔNG gửi. Vì vậy `G42_IDENTITY_CAPTURE` giữ tắt, 0490 không áp dụng; mốc 17/01/2027 không còn hiệu lực cho tới khi có quyết định mới.
-- **Làm đề xuất 1 và 2:** nút đầu trang "Analyse a business" → `/analyze` (CTA id `nav_analyse`; "Start a cohort" chỉ còn ở trang programs); dòng "You see the price before you pay." cạnh ô nhập (EN + VI); `arm` GA4 = `g42-price-note-v1`.
+- **Làm đề xuất 1 và 2 (LIVE `4a89c68b6`, qa:live xem live-qa-latest.json):** nút đầu trang "Analyse a business" → `/analyze` (CTA id `nav_analyse`; "Start a cohort" chỉ còn ở trang programs); dòng "You see the price before you pay." cạnh ô nhập (EN + VI); `arm` GA4 = `g42-price-note-v1`.
 - **GA4:** Admin API đã bật, đọc được. Tạo dimension bị `permission_denied`: service account chỉ có Viewer; cần Editor trên property 538350801 (chỉ admin GA4 làm được).
 - **Không mua thử A$9.99.**
