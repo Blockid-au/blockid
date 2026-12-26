@@ -2324,6 +2324,7 @@ Founder có thể duyệt toàn bộ hoặc sửa từng D-ID. Khi duyệt, ghi 
 ## 17. Change log
 
 - **26/12/2026 — G42:** số liệu truy cập thật, rà soát thanh toán/SEO/GA4, Privacy v2.7 báo trước. Chi tiết §12.20.
+- **26/12/2026 — G42 đợt 3–4 LIVE `1b877397c`** (qa:live 309/0/15): banner cookie desktop gọn, form giữ dữ liệu gõ sớm, trừ hoàn tiền một phần, một trang báo cáo mẫu `/tbr/demo`. Còn mở: quyền cố vấn (mentor) chưa hoạt động, 0 dòng dữ liệu.
 - **24/12/2026 — G40:** khôi phục token Claude + gia hạn sớm, gỡ Telegram, Hy4-flash thay V3.2/GLM ở vị trí đầu, sửa trạng thái agent trong email CEO. Chi tiết §12.19.
 - **13/12/2026 — G39 LIVE `9b45b7eb3`**:
   - DeepInfra web research thay Brave; `/admin/submissions` + email tuần (cron CN 21:27 UTC); cảnh báo trần chi khi còn 20 %; Privacy v2.6 (0486).

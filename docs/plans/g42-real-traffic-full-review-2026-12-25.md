@@ -65,6 +65,6 @@ Mục tiêu: biết ai vào, ai quay lại, đã làm gì, đã nhập gì.
 ### Đợt 3 và 4 (26/12/2026)
 
 - **Đợt 3 LIVE `d70abb605`** 03:18 UTC, 10/10 gate; qa:live 308/1/15 (cùng lỗi `/funding` ở trên).
-- **Đợt 4:** banner cookie desktop 190 → 114 px và `scroll-padding-bottom` khi banner mở; test `/funding` bấm như người thật; `/sample-business-report` 308 → `/tbr/demo` (hai trang mẫu của cùng một báo cáo); hoàn tiền một phần được trừ khỏi doanh thu ở `/admin/traffic` và `/admin/customers` (hiện chưa có dòng hoàn tiền nào).
+- **Đợt 4 LIVE `1b877397c`** 04:01 UTC, 10/10 gate, qa:live 309/0/15: banner cookie desktop 190 → 114 px và `scroll-padding-bottom` khi banner mở; test `/funding` bấm như người thật; `/sample-business-report` 308 → `/tbr/demo` (hai trang mẫu của cùng một báo cáo); hoàn tiền một phần được trừ khỏi doanh thu ở `/admin/traffic` và `/admin/customers` (hiện chưa có dòng hoàn tiền nào).
 - **`/tbr/demo` giữ nguyên độ dài:** đó là báo cáo thật mà khách nhận.
 - **Còn mở, cần thiết kế riêng: quyền cố vấn (mentor).** UI gọi `/api/mentor/grants*` (không tồn tại); route và loader đọc các cột không có trong `mentor_access_grants` (`status`, `mentor_user_id`, `subject_user_id`, `requested_tier`). Bảng có 0 dòng nên chưa ai bị ảnh hưởng; không mời reseller dùng tính năng này trước khi sửa.
