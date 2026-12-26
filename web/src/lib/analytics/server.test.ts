@@ -284,6 +284,7 @@ describe("writeSupabase — sink 1", () => {
         "params",
         "session_id",
         "source",
+        "ts",
         "user_id",
       ].sort(),
     );

@@ -266,7 +266,10 @@ describe("G42: visits, submissions and browser ids", () => {
   it("0489 creates the two approved tables and nothing else; the rest waits in 0491", () => {
     const tables = readFileSync(path.resolve(path.dirname(MIGRATION), "0489_g42_customer_identities_intake_records.sql"), "utf8").replace(/^--.*$/gm, "");
     expect(tables.match(/CREATE TABLE IF NOT EXISTS public\.\w+/g)).toHaveLength(2);
-    expect(tables).not.toMatch(/FUNCTION|analytics_events|app_users|guest_analyses|leads/);
+    expect(tables).not.toMatch(/FUNCTION|TRIGGER/);
+    expect(new Set(tables.match(/public\.\w+/g))).toEqual(
+      new Set(["public.customer_identities", "public.intake_records"]),
+    );
     expect(sql.replace(/^--.*$/gm, "")).not.toMatch(/CREATE TABLE/);
     expect(sql).toMatch(/0491 requires pending-authority\/0489/);
   });
