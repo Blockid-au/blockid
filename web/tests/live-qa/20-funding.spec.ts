@@ -50,7 +50,8 @@ test.describe("Money Finder — public intake and directories", () => {
     await expect(form).toBeVisible();
     await form.locator("#fi-description").fill(INTAKE.description);
     await form.locator("#fi-state").selectOption(INTAKE.state);
-    await form.locator(`input[name="stage"][value="${INTAKE.stage}"]`).check({ force: true });
+    // No `force`: a real click fails when something (the consent bar, G42) covers the field.
+    await form.locator(`input[name="stage"][value="${INTAKE.stage}"]`).check();
     const [res] = await Promise.all([
       page.waitForResponse((r) => r.url().includes("/api/funding/preview") && r.request().method() === "POST", { timeout: 45_000 }),
       form.getByRole("button", { name: /Show my matches/ }).click(),

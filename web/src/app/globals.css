@@ -1033,6 +1033,17 @@ body:has([role="dialog"][aria-modal="true"]:not([hidden]):not([aria-hidden="true
   display: none;
 }
 
+/* While the consent bar is open, scrolling to a field or an anchor stops above
+   it (G42: on desktop it sat on top of the /funding stage options). */
+html:has(.consent-banner) {
+  scroll-padding-bottom: 8rem;
+}
+@media (max-width: 639px) {
+  html:has(.consent-banner) {
+    scroll-padding-bottom: 14rem;
+  }
+}
+
 /* ── Phone form fields (G42-E) ───────────────────────────────────
    iOS Safari zooms the page when a focused field is under 16 px and does not
    zoom back, so sign-up, sign-in, contact and the /analyze e-mail step ended

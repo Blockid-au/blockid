@@ -157,13 +157,13 @@ export function ConsentBanner() {
       // `consent-banner`: globals.css hides it while an aria-modal dialog is
       // open — at z-80 it covered the review dialog's sticky Pay button
       // (G37 qa:live 34-k). It comes back as soon as the dialog closes.
-      className="consent-banner fixed inset-x-0 bottom-0 z-[80] px-4 pb-4 sm:px-6 sm:pb-6"
+      className="consent-banner fixed inset-x-0 bottom-0 z-[80] px-4 pb-4 sm:px-6 sm:pb-3"
     >
-      <div className="mx-auto max-w-4xl rounded-2xl border border-brand-900/10 bg-white/95 p-3 shadow-2xl backdrop-blur dark:border-white/10 dark:bg-brand-900/90 sm:p-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-6">
-          <div className="flex-1 text-xs leading-[1.125rem] text-brand-900/90 sm:text-sm sm:leading-6 dark:text-ink-100">
+      <div className="mx-auto max-w-6xl rounded-2xl border border-brand-900/10 bg-white/95 p-3 shadow-2xl backdrop-blur dark:border-white/10 dark:bg-brand-900/90 sm:px-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-6">
+          <div className="flex-1 text-xs leading-[1.125rem] text-brand-900/90 dark:text-ink-100">
             <p className="font-semibold">We use analytics to improve BlockID.</p>
-            <p className="mt-1 text-brand-900/75 dark:text-ink-200">
+            <p className="mt-0.5 text-brand-900/75 dark:text-ink-200">
               Optional analytics cookies stay off until you agree. We count visits ourselves without them; Google may receive measurement signals without cookies. From 17 January 2027 at the earliest, accepting also lets a cookie recognise this browser when you return and link it to your account or email.{" "}
               <Link href="/legal/privacy#cookies" className="underline underline-offset-2 hover:text-action">
                 Learn more
