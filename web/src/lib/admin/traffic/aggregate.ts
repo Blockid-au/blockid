@@ -100,9 +100,8 @@ export interface WebTraffic {
   unorderedPairs: number;
   attempts: AttemptStat[];
   reasons: { surface: string; outcome: AttemptOutcome; reason: string; count: number }[];
-  /** Visitor-days with ≥ 1 event of each kind (the funnel's first steps). */
+  /** Visitor-days with ≥ 1 event of each kind (the funnel's second step). */
   attemptVisitorDays: number;
-  completedVisitorDays: number;
   /** Attempt events with no session — in `attempts`, not in the visitor-day steps. */
   unlinkedAttempts: number;
 }
@@ -270,7 +269,11 @@ export function aggregateWebTraffic(rows: readonly WebEventRow[], period: Traffi
     }
   }
 
-  // Engagement.
+  // Engagement. The browser sends one row per VISIBLE STRETCH of a page, so the
+  // stretches of one visitor-day on one page are summed first (and the deepest
+  // scroll kept); a median over raw rows would read too short. Rows with no
+  // visit key cannot be joined and only enter the total. scroll 0 = not measured.
+  const stays = new Map<string, { path: string; seconds: number | null; scroll: number }>();
   const secondsByPath = new Map<string, number[]>();
   const scrollByPath = new Map<string, number[]>();
   const allSeconds: number[] = [];
@@ -279,15 +282,24 @@ export function aggregateWebTraffic(rows: readonly WebEventRow[], period: Traffi
     if (l) l.push(v);
     else m.set(k, [v]);
   };
+  let totalSeconds = 0;
   for (const e of engagedRows) {
-    const p = e.path ?? "(unknown)";
+    const path = e.path ?? "(unknown)";
     const s = num(e.seconds);
-    const sc = num(e.scroll_pct);
-    if (s !== null) {
-      allSeconds.push(s);
-      push(secondsByPath, p, s);
+    totalSeconds += s ?? 0;
+    if (!e.session_id) continue;
+    const k = `${e.session_id}\n${path}`;
+    let stay = stays.get(k);
+    if (!stay) stays.set(k, (stay = { path, seconds: null, scroll: 0 }));
+    if (s !== null) stay.seconds = (stay.seconds ?? 0) + s;
+    stay.scroll = Math.max(stay.scroll, Math.min(100, num(e.scroll_pct) ?? 0));
+  }
+  for (const { path, seconds, scroll } of stays.values()) {
+    if (seconds !== null) {
+      allSeconds.push(seconds);
+      push(secondsByPath, path, seconds);
     }
-    if (sc !== null) push(scrollByPath, p, Math.min(100, sc));
+    if (scroll > 0) push(scrollByPath, path, scroll);
   }
 
   const linkedViews = new Map<string, number>();
@@ -307,7 +319,6 @@ export function aggregateWebTraffic(rows: readonly WebEventRow[], period: Traffi
   const attempts = new Map<string, AttemptStat>();
   const reasons = new Map<string, WebTraffic["reasons"][number]>();
   const tried = new Set<string>();
-  const completed = new Set<string>();
   let unlinkedAttempts = 0;
   for (const a of attemptsRows) {
     const outcome = ATTEMPT_OUTCOMES.find((o) => o === a.outcome);
@@ -327,7 +338,6 @@ export function aggregateWebTraffic(rows: readonly WebEventRow[], period: Traffi
     }
     if (a.session_id) {
       tried.add(a.session_id);
-      if (outcome === "completed") completed.add(a.session_id);
     } else unlinkedAttempts += 1;
   }
 
@@ -336,7 +346,7 @@ export function aggregateWebTraffic(rows: readonly WebEventRow[], period: Traffi
     views: views.length,
     visitorDays: visits.size,
     unlinkedViews: views.reduce((n, v) => n + (v.session_id ? 0 : 1), 0),
-    engaged: { medianSeconds: percentile(allSeconds, 50), totalSeconds: allSeconds.reduce((a, b) => a + b, 0), samples: allSeconds.length },
+    engaged: { medianSeconds: percentile(allSeconds, 50), totalSeconds, samples: allSeconds.length },
     trend: buildTrend(views, period),
     pages,
     entries: shares(entryRows, (r) => r.path ?? "(unknown)"),
@@ -348,7 +358,6 @@ export function aggregateWebTraffic(rows: readonly WebEventRow[], period: Traffi
     attempts: [...attempts.values()].sort((a, b) => sum(b.outcomes) - sum(a.outcomes) || a.surface.localeCompare(b.surface)),
     reasons: [...reasons.values()].sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)),
     attemptVisitorDays: tried.size,
-    completedVisitorDays: completed.size,
     unlinkedAttempts,
   };
 }

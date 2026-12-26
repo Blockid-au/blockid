@@ -65,19 +65,19 @@ export async function loadCustomers(db: AdminDb | null, opts: { adminEmail?: str
   ]);
 
   const notes: SourceNote[] = [];
-  const use = <T,>(source: string, r: Read<T[]>): T[] => {
+  const rowsOf = <T,>(source: string, r: Read<T[]>): T[] => {
     if (r.state === "ok") return r.value;
     notes.push(r.state === "unavailable" ? { source, state: r.state, error: r.error } : { source, state: r.state });
     return [];
   };
   const input = {
-    events: use("Page views and actions", events),
-    identities: use("Recognised visitors (consented cookie)", identities),
-    intakes: use("Stored form submissions", intakes),
-    analyses: use("Analyses", analyses),
-    sessions: use("Sign-ins", sessions),
-    leads: use("Contact forms", leads),
-    grantEmails: new Map(use("Free report addresses", grants).flatMap((g) => (g.analysis_id && g.email ? [[g.analysis_id, g.email] as const] : []))),
+    events: rowsOf("Page views and actions", events),
+    identities: rowsOf("Recognised visitors (consented cookie)", identities),
+    intakes: rowsOf("Stored form submissions", intakes),
+    analyses: rowsOf("Analyses", analyses),
+    sessions: rowsOf("Sign-ins", sessions),
+    leads: rowsOf("Contact forms", leads),
+    grantEmails: new Map(rowsOf("Free report addresses", grants).flatMap((g) => (g.analysis_id && g.email ? [[g.analysis_id, g.email] as const] : []))),
   };
   if (sales.state !== "ok") return { generatedAt, book: sales, trackingStarted: false, notes };
   return {

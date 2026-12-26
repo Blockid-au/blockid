@@ -119,3 +119,19 @@ describe("submitted content", () => {
     expect(contentFields({ id: "1", input_text: "z".repeat(30_000) }).fields[0].text).toContain("10000 more characters stored");
   });
 });
+
+describe("intake records written by the capture code", () => {
+  const rec = (over: Record<string, unknown>) => ({ id: `i${++seq}`, created_at: "2026-12-20T00:00:00Z", surface: "analyze", input_kind: "website", outcome: "rejected", reason: "invalid_url", visitor_id: null, user_id: null, email: "typed@one.io", analysis_id: null, guest_analysis_id: null, traffic: "human", ...over });
+  it("a refused try counts and says why; a sign-up is shown but is not a submission", async () => {
+    const { book } = await load({ intake_records: [rec({}), rec({ surface: "signup", input_kind: "password", outcome: "completed", reason: null })] });
+    const c = find(book, "typed@one.io");
+    expect(c?.submissions).toBe(1);
+    expect(c?.timeline.map((t) => [t.title, t.detail]).sort()).toEqual([["Sign-up: completed", "password"], [expect.stringContaining(": rejected"), "analyze · invalid_url"]].sort());
+  });
+  it("one contact form is one entry, though it writes a lead and an intake record; a refused one stays", async () => {
+    const lead = { id: "l2", created_at: "2026-12-20T00:00:01Z", email: "Typed@one.io", source: "contact" };
+    const form = { surface: "contact", input_kind: "form", reason: null };
+    const { book } = await load({ leads: [lead], intake_records: [rec({ ...form, outcome: "submitted" }), rec({ ...form, outcome: "rejected", reason: "invalid_input" })] });
+    expect(find(book, "typed@one.io")).toMatchObject({ submissions: 2 });
+  });
+});

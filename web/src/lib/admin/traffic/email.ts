@@ -7,7 +7,7 @@
 import type { GA4Report } from "@/lib/google-analytics";
 import { STATUS_LABELS, KIND_LABELS } from "@/lib/admin/submissions-report";
 import { escapeHtml, fmtAud, fmtWhen } from "@/lib/admin/submissions-report-render";
-import type { TrafficReport } from "./load";
+import { delivered, type TrafficReport } from "./load";
 import { n, secs, show, sydneyWhen, trackingNote } from "./format";
 import { trafficHref } from "./period";
 
@@ -23,7 +23,7 @@ export interface DailyNumbers {
 }
 
 const reports = (r: TrafficReport) =>
-  show(r.submissions, (s) => n(s.totals.byStatus.done + s.totals.byStatus.partial));
+  show(r.submissions, (s) => n(delivered(s)));
 
 /** [label, 24 h, 7 days] — also the JSON the cron answers with. */
 export function numbersRows({ day, week }: DailyNumbers): [string, string, string][] {
@@ -117,7 +117,7 @@ ${p(`Since launch: ${show(day.payments, (x) => `${n(x.allTime.paid)} payments fr
 ${p(`Not counted above (24 hours): ${internalLine(day)}.`)}
 ${h2("What people looked at")}${pages}${sources}
 ${h2("What they submitted")}${rejects}${subs}
-${p("A visitor-day is one visitor on one day; the same person on two days counts twice unless they signed in or accepted the analytics cookie.")}
+${p("A visitor-day is one visitor on one day; the same person on two days counts twice. Only people who signed in or accepted the analytics cookie can be recognised coming back.")}
 ${ga}
 <p style="margin:18px 0 0;font-size:13px;">${link(trafficHref("24h", day.period.until), "24 hours on the dashboard")} · ${link(trafficHref("7d", week.period.until), "7 days")} · ${link("/admin/customers", "Customers")} · ${link("/admin/submissions", "Submissions")}</p>
 </div></body></html>`;

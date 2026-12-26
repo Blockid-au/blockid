@@ -80,13 +80,16 @@ describe("aggregateWebTraffic", () => {
         ev({ ts: "2026-12-25T02:30:00Z", session_id: null, path: "/pricing" }),
         ev({ event_name: "page_engaged", path: "/pricing", seconds: "10", scroll_pct: "50" }),
         ev({ event_name: "page_engaged", path: "/pricing", seconds: "30", scroll_pct: "90" }),
-        ev({ event_name: "page_engaged", path: "/pricing", seconds: "20", scroll_pct: "70" }),
+        ev({ event_name: "page_engaged", path: "/pricing", seconds: "20", scroll_pct: "0" }),
+        ev({ event_name: "page_engaged", session_id: "s2", path: "/pricing", seconds: "20", scroll_pct: "0" }),
+        ev({ event_name: "page_engaged", session_id: null, path: "/pricing", seconds: "5", scroll_pct: "10" }),
       ],
       P7,
     );
     expect(w).toMatchObject({ views: 5, visitorDays: 2, unlinkedViews: 1 });
-    expect(w.engaged).toEqual({ medianSeconds: 20, totalSeconds: 60, samples: 3 });
-    expect(w.pages.find((p) => p.path === "/pricing")).toMatchObject({ views: 3, visitorDays: 2, medianSeconds: 20, medianScroll: 70, exitShare: 0.5 });
+    // s1 looked away twice: 10 + 30 + 20 is one 60 s stay, not three short ones.
+    expect(w.engaged).toEqual({ medianSeconds: 20, totalSeconds: 85, samples: 2 });
+    expect(w.pages.find((p) => p.path === "/pricing")).toMatchObject({ views: 3, visitorDays: 2, medianSeconds: 20, medianScroll: 90, exitShare: 0.5 });
     expect(w.entries.map((e) => [e.key, e.visitorDays])).toEqual([["/", 1], ["/pricing", 1]]);
     expect(w.sources.map((s) => s.key).sort()).toEqual(["google.com", "news / email"]);
     expect(w.paths).toEqual([{ from: "/", to: "/pricing", count: 1 }, { from: "/pricing", to: "/analyze", count: 1 }]);
@@ -121,7 +124,7 @@ describe("aggregateWebTraffic", () => {
     const w = aggregateWebTraffic([a({ outcome: "started" }), a({ outcome: "rejected", reason: "ER1" }), a({ session_id: "s2", outcome: "completed" }), a({ session_id: null, outcome: "started" }), a({ outcome: "nonsense" })], P7);
     expect(w.attempts).toEqual([{ surface: "analyze", inputKind: "website", outcomes: { started: 2, submitted: 0, rejected: 1, failed: 0, completed: 1 } }]);
     expect(w.reasons).toEqual([{ surface: "analyze", outcome: "rejected", reason: "ER1", count: 1 }]);
-    expect(w).toMatchObject({ attemptVisitorDays: 2, completedVisitorDays: 1, unlinkedAttempts: 1 });
+    expect(w).toMatchObject({ attemptVisitorDays: 2, unlinkedAttempts: 1 });
   });
 
   it("our own host is not a source", () => {
@@ -197,7 +200,7 @@ describe("loadTrafficReport", () => {
     const r = await loadTrafficReport(fakeDb(EMPTY), { period: P7, now: NOW });
     expect(r.web).toEqual({ state: "not_enabled" });
     expect(r.other).toEqual({ state: "not_enabled" });
-    expect(r.funnel.map((s) => s.count)).toEqual([null, null, null, 0, 0]);
+    expect(r.funnel.map((s) => s.count)).toEqual([null, null, 0, 0, 0]);
     const rows = Object.fromEntries(numbersRows({ day: r, week: r }).map(([l, d]) => [l, d]));
     expect(rows["Page views"]).toBe("Not enabled yet");
     expect(rows["Payments received"]).toBe("0");

@@ -159,7 +159,7 @@ function WebSections({ w }: { w: WebTraffic }) {
         </p>
       </Section>
 
-      <Section title="Pages" note="Exits: share of visits to the page that ended there.">
+      <Section title="Pages" note="Time and scroll are per visitor-day on the page, while it was in view. Exits: share of views where the visit ended.">
         <Table
           caption="Pages by views"
           head={["Page", "Views", "Visitor-days", "Median time", "Median scroll", "Exits"]}
@@ -243,7 +243,7 @@ export function TrafficView({ user, report, ga }: TrafficViewProps) {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Tile label="Visitor-days" value={show(web, (w) => n(w.visitorDays))} sub="One visitor on one day" />
           <Tile label="Page views" value={show(web, (w) => n(w.views))} sub={web.state === "ok" && web.value.unlinkedViews ? `${n(web.value.unlinkedViews)} from visitors who opted out of being linked` : "By people"} />
-          <Tile label="Median time on a page" value={show(web, (w) => secs(w.engaged.medianSeconds))} sub={web.state === "ok" ? `${secs(web.value.engaged.totalSeconds)} in total over ${n(web.value.engaged.samples)} readings` : "Time with the page in view"} />
+          <Tile label="Median time on a page" value={show(web, (w) => secs(w.engaged.medianSeconds))} sub={web.state === "ok" ? `${secs(web.value.engaged.totalSeconds)} in total over ${n(web.value.engaged.samples)} page visits` : "Time with the page in view"} />
           <Tile label="New customer accounts" value={show(accounts, (a) => n(a.created))} sub={show(accounts, (a) => `${n(a.total)} customer accounts in total`)} />
           <Tile
             label="Submissions"

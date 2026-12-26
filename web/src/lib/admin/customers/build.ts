@@ -265,6 +265,16 @@ export function buildCustomers(input: CustomerInput, opts: { adminEmail?: string
   // Submissions. A completed intake record points at the analysis it created: one entry, not two.
   const intakeByAnalysis = new Map(input.intakes.flatMap((i) => (i.analysis_id ? [[i.analysis_id, i] as const] : [])));
   const intakeByGuest = new Map(input.intakes.flatMap((i) => (i.guest_analysis_id ? [[i.guest_analysis_id, i] as const] : [])));
+  // An accepted contact form writes a `leads` row and an intake record: one entry.
+  const leadAt = new Map<string, number[]>();
+  for (const l of input.leads) {
+    const e = clean(l.email);
+    if (e) leadAt.set(e, [...(leadAt.get(e) ?? []), Date.parse(l.created_at)]);
+  }
+  const isStoredLead = (i: IntakeRow) =>
+    (i.surface === "lead" || i.surface === "contact") &&
+    (i.outcome === "submitted" || i.outcome === "completed") &&
+    (leadAt.get(clean(i.email) ?? "") ?? []).some((t) => Math.abs(t - Date.parse(i.created_at)) < 60_000);
   const submission = (person: string | null, e: TimelineEntry) => {
     const d = person ? draftFor(person) : null;
     if (d) {
@@ -289,6 +299,15 @@ export function buildCustomers(input: CustomerInput, opts: { adminEmail?: string
   for (const i of input.intakes) {
     if (i.traffic === "internal" || i.traffic === "bot") continue;
     if ((i.analysis_id && analysisIds.has(i.analysis_id)) || (i.guest_analysis_id && guestIds.has(i.guest_analysis_id))) continue;
+    if (isStoredLead(i)) continue;
+    const signUp = i.surface === "signup" || i.surface === "google_auth";
+    if (signUp) {
+      // Opening an account is not a submission of a business: on the timeline, not in the count.
+      const person = personOf(i.email, i.user_id) ?? viaVisitor(i.visitor_id);
+      const d = person ? draftFor(person) : null;
+      if (d) add(d, { at: i.created_at, kind: "attempt", title: `${i.surface === "signup" ? "Sign-up" : "Google sign-in"}: ${i.outcome ?? "outcome not recorded"}`, detail: [i.input_kind?.replace(/_/g, " "), i.reason].filter(Boolean).join(" · ") || null, content: null });
+      continue;
+    }
     submission(personOf(i.email, i.user_id) ?? viaVisitor(i.visitor_id), {
       at: i.created_at,
       kind: "attempt",

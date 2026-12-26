@@ -66,6 +66,7 @@ export default async function AdminCustomerPage({ params, searchParams }: { para
         </header>
         <SourceNotes notes={report.notes} trackingStarted={report.trackingStarted} />
         {customer && <Facts c={customer} />}
+        {customer?.email && <p className="text-xs text-ink-600">An address typed into a form is not verified, so an entry made without signing in may be someone else using this address.</p>}
 
         <section aria-labelledby="timeline-h">
           <div className="flex flex-wrap items-center justify-between gap-3">

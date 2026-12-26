@@ -220,12 +220,19 @@ export function countCheckouts(sales: SalesData, events: readonly CheckoutEvent[
   return n + actors.size;
 }
 
-export function buildFunnel(r: Pick<TrafficReport, "web" | "checkouts" | "payments">): FunnelStep[] {
+/** Reports that reached the customer, in full or in part. */
+export function delivered(s: SubmissionsReport): number {
+  return s.totals.byStatus.done + s.totals.byStatus.partial;
+}
+
+export function buildFunnel(r: Pick<TrafficReport, "web" | "submissions" | "checkouts" | "payments">): FunnelStep[] {
   const web = r.web.state === "ok" ? r.web.value : null;
   return [
     { key: "visit", label: "Visited", unit: "visitor-days", count: web?.visitorDays ?? null },
     { key: "attempt", label: "Tried an analysis or form", unit: "visitor-days", count: web?.attemptVisitorDays ?? null },
-    { key: "completed", label: "Completed it", unit: "visitor-days", count: web?.completedVisitorDays ?? null },
+    // From the report tables: the `completed` event exists only for the few
+    // forms that answer at once, never for /analyze or a paid report.
+    { key: "completed", label: "Got their report", unit: "reports", count: r.submissions.state === "ok" ? delivered(r.submissions.value) : null },
     { key: "checkout", label: "Opened checkout", unit: "checkouts", count: r.checkouts.state === "ok" ? r.checkouts.value : null },
     { key: "paid", label: "Paid", unit: "payments", count: r.payments.state === "ok" ? r.payments.value.window.paid : null },
   ];
@@ -241,8 +248,8 @@ export async function loadTrafficReport(
   const adminEmail = opts.adminEmail ?? null;
   const generatedAt = (opts.now ?? new Date()).toISOString();
   if (!db) {
-    const parts = { web: NO_DB, checkouts: NO_DB, payments: NO_DB };
-    return { period, generatedAt, trackingSince: NO_DB, other: NO_DB, accounts: NO_DB, submissions: NO_DB, ...parts, funnel: buildFunnel(parts) };
+    const parts = { web: NO_DB, submissions: NO_DB, checkouts: NO_DB, payments: NO_DB };
+    return { period, generatedAt, trackingSince: NO_DB, other: NO_DB, accounts: NO_DB, ...parts, funnel: buildFunnel(parts) };
   }
 
   const [trackingSince, webRows, other, { accounts, sales }, submissionsRaw, checkoutEvents] = await Promise.all([
@@ -306,6 +313,6 @@ export async function loadTrafficReport(
     submissions,
     payments,
     checkouts,
-    funnel: buildFunnel({ web, checkouts, payments }),
+    funnel: buildFunnel({ web, submissions, checkouts, payments }),
   };
 }
