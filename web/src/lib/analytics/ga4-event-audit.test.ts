@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GA4_AUDIT_EVENTS } from "./ga4-dimensions";
+import type { OccurrenceReader, OccurrenceRow } from "./ga4-event-occurrence";
 import {
   GA4_EVENT_AUDIT_FILE,
   ga4EventStatusString,
@@ -17,6 +18,14 @@ import {
   type Ga4EventAuditReport,
 } from "./ga4-event-audit";
 
+/** analytics_events with nothing in it: every unseen server event "did not occur". */
+const QUIET: OccurrenceReader = { events: async () => [], humanPageViews: async () => 0 };
+const row = (event_name: string, over: Partial<OccurrenceRow> = {}): OccurrenceRow => ({ event_name, source: "server", user_id: "u-1", consent_granted: true, params: {}, ...over });
+const reader = (rows: OccurrenceRow[], views: (patterns?: readonly string[]) => number = () => 0): OccurrenceReader => ({
+  events: async (names) => rows.filter((x) => names.includes(x.event_name)),
+  humanPageViews: async (_from, _to, patterns) => views(patterns),
+});
+
 const googleapisMock = vi.hoisted(() => ({ GoogleAuth: vi.fn(), analyticsdata: vi.fn() }));
 vi.mock("googleapis", () => ({
   google: { auth: { GoogleAuth: googleapisMock.GoogleAuth }, analyticsdata: googleapisMock.analyticsdata },
@@ -26,6 +35,7 @@ const ENV = {
   GA4_PROPERTY_ID: "538350801",
   GOOGLE_DRIVE_SERVICE_ACCOUNT_EMAIL: "sa@longcare-495115.iam.gserviceaccount.com",
   GOOGLE_DRIVE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----",
+  GA4_API_SECRET: "test-secret",
 };
 const NOW = new Date("2026-09-14T04:30:00.000Z"); // a Monday
 
@@ -70,7 +80,7 @@ describe("runGa4EventAudit", () => {
   it("ok: every expected event seen, hero dimension registered with per-arm counts; 7-day range ends yesterday", async () => {
     const counts = Object.fromEntries(GA4_AUDIT_EVENTS.map((e, i) => [e, i + 1]));
     const { client, calls } = fakeClient({ counts, allNames: 14, arms: { F1: 40, F2: 12 } });
-    const r = await runGa4EventAudit({ env: ENV, client, now: NOW });
+    const r = await runGa4EventAudit({ env: ENV, client, occurrences: QUIET, now: NOW });
     expect(r.ok).toBe(true);
     expect(r.status).toBe("ok");
     expect(r.missing).toEqual([]);
@@ -86,25 +96,87 @@ describe("runGa4EventAudit", () => {
     expect(calls[2].requestBody.dimensions).toEqual([{ name: "eventName" }, { name: "customEvent:arm" }]);
   });
 
-  it("missing: lists the events with no hits (a zero count is missing) and the hero dimension as not registered on the 400", async () => {
+  it("a quiet week is ok: nothing GA4 did not see had occurred (G42-C)", async () => {
+    const { client } = fakeClient({ counts: { hero_variant_shown: 6, evaluator_pricing_viewed: 1 }, allNames: 16 });
+    const r = await runGa4EventAudit({ env: ENV, client, occurrences: QUIET, now: NOW });
+    expect(r.status).toBe("ok");
+    expect(r.missing).toEqual([]);
+    const verdict = Object.fromEntries(r.findings.map((x) => [x.event, x.verdict]));
+    expect(verdict.hero_variant_shown).toBe("arrived");
+    expect(verdict.subscription_created).toBe("did_not_occur");
+    expect(verdict.compare_viewed).toBe("browser_only");
+    expect(r.findings).toHaveLength(GA4_AUDIT_EVENTS.length);
+  });
+
+  it("missing: only what a customer did and GA4 did not receive; QA, internal and erased accounts do not count", async () => {
+    const { client } = fakeClient({ counts: { hero_variant_shown: 6 }, allNames: 16 });
+    const occurrences = reader([
+      row("free_report_submitted", { user_id: null }), // guest customer
+      row("subscription_created", { params: { qa: true } }),
+      row("tbr_share_created", { internal: true }),
+      row("assessment_submitted", { user_id: null, params: { user_id: "erased" } }),
+      row("dossier_view"), // the browser tag reports this one, with consent
+    ]);
+    const r = await runGa4EventAudit({ env: ENV, client, occurrences, now: NOW });
+    expect(r.status).toBe("missing");
+    expect(r.missing).toEqual(["free_report_submitted"]);
+    const by = Object.fromEntries(r.findings.map((x) => [x.event, x]));
+    expect(by.free_report_submitted).toMatchObject({ verdict: "not_delivered", occurred: 1, excluded: 0 });
+    expect(by.subscription_created).toMatchObject({ verdict: "did_not_occur", occurred: 0, excluded: 1 });
+    expect(by.tbr_share_created).toMatchObject({ verdict: "did_not_occur", excluded: 1 });
+    expect(by.assessment_submitted).toMatchObject({ verdict: "did_not_occur", excluded: 1 });
+    expect(by.dossier_view).toMatchObject({ verdict: "consent_gated", occurred: 1 });
+  });
+
+  it("browser-only events: no human view of the page proves the event did not occur", async () => {
+    const { client } = fakeClient({ counts: {}, allNames: 3 });
+    const views = (patterns?: readonly string[]) => (!patterns ? 12 : patterns.includes("/pricing") ? 4 : 0);
+    const r = await runGa4EventAudit({ env: ENV, client, occurrences: reader([], views), now: NOW });
+    const verdict = Object.fromEntries(r.findings.map((x) => [x.event, x.verdict]));
+    expect(verdict.compare_viewed).toBe("did_not_occur");
+    expect(verdict.evaluator_pricing_viewed).toBe("browser_only");
+  });
+
+  it("GA4 received nothing at all → the tag itself is missing", async () => {
+    const { client } = fakeClient({ counts: {}, allNames: 0 });
+    const r = await runGa4EventAudit({ env: ENV, client, occurrences: QUIET, now: NOW });
+    expect(r.missing).toEqual(["ga4_tag"]);
+    expect(r.status).toBe("missing");
+  });
+
+  it("analytics_events unreadable → unknown with the reason, never a guess", async () => {
+    const { client } = fakeClient({ counts: { hero_variant_shown: 1 }, allNames: 3 });
+    const broken: OccurrenceReader = { events: async () => { throw new Error("db down"); }, humanPageViews: async () => 0 };
+    for (const occurrences of [null, broken]) {
+      const r = await runGa4EventAudit({ env: ENV, client, occurrences, now: NOW });
+      expect(r.status).toBe("unknown");
+      expect(r.missing).toEqual([]);
+      expect(r.occurrence_error).toBeTruthy();
+    }
+  });
+
+  it("names the operator steps: missing API secret, unregistered dimensions — and never prints the secret", async () => {
     const { client } = fakeClient({
-      counts: { hero_variant_shown: 3, compare_viewed: 0 },
+      counts: { hero_variant_shown: 3 },
       allNames: 6,
       armError: Object.assign(new Error("Did you mean isKeyEvent? Field customEvent:arm is not a valid dimension."), { code: 400 }),
     });
-    const r = await runGa4EventAudit({ env: ENV, client, now: NOW });
-    expect(r.ok).toBe(false);
-    expect(r.status).toBe("missing");
-    expect(r.missing).toEqual(GA4_AUDIT_EVENTS.filter((e) => e !== "hero_variant_shown"));
-    expect(r.hero_variant.registered).toBe(false);
-    expect(r.hero_variant.arms).toEqual({});
+    const off = await runGa4EventAudit({ env: { ...ENV, GA4_API_SECRET: undefined }, client, occurrences: QUIET, now: NOW });
+    expect(off.mirror_configured).toBe(false);
+    expect(off.hero_variant.registered).toBe(false);
+    expect(off.actions).toHaveLength(2);
+    expect(off.actions[0]).toContain("GA4_API_SECRET");
+    expect(off.actions[1]).toContain("ga4-register-dimensions.mjs --apply");
+    const on = await runGa4EventAudit({ env: ENV, client, occurrences: QUIET, now: NOW });
+    expect(on.mirror_configured).toBe(true);
+    expect(JSON.stringify(on)).not.toContain("test-secret");
   });
 
   it("an unexpected hero-report failure leaves registered = null (unknown), not false", async () => {
-    const { client } = fakeClient({ counts: { hero_variant_shown: 1 }, armError: new Error("ECONNRESET") });
-    const r = await runGa4EventAudit({ env: ENV, client, now: NOW });
+    const { client } = fakeClient({ counts: { hero_variant_shown: 1 }, allNames: 2, armError: new Error("ECONNRESET") });
+    const r = await runGa4EventAudit({ env: ENV, client, occurrences: QUIET, now: NOW });
     expect(r.hero_variant.registered).toBeNull();
-    expect(r.status).toBe("missing");
+    expect(r.status).toBe("ok");
   });
 
   it("Data API disabled / unauthorised → blocked with the Data API operator steps, no throw", async () => {
@@ -114,25 +186,25 @@ describe("runGa4EventAudit", () => {
         errors: [{ reason: "accessNotConfigured" }],
       }),
     });
-    const r = await runGa4EventAudit({ env: ENV, client, now: NOW });
+    const r = await runGa4EventAudit({ env: ENV, client, occurrences: QUIET, now: NOW });
     expect(r.status).toBe("blocked");
     expect(r.ok).toBe(false);
     expect(r.blocked?.reason).toBe("api_disabled");
     expect(r.blocked?.steps).toHaveLength(2);
     expect(r.blocked?.steps[0]).toContain("analyticsdata.googleapis.com/overview?project=990415480608");
     expect(r.blocked?.steps[1]).toContain("sa@longcare-495115.iam.gserviceaccount.com");
-    expect(r.missing).toEqual([...GA4_AUDIT_EVENTS]);
+    expect(r.missing).toEqual([]); // not checked ≠ missing
   });
 
   it("insufficient scope (analytics.edit token on the Data API) is blocked too", async () => {
     const { client } = fakeClient({ firstError: Object.assign(new Error("Request had insufficient authentication scopes."), { code: 403 }) });
-    const r = await runGa4EventAudit({ env: ENV, client, now: NOW });
+    const r = await runGa4EventAudit({ env: ENV, client, occurrences: QUIET, now: NOW });
     expect(r.blocked?.reason).toBe("insufficient_scope");
   });
 
   it("network errors are recorded as error with status unknown", async () => {
     const { client } = fakeClient({ firstError: new Error("ECONNRESET") });
-    const r = await runGa4EventAudit({ env: ENV, client, now: NOW });
+    const r = await runGa4EventAudit({ env: ENV, client, occurrences: QUIET, now: NOW });
     expect(r.status).toBe("unknown");
     expect(r.error).toBe("ECONNRESET");
     expect(r.blocked).toBeNull();
@@ -146,20 +218,20 @@ describe("runGa4EventAudit", () => {
   });
 
   it("builds the googleapis client with the readonly scope (the Data API rejects analytics.edit)", async () => {
-    const { client } = fakeClient({ counts: {} });
+    const { client } = fakeClient({ counts: {}, allNames: 2 });
     googleapisMock.GoogleAuth.mockImplementation(function (this: unknown) {
       return { kind: "auth" };
     });
     googleapisMock.analyticsdata.mockReturnValue(client);
-    const r = await runGa4EventAudit({ env: ENV, now: NOW });
-    expect(r.status).toBe("missing");
+    const r = await runGa4EventAudit({ env: ENV, occurrences: QUIET, now: NOW });
+    expect(r.status).toBe("ok");
     expect(googleapisMock.GoogleAuth).toHaveBeenCalledWith(expect.objectContaining({ scopes: ["https://www.googleapis.com/auth/analytics.readonly"] }));
     expect(googleapisMock.analyticsdata).toHaveBeenCalledWith({ version: "v1beta", auth: { kind: "auth" } });
   });
 
   it("carries dry through and honours a custom expected list", async () => {
     const { client } = fakeClient({ counts: { a: 1 } });
-    const r = await runGa4EventAudit({ env: ENV, client, now: NOW, dry: true, expected: ["a", "b"] });
+    const r = await runGa4EventAudit({ env: ENV, client, occurrences: reader([row("b")]), now: NOW, dry: true, expected: ["a", "b"] });
     expect(r.dry).toBe(true);
     expect(r.expected).toEqual(["a", "b"]);
     expect(r.missing).toEqual(["b"]);
@@ -183,9 +255,13 @@ describe("persist / read / status string", () => {
       expected: [...GA4_AUDIT_EVENTS],
       seen: {},
       missing: [],
+      findings: [],
+      mirror_configured: true,
+      actions: [],
       total_event_names: 3,
       hero_variant: { parameter: "arm", registered: true, arms: {} },
       blocked: null,
+      occurrence_error: null,
       error: null,
       dry: false,
       duration_ms: 1,

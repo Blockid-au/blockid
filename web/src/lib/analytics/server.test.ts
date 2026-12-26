@@ -289,6 +289,7 @@ describe("writeSupabase — sink 1", () => {
 describe("writeGa4 — sink 2 (measurement protocol)", () => {
   it("is disabled (no fetch call) when GA4_MEASUREMENT_ID is missing", async () => {
     vi.stubEnv("GA4_MEASUREMENT_ID", "");
+    vi.stubEnv("NEXT_PUBLIC_GA_MEASUREMENT_ID", "");
     const mod = await loadModule();
     await mod.emitEvent({ name: "e", params: {}, consentGranted: true });
     await mod.flush();
@@ -326,6 +327,7 @@ describe("writeGa4 — sink 2 (measurement protocol)", () => {
       userId: "user-42",
       sessionId: "sess-42",
       consentGranted: true,
+      source: "client",
     });
     await mod.flush();
     const body = state.fetchCalls[0].body as {
@@ -349,18 +351,21 @@ describe("writeGa4 — sink 2 (measurement protocol)", () => {
       params: {},
       sessionId: "sess-A",
       consentGranted: true,
+      source: "client",
     });
     await mod.emitEvent({
       name: "cta_click",
       params: {},
       sessionId: "sess-A",
       consentGranted: true,
+      source: "client",
     });
     await mod.emitEvent({
       name: "page_view",
       params: {},
       sessionId: "sess-B",
       consentGranted: true,
+      source: "client",
     });
     await mod.flush();
     expect(state.fetchCalls).toHaveLength(2);
@@ -380,23 +385,25 @@ describe("writeGa4 — sink 2 (measurement protocol)", () => {
       params: {},
       userId: "user-only",
       consentGranted: true,
+      source: "client",
     });
     await mod.flush();
     const body = state.fetchCalls[0].body as { client_id: string };
     expect(body.client_id).toBe("user-only");
   });
 
-  it("falls back to `sys-<event_id>` when both session_id and user_id are missing", async () => {
+  it("falls back to `anon-<event_id>` when both session_id and user_id are missing", async () => {
     const mod = await loadModule();
     await mod.emitEvent({
       name: "system_tick",
       params: {},
       eventId: "evt-sys-1",
       consentGranted: true,
+      source: "client",
     });
     await mod.flush();
     const body = state.fetchCalls[0].body as { client_id: string };
-    expect(body.client_id).toBe("sys-evt-sys-1");
+    expect(body.client_id).toBe("anon-evt-sys-1");
   });
 
   it("DROPS unconsented client-source events (consent_granted=false + source='client')", async () => {
@@ -430,7 +437,7 @@ describe("writeGa4 — sink 2 (measurement protocol)", () => {
   it("FORWARDS unconsented webhook-source events (Stripe webhook telemetry — not client)", async () => {
     const mod = await loadModule();
     await mod.emitEvent({
-      name: "checkout_completed",
+      name: "subscription_created",
       params: {},
       sessionId: "sess-1",
       consentGranted: false,
@@ -438,6 +445,23 @@ describe("writeGa4 — sink 2 (measurement protocol)", () => {
     });
     await mod.flush();
     expect(state.fetchCalls).toHaveLength(1);
+  });
+
+  it("DROPS unconsented first-party beacon rows (source='web': page_view, page_engaged, intake_attempt)", async () => {
+    const mod = await loadModule();
+    await mod.emitEvent({ name: "page_view", params: { path: "/", traffic: "human" }, sessionId: "s", source: "web" });
+    await mod.flush();
+    expect(state.upserts).toHaveLength(1);
+    expect(state.fetchCalls).toHaveLength(0);
+  });
+
+  it("server-source events carry no user or session identity to GA4", async () => {
+    const mod = await loadModule();
+    await mod.emitEvent({ name: "subscription_created", params: { plan: "growth", user_id: "u-1" }, userId: "u-1", sessionId: "s-1", consentGranted: true });
+    await mod.flush();
+    expect(JSON.stringify(state.fetchCalls[0].body)).not.toMatch(/u-1|s-1/);
+    // The first-party row keeps both.
+    expect(state.upserts[0].rows[0]).toMatchObject({ user_id: "u-1", session_id: "s-1" });
   });
 
   it("logs but does NOT throw when the GA4 fetch returns a non-2xx response", async () => {
