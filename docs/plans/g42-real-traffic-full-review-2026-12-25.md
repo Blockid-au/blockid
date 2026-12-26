@@ -76,7 +76,7 @@ Mục tiêu: biết ai vào, ai quay lại, đã làm gì, đã nhập gì.
 - **GA4:** Admin API đã bật, đọc được. Tạo dimension bị `permission_denied`: service account chỉ có Viewer; cần Editor trên property 538350801 (chỉ admin GA4 làm được).
 - **Không mua thử A$9.99.**
 
-### Đợt 6 (26/12/2026)
+### Đợt 6 (26/12/2026, LIVE `c3d50fc22`)
 
 - Hoàn tiền / chargeback của gói credit và thuê bao được ghi vào `revenue_events`: tìm giao dịch qua Checkout session hoặc hoá đơn trên Stripe; khoản không có dòng bán của BlockID bị bỏ qua (tài khoản Stripe dùng chung).
 - Điện thoại: `/auth/login` không còn hộp Google One Tap che form (nút Google vẫn còn); nút cookie thu thành biểu tượng.
