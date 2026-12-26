@@ -596,3 +596,30 @@ describe("G34 DC04 claim on signup", () => {
     expect(consentMock).toHaveBeenCalledWith(expect.objectContaining({ granted: true, email: "eva2@example.com" }));
   });
 });
+
+// ── G42: what is recorded about the attempt ─────────────────────────────
+
+async function recordedAttempt(call: () => Promise<unknown>) {
+  const { flushIntakeAttempts, setIntakeSink } = await import("@/lib/analytics/intake-attempt");
+  const seen: { row: Record<string, unknown>; detail: Record<string, unknown> }[] = [];
+  setIntakeSink((row, _h, detail) => void seen.push({ row: { ...row }, detail: { ...detail } }));
+  try {
+    await call();
+    await flushIntakeAttempts();
+  } finally {
+    setIntakeSink(null);
+  }
+  expect(seen).toHaveLength(1);
+  return seen[0]!;
+}
+
+describe("G42 attempt record", () => {
+  it("never holds the password or the payment method — on success and on refusal", async () => {
+    const good = await recordedAttempt(() => POST(req(body())));
+    expect(good.row).toMatchObject({ surface: "signup", input_kind: "card", outcome: "completed" });
+    const bad = await recordedAttempt(() => POST(req(body({ plan_id: "nope" }))));
+    expect(bad.row).toMatchObject({ outcome: "rejected", reason: "unsupported_plan" });
+    expect(bad.detail.content).toMatchObject({ plan_id: "nope", account_type: "investor" });
+    expect(JSON.stringify([good, bad])).not.toMatch(/correct-horse|pm_123/);
+  });
+});

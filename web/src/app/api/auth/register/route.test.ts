@@ -590,3 +590,34 @@ describe("POST /api/auth/register — claim on signup", () => {
     expect(mocks.claimMock).not.toHaveBeenCalled();
   });
 });
+
+// ── G42: what is recorded about the attempt ─────────────────────────────
+
+async function recordedAttempt(call: () => Promise<unknown>) {
+  const { flushIntakeAttempts, setIntakeSink } = await import("@/lib/analytics/intake-attempt");
+  const seen: { row: Record<string, unknown>; detail: Record<string, unknown> }[] = [];
+  setIntakeSink((row, _h, detail) => void seen.push({ row: { ...row }, detail: { ...detail } }));
+  try {
+    await call();
+    await flushIntakeAttempts();
+  } finally {
+    setIntakeSink(null);
+  }
+  expect(seen).toHaveLength(1);
+  return seen[0]!;
+}
+
+describe("POST /api/auth/register — G42 attempt record", () => {
+  it("records the account, never the password", async () => {
+    const out = await recordedAttempt(() => POST(req({ email: "new@example.com", password: "hunter2hunter2", displayName: "Fran" })));
+    expect(out.row).toMatchObject({ surface: "signup", input_kind: "password", outcome: "completed" });
+    expect(out.detail).toMatchObject({ userId: "u1", email: "new@example.com" });
+    expect(JSON.stringify(out)).not.toContain("hunter2");
+  });
+
+  it("an address that already has an account is a rejection here, while the caller still sees the generic reply", async () => {
+    mocks.registerMock.mockResolvedValue({ ok: false, reason: "email_taken" });
+    const { row } = await recordedAttempt(() => POST(req({ email: "new@example.com", password: "longenough" })));
+    expect(row).toMatchObject({ outcome: "rejected", reason: "email_taken" });
+  });
+});

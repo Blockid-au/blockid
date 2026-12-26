@@ -240,7 +240,7 @@ describe("/legal/privacy v2.2 — Money Finder + Evaluator data (S14-A)", () => 
   it("joins wrapped list items so bold spans that cross a line break still close", async () => {
     const html = await render("privacy");
     expect(html).toMatch(
-      /<li[^>]*>Export a machine-readable copy of your account data from <strong[^>]*>Account → Export<\/strong>;<\/li>/,
+      /<li[^>]*>Export a machine-readable copy of your account data — [^<]* from <strong[^>]*>Workspace → Settings → Download my data<\/strong>/,
     );
     // No raw markdown survives into visible text.
     const visible = html.replace(/<[^>]+>/g, " ");

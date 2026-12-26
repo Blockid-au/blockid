@@ -172,3 +172,39 @@ and stores rows with `source = "client"`. Audit: allow-listed as telemetry in
 - `traction-snapshot.json` → `funnel_7d_v2` (same reducer; `funnel_7d` — top
   event names — is kept for older consumers).
 - Ad-hoc: `select event_name, count(*) from analytics_events where ts > now() - interval '14 days' and coalesce((params->>'qa')::boolean, false) = false group by 1 order by 2 desc;`
+
+## 8. G42-A — our own visits, returning browsers and submissions
+
+Contract: `docs/plans/g42-real-traffic-full-review-2026-12-25.md` § 2 and § 5.
+Rows live in `analytics_events` with `source = 'web'`. They are never sent to
+GA4 or BigQuery (the Privacy Policy, clause 3, says so).
+
+| Event | From | Notes |
+|---|---|---|
+| `page_view` | browser → `POST /api/visit` | one per page, client-side navigations included |
+| `page_engaged` | browser → `POST /api/visit` | one per **visible stretch**: SUM `seconds`, MAX `scroll_pct` (0 = never measured) |
+| `intake_attempt` | `withIntakeAttempt()` around each submit route; `home_hero` / `analyze` `started` and `file_too_large` come from the browser | no content, ever. `reason` is a code |
+
+- `params.traffic`: `human` / `bot` / `internal`; reports count `human`.
+  Internal = staff accounts, tools whose user agent contains `BlockID-`, a
+  browser with the cookie `blockid_qa=1`, or a request that did not come
+  through nginx / Cloudflare.
+- `params.identity`: `account` (`user_id` set), `visitor` (`params.visitor_id`
+  = cookie `blockid_vid`, only after Accept), `day` (only `session_id`, which
+  changes at midnight Sydney and is null under GPC / Do Not Track).
+- `customer_identities` links a browser id to an account / submitted address;
+  `intake_records` keeps what was submitted (scrubbed, ≤ 64 KB). Both come with
+  `pending-authority/0489`; until it is applied the writers skip silently.
+  An address there is **as typed, not verified**.
+- `completed` is emitted only where the visitor has the result in hand (Money
+  Finder, sign-up). For `/analyze` and guest checkout read `analyses`,
+  `guest_analyses` and `payg_paid`.
+- Not covered: requests the proxy limiter refuses before the route runs,
+  waitlist forms, and per-step analysis inside the startup package.
+- New submit route: wrap it with `withIntakeAttempt`, hand over the submitted
+  fields one by one with `noteIntake(request, { content })` (never a password,
+  code, token or card field), and add it to `intake-coverage.test.ts`.
+- New dynamic page: `traffic-class.test.ts` fails until its segment is listed
+  as private or public.
+- Retention: visits 180 days; submissions, their events and browser ids 24
+  months (`lib/privacy/retention.ts`).

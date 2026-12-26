@@ -166,7 +166,8 @@ async function POST_handler(request: Request) {
   // it at top level; a scraper replaying the JSON shape may nest it).
   const rawPayload = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
   const honey = (body as Record<string, unknown>)?.[HONEYPOT_FIELD] ?? rawPayload[HONEYPOT_FIELD];
-  const { [HONEYPOT_FIELD]: _trap, ...submitted } = rawPayload;
+  const submitted = { ...rawPayload };
+  delete submitted[HONEYPOT_FIELD];
   noteIntake(request, {
     surface: source === "contact" ? "contact" : "lead",
     email: typeof email === "string" ? email : null,

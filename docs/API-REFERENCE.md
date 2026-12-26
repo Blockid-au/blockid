@@ -1974,6 +1974,18 @@ creditBalance, hasSubscription, price{sku, amount_cents, label} }`. `POST /api/r
 guest) and `POST /api/reports/redeem` (credits) re-validate every figure at submit. `401` anonymous · `404`
 project not in scope.
 
+### POST /api/visit — first-party visit beacon (G42)
+
+Public, same-origin only, 240 a minute per address, body ≤ 2 KB. Replies `204`
+with no body; `400` / `403` / `413` / `429` on refusal. Body: `{k:"view",p,…}`,
+`{k:"engaged",p,s,d}`, `{k:"intake",surface,kind,outcome}` or `{k:"consent"}`.
+Sets the `blockid_vid` cookie only when `blockid_consent=granted`. See
+`docs/ops/analytics.md` § 8.
+
+### GET /api/account/export — the signed-in person's data as JSON (G42)
+
+Signed-in only, 5 an hour. Sections and columns: `lib/privacy/account-export.ts`.
+
 ### POST /api/analytics/event — funnel event ingest (G16-A)
 
 Session cookie (or, for the two anonymous-emittable events `paywall_view` on `/tbr/*` and `share_link_open`, the

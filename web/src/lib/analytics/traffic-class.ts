@@ -117,6 +117,7 @@ const PRIVATE_SEGMENTS: readonly RegExp[] = [
 /** Dynamic routes over public content or a fixed list — kept, so the report can rank them. */
 export const PUBLIC_DYNAMIC_ROUTES: ReadonlySet<string> = new Set([
   "/compare/[slug]",
+  "/developers/api/[slug]",
   "/funding/grants/[id]",
   "/funding/grants/state/[state]",
   "/funding/programs/[capital]",

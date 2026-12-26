@@ -779,3 +779,42 @@ describe("POST /api/intake — G34 DC01 project link", () => {
     expect(attachMock).toHaveBeenCalledWith("grant-1", "row-1", "p-1");
   });
 });
+
+// ── G42: what is recorded about the attempt ─────────────────────────────
+
+async function recordedAttempt(call: () => Promise<unknown>) {
+  const { flushIntakeAttempts, setIntakeSink } = await import("@/lib/analytics/intake-attempt");
+  const seen: { row: Record<string, unknown>; detail: Record<string, unknown> }[] = [];
+  setIntakeSink((row, _h, detail) => void seen.push({ row: { ...row }, detail: { ...detail } }));
+  try {
+    await call();
+    await flushIntakeAttempts();
+  } finally {
+    setIntakeSink(null);
+  }
+  expect(seen).toHaveLength(1);
+  return seen[0]!;
+}
+
+describe("POST /api/intake — G42 attempt record", () => {
+  it("a saved run points at its analysis", async () => {
+    const { row, detail } = await recordedAttempt(() => POST(req({ text: "a marketplace for concrete" })));
+    expect(row).toMatchObject({ surface: "analyze", input_kind: "text", outcome: "submitted", reason: null });
+    expect(detail).toMatchObject({ email: "founder@example.com", analysisId: "row-1" });
+  });
+
+  it("a refused run keeps what was submitted, but the event row does not", async () => {
+    gateState.result = { allow: false, reason: "email_invalid" } as GateResult;
+    const { row, detail } = await recordedAttempt(() => POST(req({ text: "a marketplace for concrete", url: "https://acme.example" })));
+    expect(row).toMatchObject({ input_kind: "website", outcome: "rejected", reason: "email_invalid" });
+    expect(detail.content).toMatchObject({ description: "a marketplace for concrete", url: "https://acme.example" });
+    expect(JSON.stringify(row)).not.toMatch(/concrete|acme|founder@/);
+  });
+
+  it("a run that broke is recorded as failed, with the submission", async () => {
+    analyzeInputMock.mockRejectedValue(new Error("classifier down: a marketplace for concrete"));
+    const { row, detail } = await recordedAttempt(() => POST(req({ text: "a marketplace for concrete" })));
+    expect(row).toMatchObject({ outcome: "failed", reason: "intake_failed" });
+    expect(detail.content).toMatchObject({ description: "a marketplace for concrete" });
+  });
+});
