@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { ADMIN_EMAIL, getCurrentUser } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { loadSubmissionsReport, resolvePeriod, type SubmissionsClient } from "@/lib/admin/submissions-report";
+import { AUDIT_REFUSED, recordContentView } from "@/lib/admin/content-audit";
 import { SubmissionsView } from "./submissions-view";
 
 export const metadata: Metadata = {
@@ -35,11 +36,22 @@ export default async function AdminSubmissionsPage({ searchParams }: { searchPar
   const sp = searchParams ? await searchParams : {};
   const period = resolvePeriod({ range: one(sp.range), week: one(sp.week) });
   const internal = one(sp.internal) === "1";
-  const report = await loadSubmissionsReport(getSupabaseAdmin() as unknown as SubmissionsClient | null, {
+  let report = await loadSubmissionsReport(getSupabaseAdmin() as unknown as SubmissionsClient | null, {
     period,
     includeInternal: internal,
     adminEmail: ADMIN_EMAIL,
   });
+
+  // The rows show titles, websites and summaries of what customers submitted.
+  if (report.rows.length > 0) {
+    const recorded = await recordContentView({
+      adminId: user.id,
+      resourceType: "submissions",
+      resourceId: `${period.from}/${period.to}`,
+      detail: { rows: report.rows.length, via: "page" },
+    });
+    if (!recorded) report = { ...report, rows: [], warnings: [...report.warnings, AUDIT_REFUSED] };
+  }
 
   return (
     <SubmissionsView

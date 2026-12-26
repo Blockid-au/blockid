@@ -15,7 +15,8 @@ vi.mock("next/navigation", () => ({
     throw new Error(`REDIRECT:${url}`);
   },
 }));
-const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), load: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), load: vi.fn(), audit: vi.fn() }));
+vi.mock("@/lib/audit", () => ({ appendAudit: (...a: unknown[]) => mocks.audit(...a) }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: () => mocks.getCurrentUser(), ADMIN_EMAIL: "admin@blockid.au" }));
 vi.mock("@/lib/supabase", () => ({ getSupabaseAdmin: () => null }));
 vi.mock("@/lib/admin/submissions-report", async (orig) => {
@@ -68,6 +69,7 @@ const ADMIN = { id: "u-admin", email: "admin@blockid.au", role: "admin", display
 beforeEach(() => {
   mocks.getCurrentUser.mockReset();
   mocks.load.mockReset().mockResolvedValue(REPORT);
+  mocks.audit.mockReset().mockResolvedValue({});
 });
 
 describe("<SubmissionsView>", () => {
@@ -114,6 +116,24 @@ describe("AdminSubmissionsPage gate + query", () => {
     expect(opts.period.weekStart).toBe("2026-12-07");
     expect(opts.includeInternal).toBe(true);
     expect((el as React.ReactElement<{ query: unknown }>).props.query).toEqual({ range: "week", week: "2026-12-07", internal: true });
+  });
+});
+
+describe("G42-B — opening submitted content is audited", () => {
+  it("the page writes one audit row, and hides the rows when it cannot", async () => {
+    mocks.getCurrentUser.mockResolvedValue(ADMIN);
+    await AdminSubmissionsPage({});
+    expect(mocks.audit).toHaveBeenCalledTimes(1);
+    expect(mocks.audit.mock.calls[0][0]).toMatchObject({ user_id: "u-admin", action: "submissions.content.viewed", detail: { rows: 1, via: "page" } });
+    mocks.audit.mockRejectedValue(new Error("down"));
+    const el = (await AdminSubmissionsPage({})) as React.ReactElement<{ report: typeof REPORT }>;
+    expect(el.props.report.rows).toEqual([]);
+    expect(el.props.report.warnings.join()).toContain("audit log");
+  });
+  it("the CSV is refused when the audit row cannot be written", async () => {
+    mocks.getCurrentUser.mockResolvedValue(ADMIN);
+    mocks.audit.mockRejectedValue(new Error("down"));
+    expect((await exportCsv(new Request("http://x/api/admin/submissions/export"))).status).toBe(503);
   });
 });
 

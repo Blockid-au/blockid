@@ -2,7 +2,7 @@
 // reported as missing; accounts, analyses, orders and sign-ins come from the
 // tables that already existed, so customers from before tracking appear too.
 
-import { appendAudit } from "@/lib/audit";
+import { AUDIT_REFUSED, recordContentView } from "@/lib/admin/content-audit";
 import { loadSales } from "@/lib/admin/traffic/load";
 import { errText, ok, readAll, type AdminDb, type Read } from "@/lib/admin/traffic/query";
 import {
@@ -143,19 +143,8 @@ export async function openCustomerContent(
 ): Promise<ContentResult> {
   const all = opts.timeline.flatMap((t) => (t.content ? [t.content] : []));
   const refs = all.slice(0, CONTENT_MAX_ENTRIES);
-  try {
-    await appendAudit({
-      user_id: opts.admin.id,
-      actor: "admin",
-      action: "customer.content.viewed",
-      resource_type: "customer",
-      resource_id: opts.customerKey,
-      detail: { items: refs.map(contentKey) },
-    });
-  } catch (e) {
-    console.error("[admin/customers] audit write failed — content withheld:", errText(e));
-    return { state: "refused", error: "The view could not be recorded in the audit log, so the submitted content stays hidden." };
-  }
+  const recorded = await recordContentView({ adminId: opts.admin.id, resourceType: "customer", resourceId: opts.customerKey, detail: { items: refs.map(contentKey) } });
+  if (!recorded) return { state: "refused", error: AUDIT_REFUSED };
   const byRef = new Map<string, SubmittedContent>();
   const errors: string[] = [];
   await Promise.all(
