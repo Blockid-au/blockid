@@ -2097,6 +2097,7 @@ Plan + số đo: [g40-ops-ai-recovery-2026-12-24.md](g40-ops-ai-recovery-2026-12
 Plan: [g42-real-traffic-full-review-2026-12-25.md](g42-real-traffic-full-review-2026-12-25.md).
 - Ghi nhận truy cập và lượt nhập liệu bên thứ nhất, không cookie, tách người thật / bot / nội bộ; dashboard và email chỉ dùng số thật.
 - Rà soát và sửa thanh toán, API/link, AI model, SEO, GA4, UI/UX.
+- **LIVE `aa2af80a3` (26/12/2026):** ghi nhận truy cập ẩn danh theo ngày, `/admin/traffic`, `/admin/customers`, phục hồi đơn đã trả tiền, robots thật. Lưu nội dung khách nhập + nhận diện khách: TẮT đến sớm nhất 17/01/2027 (Privacy v2.7, cần gửi email báo trước 14 ngày). Kết quả + việc còn mở: plan §6.
 
 ## 13. Quality gates và định nghĩa ready for sale
 
@@ -2322,6 +2323,7 @@ Founder có thể duyệt toàn bộ hoặc sửa từng D-ID. Khi duyệt, ghi 
 
 ## 17. Change log
 
+- **26/12/2026 — G42:** số liệu truy cập thật, rà soát thanh toán/SEO/GA4, Privacy v2.7 báo trước. Chi tiết §12.20.
 - **24/12/2026 — G40:** khôi phục token Claude + gia hạn sớm, gỡ Telegram, Hy4-flash thay V3.2/GLM ở vị trí đầu, sửa trạng thái agent trong email CEO. Chi tiết §12.19.
 - **13/12/2026 — G39 LIVE `9b45b7eb3`**:
   - DeepInfra web research thay Brave; `/admin/submissions` + email tuần (cron CN 21:27 UTC); cảnh báo trần chi khi còn 20 %; Privacy v2.6 (0486).

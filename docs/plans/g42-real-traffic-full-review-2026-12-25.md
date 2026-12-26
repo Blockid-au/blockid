@@ -49,3 +49,15 @@ Mục tiêu: biết ai vào, ai quay lại, đã làm gì, đã nhập gì.
 **Quyền khách:** Privacy, banner và ghi chú tại form nói rõ việc lưu, mục đích (cung cấp dịch vụ, hiểu và hỗ trợ khách, cải thiện sản phẩm), không dùng để huấn luyện AI, không bán. Xoá/xuất tài khoản phải gồm hai bảng này. Giữ `intake_records` 24 tháng, `customer_identities` 24 tháng kể từ lần cuối, page view 180 ngày. Mọi lần admin mở nội dung khách đều ghi `audit_events`.
 
 **Báo cáo:** `/admin/customers` (danh sách: mới / quay lại, số ngày hoạt động, lần đầu, lần cuối, nguồn, lượt nhập, đã trả tiền) và trang chi tiết với dòng thời gian từng khách. Email chỉ có số tổng và email đã che, không có nội dung khách nhập.
+
+## 6. Kết quả (26/12)
+- **LIVE `aa2af80a3`** 26/12 01:54 UTC, 10/10 gate; unit 45.323 đạt trước khi gộp lane A, bộ test đầy đủ chạy lại trong gate 4. Lần deploy đầu bị gate link chặn (anchor `/startup-package#cap-table`).
+- **qa:live** sau deploy: 308 đạt / 1 lỗi / 15 bỏ qua. Lỗi: bấm radio ở `/funding` trước khi hydrate bị mất → form mở khi sẵn sàng (sửa trong đợt sau).
+- **Database:** 0489 (2 bảng) đã áp dụng sau khi sao lưu; anon/authenticated bị từ chối. 0490 và 0491 CHƯA áp dụng.
+- **robots.txt:** nginx có "cầu tạm G30" trả bản đóng băng từ 22/09 → đã gỡ, bản lưu `/etc/nginx/blockid-live.pre-g42-robots`.
+- **Số thật:** 32 tài khoản khách (443 nội bộ/thử/đã xoá); 4 thanh toán của 3 khách, A$18; GA4 28 ngày của riêng blockid.au khoảng 41 người (property gộp cả startupvalueindex.com).
+- **Privacy điều 10 (báo trước 14 ngày qua in-product + email):** lưu nội dung nhập và nhận diện khách bắt đầu sớm nhất 17/01/2027, mặc định TẮT. Trình tự bật: founder duyệt email → gửi → chờ đủ 14 ngày → áp dụng 0490 → đặt `G42_IDENTITY_CAPTURE=on` → restart.
+
+### Còn mở
+- Founder: duyệt email Privacy (`docs/ops/privacy-v2-7-notice-email.md`), duyệt 0491, quyền Editor GA4 + Admin API, `GA4_API_SECRET`.
+- Hoàn tiền một phần chưa trừ trên `/admin/traffic`; mentor grants gọi route không tồn tại; hoàn tiền credit pack/subscription chưa ghi sổ.
